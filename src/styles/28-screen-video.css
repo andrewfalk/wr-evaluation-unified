@@ -265,7 +265,7 @@
 .va-review-col .va-flag-pill.tone-warning { background: var(--color-warning-bg); border-color: var(--color-warning); color: var(--text-primary); }
 .va-review-col .va-flag-pill.tone-neutral { background: var(--hover-bg); border-color: var(--border-color); color: var(--text-primary); }
 
-/* 수정 사유 입력 — 좌측 .form-group input 규격(index.css:495-496)과 동일 */
+/* 수정 사유 입력 — 좌측 .form-group input 규격(07-base-forms-buttons.css)과 동일 */
 .va-review-col .va-note-input {
   flex: 1 1 140px;
   min-width: 140px;
@@ -410,7 +410,7 @@
   .va-review-col .va-evidence-row { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
 }
 
-/* 스마트폰 — 좌측 입력창 규격(index.css 480px 블록)과 동일 */
+/* 스마트폰 — 좌측 입력창 규격(18-override-responsive.css의 480px 블록)과 동일 */
 @media (max-width: 480px) {
   .va-review-col .va-note-input,
   .va-review-col .va-target-pick select { padding: 12px; font-size: 16px; min-height: 44px; }

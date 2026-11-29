@@ -511,6 +511,51 @@
 
 **C9 마감(2026-11-28)** — 계획 46개(구간 A 12 · B 14 · C 11 · D 9) 가운데 **45개를 머지**했다: 구간 A #461 ~ #472(12) · 구간 B #473 ~ #485(13 — P2-80은 재현되지 않아 PR 없음) · 구간 C #486 ~ #496(11) · 구간 D #497 ~ #504 + 이 기록(9). 큰 화면 아홉 개의 본체 줄 수: `VideoAnalysisStep` 1,467 → 592 · `AdminConsoleModal` 1,338 → 80 · `ResultPanel` 1,262 → 225 · `RecipePanel` 1,030 → 276 · `StatisticsWorkbench` 749 → 476 · `Dashboard` 671 → 514 · `PresetManageModal` 530 → 409 · `SettingsModal` 373 → 190 · `BatchImportModal` 305 → 233. `@ts-nocheck` 51 → 41, ESLint 동결 56 → 30, `ts-progress` 30.6% → 54.3%, 래칫 값은 하나도 늘지 않았다. 동작이 바뀐 PR은 4개(P2-87 · P2-83b 동작 맞춤 · P2-83c · P2-83e)이고 나머지는 특성화·이동·분할·구조 PR이다. **R2b flagged는 3건**(P2-87 · P2-83c · P2-83e). 임시 타입 선언은 3개(`charts/ScatterPlot.d.ts` · `SkeletonOverlay.d.ts` · `TargetPicker.d.ts`) — 해당 JS를 TS로 옮길 때 지운다. **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C10(스타일 나누기).
 
+**C10 구간 A — 자르기 · 도구 · 정리 · 쌍둥이(P2-90a ~ P2-94A-docs) 현황(2026-11-29)** — 머지 PR #506 ~ #511 + 이 기록(계획 7개 그대로, 순서 그대로). 정본 계획은 저장소 밖 `phase2-c10-plan.md`(2026-11-29 승인). 사용자 결정 5건: ① 조각은 `src/styles/` 한 폴더에 **원래 순서 그대로**(컴포넌트 옆으로 옮기지 않음) ② 색은 값 그대로 역할 이름 토큰으로(구간 B) ③ 화면 결함은 나눈 뒤 따로(flagged) ④ 팔꿈치·손목 CSS는 클래스 이름까지 `ul-` 한 벌, 화면 골든 3개는 클래스 이름 치환으로만 설명될 때 갱신 ⑤ 화면 캡처 스크립트. 기준은 "화면 불변 + 디자인 개편 때 화면별 파일과 토큰만 고치면 되게".
+
+| PR | 내용 | 화면 불변의 근거 |
+|---|---|---|
+| #506 P2-90a | `src/index.css`(4,038줄)를 최상위 블록 경계에서 `src/styles/` 28조각으로 자름, `index.css`는 머리 주석 + `@import` 28줄 | `build:web`·`build:electron` 산출 CSS의 **이름·sha256 앞뒤 같음**(`index-nV8Y3dtX.css`) · 조각을 이으면 원문과 바이트 같음 |
+| #507 P2-89a | 래칫 `cssRawHex` 다시 정의("변수 정의 선언 밖의 hex") + 새 측정 `cssThemeScopedRules`·`cssUndefinedVars`·`cssVarFallbacks`, `scripts/verify-css-rules.mjs`(check의 "css rules" 단계), 브라우저 하한에 `oklch()`·`oklab()`·`lab()`·`lch()`·`color()` | 제품 코드·CSS 변경 0 |
+| #508 P2-89b | 화면 캡처 `npm run capture:ui`(`scripts/ui-capture/`) — 라이트·다크 24화면씩 48장 + `manifest.json`, `--compare` | 같은 빌드로 여러 번 찍어 48장 모두 같음 |
+| #509 P2-91a | 아무 요소도 잡지 못하는 규칙 43개(선택자 44) 삭제 — 동적 경로 없는 클래스 32개 + `.elbow-summary-copy p`·`p:last-child` | 규칙 대조: 사라진 규칙 = 목록, 생긴 규칙 0, 순서 같음 · 캡처 같음 |
+| #510 P2-93d **flagged** | 손목 결과 카드의 안내 문구 위 여백 16px(`.wrist-summary-card .result-note`, 팔꿈치와 같은 자리·값) | 규칙 대조: 생긴 규칙 1 · 캡처: 손목 화면 2장만 다름(+16px) |
+| #511 P2-94a | 팔꿈치·손목 CSS·클래스 이름을 `ul-` 한 벌로(손목 규칙 48개 삭제), 공용 상지 컴포넌트의 `classPrefix` 제거, 골든 3개 갱신 | 골든 치환 대조: 바뀐 줄 569·925 모두 class 값 안의 `elbow-X`·`wrist-X` → `ul-X`로 설명(설명 안 됨 0) · `twin-parity-ResultPanel` 11 → 10 hunk · 규칙 대조: 옛 손목 규칙(선택자 54)마다 같은 본문의 `ul-` 규칙, 그 밖 0 · `ul-` 클래스 29개 모두 CSS 있음 · 캡처 같음 |
+
+- **조각**(순서 = `src/index.css`의 `@import`, 줄 수는 구간 끝): `tokens` 62 · `02-base-reset-layout` 32 · `03-screen-landing-intake` 58 · `04-screen-sidebar` 125 · `05-base-header-panel` 93 · `06-screen-assessment-preview` 96 · `07-base-forms-buttons` 65 · `08-screen-module-results` 293 · `09-screen-elbow` 207(이제 `ul-` 공용 상지) · `10-screen-wrist-cervical` 63(이제 경추만) · `11-screen-result-tables` 148 · `12-base-tabs-modals` 194 · `13-screen-intake-misc` 48 · `14-screen-assessment-cards` 321 · `15-screen-emr-preview-search` 62 · `16-screen-preset` 85 · `17-base-misc-settings` 44 · `18-override-responsive` 138(768px·480px — 이 자리에서 움직이지 않는다) · `19-screen-wizard` 141 · `20-screen-module-select` 44 · `21-screen-dashboard` 363 · `22-screen-boot-login` 145 · `23-screen-dashboard-header` 58 · `24-screen-workspace-shell` 124 · `25-screen-admin` 171 · `26-screen-status-banners` 60 · `27-screen-admin-forms` 75 · `28-screen-video` 418 — 합 3,733줄(자르기 때 4,038). `09`·`10`의 파일 이름은 내용과 어긋나지만 바꾸지 않았다(개편 때 화면별로 정리).
+- **캡처가 덮는 화면**(웹 로컬, 기존 합성 픽스처 `golden-narr-all-modules` + `goldenPatients.json` 29명을 자동저장으로 주입): 첫 화면 · 작업 단계 11개(기본정보·상병·모듈 선택·팔꿈치·요추·손목·경추·무릎·어깨·종합소견·AI 분석) + 종합소견 개별 탭 · 대시보드 · 모달 6개(설정·저장·불러오기·일괄 가져오기·프리셋 조회·프리셋 저장) · Excel(현재) 메뉴 · 신규 환자 마법사 3단계. 결정성을 위해 Chromium 소프트웨어 래스터를 고정한다(없으면 둥근 모서리 앤티앨리어싱이 실행마다 ±1 흔들렸다).
+
+**구간 A 끝의 실측값**(main 이 기록 직전 `9a0e213` — 구간 B의 완료 기준은 절대 건수가 아니라 "그 종류가 0"이고, 출발점은 이 값이다)
+
+| 측정 | 구간 A 시작(`6956740`) | 구간 A 끝 |
+|---|---|---|
+| `cssRawHex` | 230(옛 정의) → 143(새 정의, P2-89a) | **131** = `var()` fallback 안 58 + 직접 73 |
+| `cssVarFallbacks` | 69 | **62** = 정의된 토큰의 fallback 26 + 정의 없는 변수의 fallback 36 (JS 인라인 변수 `--line-top`·`--bar-height`·`--bar-color`의 4건은 세지 않음) |
+| `cssUndefinedVars` | 16 | **16** |
+| `cssThemeScopedRules` | 4 | **4** |
+| `inlineStyleHex` | 8 | **8** |
+
+종류별 hex: 다크 규칙 밖 직접 hex — 조각들 **59** · 통계 CSS **9** · 차트 CSS 0 / 다크 규칙(`[data-theme]`) 안 직접 hex — 조각들 2 · 통계 CSS 3 / fallback 안 hex — 정의된 토큰 26 · 정의 없는 변수 32 / (세지 않는) 변수 정의 선언 안 hex — 조각들 43 · 통계 30 · 차트 14. 구간 A에서 줄어든 것은 P2-91a(hex 8 · fallback 7)와 P2-94a(손목 플래그 알약 hex 4)뿐이다.
+
+**계획과 다르게 한 점**
+- P2-94a: 계획의 확인 사실 K21("elbow·wrist 클래스로 요소를 찾는 테스트는 0개")이 **사실 오류**였다 — `src/modules/__tests__/twinScreens.characterization.test.tsx`의 `jobCard`가 `.job-card.${cfg.prefix}-job-card`로 직력 카드를 찾는다. 계획 세션의 확인을 받아 이 파일에서 두 줄만 바꿨다: 140행 선택자 → `.job-card.ul-job-card`, 139행 쓰지 않게 된 매개변수 `cfg` → `_cfg`(lint `no-unused-vars` 오류 방지 — 호출부·단언·골든 무변경). lint 오류 0 · 경고 69 그대로, 동결 주석 없음.
+- P2-89b: 캡처용 환자 JSON을 따로 두지 않았다 — 기존 픽스처의 `golden-narr-all-modules`가 여섯 모듈과 팔꿈치·손목 결과의 "입력 누락" 안내를 모두 그린다. 모달은 전체 페이지가 아니라 뷰포트만 찍는다(fixed 덮개가 늘어난 화면 가운데에 그려져서).
+- `CLAUDE.md`에는 스타일 규칙 두 줄과 함께 "어디에 무엇이 있나"에 `src/styles/` 한 줄을 더했다.
+
+**R2b에 실릴 flagged(C10 구간 A — 1건)**: P2-93d. **R2b 안내서 항목(C10 구간 A)**: ① "손목/손가락 결과 카드에 '입력 누락' 같은 안내가 나올 때 그 위에 팔꿈치 결과 카드와 같은 간격이 생깁니다".
+
+**후속·개편 때 볼 것(구간 A에서 생긴 것)**
+- 동적으로 조립될 수 있어 남긴 클래스 16개(`admin-badge--*` · `emr-gauge-status-*`·`-fill-*` · `integration-status-*` · `level-*`) — 실제 값이 그 이름을 만드는지는 확인하지 않았다.
+- 경추의 쌍둥이 9규칙(`cervical-flag-*`·`-summary-*`, 본문이 `ul-`과 같음)은 합치지 않았다(계획 범위 밖).
+- 캡처 스크립트의 Linux 프로세스 정리는 이 환경(Windows)에서 실행해 보지 못했다.
+
+**확인하지 못한 것**
+- 설치본(Electron 두 타깃) 수동 스모크 — P2-93d는 R2b 리허설에서 사용자가 확인한다.
+- 통계 분석 · 관리자 콘솔 · 영상 분석 · 로그인 화면(서버 필요 — 캡처에 없음, CSS 대조로만). `npm run mock:intranet`은 작업공간·자동저장 API만 흉내 내 이 화면들을 열지 못한다.
+- Chrome 108 실기기에서의 모양(캡처는 최신 Chromium).
+
+릴리스·버전 범프는 없다. **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C10 구간 B(토큰·다크, PR 9개).
+
 **게이트 B 숙제(게이트 A 구현 중 생김, 2026-11-14) — ✅ 종결(P2-40d, #339)**: ① 전제 정정 — 위자드 초안을 컨테이너로 옮겨도 "나중에 추가된 환자"는 나중 사건이라 같은 경합이 남는다(게이트 B 계획 B5). 판정 시점을 "삭제 전이가 적용되는 순간의 목록"으로 정의했다(초안은 옮기지 않음). ② 삭제 뒤처리 전체(2단계 layout effect·`deleteTick`·`setActiveId` updater 둘째 인자) 제거. 아래는 그때의 기록 — ① P2-39a Codex 3회차 차단 1건(사용자 결정: 머지하고 숙제로): 위자드 초안 비우기가 "활성 환자 null에 반응해 다음 커밋에 환자를 추가하는 layout effect"가 있으면 빈 목록으로 판정할 수 있다. 초안(`useIntakeWizard`의 `useState`)이 환자 목록과 다른 상태라 판정을 몇 커밋 미뤄도 같은 경합이 남는다. 현재 제품 코드의 `useLayoutEffect`는 3곳뿐(`DiagnosisForm` 높이 조절·`usePatientCrud`의 ref 갱신·삭제 뒤처리)이고 환자를 추가하는 것은 없어 **현재 코드에서는 도달 경로가 없다**. 근본 해결 = 위자드 초안을 컨테이너 상태로 옮겨 삭제 전이와 같은 전이에서 판정. ② **`usePatientCrud`의 삭제 뒤처리 전체를 제거 대상으로**: 2단계 layout effect(stage `apply`·`intake`)·`deleteTick` 커밋 배리어·컨테이너 `setActiveId` updater가 둘째 인자로 최신 목록을 받는 비표준 모양 — 게이트 B에서 활성 환자·초안을 같은 상태 전이로 계산하면 셋 다 없어진다(`onReduced` 2곳 제거와 같은 작업).
 
 
@@ -803,6 +848,7 @@ shared/contracts/{aiAnalysis,aiPrompt,aiModels}.ts  # AI 입력 계약(.strict) 
 18. **C9 구간 B — 통계 화면(P2-76a ~ P2-80B-docs) 완료(#473 ~ #484 + 이 기록, 2026-11-28)** — Phase 2 절 "C9 구간 B 현황". 통계 결과 패널·레시피 패널·작업대를 골든으로 얼린 뒤 TS로 옮기고(esbuild 차이 0, 쓰지 않던 import 바인딩 한 줄은 빌드 산출물 동일로 닫음) `result/`·`recipe/`·`recipeBuild.ts`로 나눴고, 작업대 레시피 초안은 `useReducer`(`useRecipeDraft`)로. 동결 56 → 34. P2-80은 재현되지 않아 PR 없음 — R2b flagged 추가 0. **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C9 구간 C(관리자 화면).
 19. **C9 구간 C — 관리자 화면(P2-81a ~ P2-83C-docs) 완료(#486 ~ #495 + 이 기록, 2026-11-28)** — Phase 2 절 "C9 구간 C 현황". 관리자 콘솔 탭 9개를 골든 12개로 얼린 뒤(끊김을 따르는 fetch 래퍼 포함) TS로 옮기고(esbuild 차이 0, strict 오류 실측 189) `admin/`로 나눴으며(본체 1,338 → 80줄), 서버 호출 25곳은 `adminRepository.ts`(표준 요청 클라이언트 — shim과 같은 요청 확인)로. 늦은 목록 응답은 순번 가드 `useLatestGuard`로 버린다(동작 맞춤). `WorkspaceScreen`·`useOpsStatus`도 TS로. R2b에는 flagged 2건(P2-83c 가입 거절 확인창·환자 재배정·처리 중 잠금 · P2-83e 배너가 운영 상태 탭으로 열고 알림 처리 뒤 바로 갱신)이 더 실린다 — 화면은 미확인(테스트로만). **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C9 구간 D(영상 분석 화면).
 20. **C9 구간 D — 영상 분석 화면(P2-75a ~ P2-75D-docs) 완료(#497 ~ #504 + 이 기록, 2026-11-28) · C9 마감** — Phase 2 절 "C9 구간 D 현황"·"C9 마감". 영상 분석 화면을 예시 분석 경로·서버 경로 골든 4개로 얼린 뒤 본체와 서비스 세 파일을 TS로 옮기고(esbuild 차이 0, strict 오류 실측 본체 288 · 서비스 75 + 소비자 2) 순수 헬퍼는 `services/videoStep*.ts`, 하위 화면·화면 조각은 `components/video/`로 나눴다(본체 1,467 → 592줄 — 상태·흐름은 본체에 두기로 해 450줄 기준은 못 맞춤). 고치는 PR 없음, R2b flagged 추가 0. 임시 타입 선언 2개(`SkeletonOverlay.d.ts`·`TargetPicker.d.ts`). C9 전체 45개 머지(계획 46 — P2-80 재현 안 됨). **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C10(스타일 나누기).
+21. **C10 구간 A — 자르기 · 도구 · 정리 · 쌍둥이(P2-90a ~ P2-94A-docs) 완료(#506 ~ #511 + 이 기록, 2026-11-29)** — Phase 2 절 "C10 구간 A 현황". `src/index.css`를 산출 CSS sha256이 같게 `src/styles/` 28조각으로 자르고(`index.css`는 `@import` 목록), CSS 래칫 4종·`verify-css-rules`·색 함수 하한 검사·화면 캡처 스크립트(`npm run capture:ui`)를 넣고, 죽은 규칙 43개를 지우고, 팔꿈치·손목 스타일을 `ul-` 한 벌로 합쳤다(골든 3개만 클래스 이름 치환으로 갱신). R2b flagged 1건(P2-93d). 구간 A 끝 `cssRawHex` 131 · `cssVarFallbacks` 62 · `cssUndefinedVars` 16 · `cssThemeScopedRules` 4 · `inlineStyleHex` 8. **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C10 구간 B(토큰·다크).
 
 ---
 

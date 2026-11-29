@@ -952,7 +952,8 @@ PDF 내보내기는 제공하지 않는다. 모듈별 `exportHandlers`(엑셀 �
 src/
 ├── main.jsx                             # React 엔트리
 ├── App.jsx                              # 메인 앱 (위자드 로직, 상태 관리)
-├── index.css                            # 글로벌 스타일 (CSS Variables)
+├── index.css                            # 글로벌 스타일 진입점 — src/styles/ 조각의 @import 목록(순서가 곧 규칙 순서)
+├── styles/                              # tokens.css(CSS Variables 색 토큰) + base·screen·override 조각
 │
 ├── core/                                # 공유 프레임워크
 │   ├── moduleRegistry.js               # 모듈 등록/조회 API

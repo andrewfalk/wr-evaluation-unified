@@ -160,7 +160,7 @@ export function StepContent({
   // 이전에는 read-only일 때만 <div>로 감싸서 반환했는데, 잠금 상실 등으로 readOnly가
   // 바뀌면 이 위치의 루트 요소 구조가 달라져 자식(AssessmentStep 등)이 재마운트되고
   // 편집 중이던 로컬 draft가 통째로 사라지는 문제가 있었다. .step-content-shell이
-  // display: contents라 두 상태의 레이아웃은 동일하다(index.css).
+  // display: contents라 두 상태의 레이아웃은 동일하다(src/styles/24-screen-workspace-shell.css).
   //
   // 이전에는 HTML inert 속성으로 전체를 막았으나, inert는 텍스트 선택(복사)과 스크롤까지
   // 차단해버려 비담당 환자의 내용을 읽을 수조차 없었다. 대신 capture-phase 이벤트 핸들러로

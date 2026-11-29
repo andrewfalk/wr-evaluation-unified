@@ -477,7 +477,8 @@ wr-evaluation-unified/
 │
 ├── src/                                # 프론트엔드 (React)
 │   ├── App.jsx
-│   ├── index.css
+│   ├── index.css                       # 전역 스타일 진입점(@import 목록만)
+│   ├── styles/                         # 전역 스타일 조각(tokens.css + 화면별 조각, 순서는 index.css)
 │   ├── core/
 │   │   ├── moduleRegistry.js
 │   │   ├── auth/                       # AuthContext, authChannel, session
@@ -540,7 +541,8 @@ wr-evaluation-unified/
 ```
 src/  # (기존 standalone 부분만 발췌)
 ├── App.jsx                          # 메인 앱 진입점 (로직 분리 후 200줄 이하)
-├── index.css                        # 글로벌 스타일 (CSS Variables)
+├── index.css                        # 글로벌 스타일 진입점 — src/styles/ 조각의 @import 목록(순서가 곧 규칙 순서)
+├── styles/                          # tokens.css(색 토큰) + base·screen·override 조각
 ├── core/                            # 공유 프레임워크
 │   ├── moduleRegistry.js            # 모듈 등록/조회 API
 │   ├── components/                  # 핵심 UI 컴포넌트
