@@ -50,7 +50,7 @@
   border-color: var(--warning, #ffc107);
 }
 .sync-status-badge--offline {
-  color: var(--text-secondary, #666);
+  color: var(--text-secondary);
   background: var(--card-bg);
   border-color: var(--card-border);
 }

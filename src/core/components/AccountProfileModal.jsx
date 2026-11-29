@@ -66,7 +66,7 @@ export function AccountProfileModal({
             {syncState?.lastError && (
               <tr>
                 <th>동기화 오류</th>
-                <td style={{ color: 'var(--color-danger, #c00)' }}>{syncState.lastError}</td>
+                <td style={{ color: 'var(--color-danger)' }}>{syncState.lastError}</td>
               </tr>
             )}
           </tbody>
