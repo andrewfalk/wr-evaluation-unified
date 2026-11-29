@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { useIntegrationStatus } from '../useIntegrationStatus.js';
+import { useIntegrationStatus } from '../useIntegrationStatus';
 
 vi.mock('../../services/integrationStatus', () => ({
   getIntegrationStatus: vi.fn(() => ({ mode: 'local' })),

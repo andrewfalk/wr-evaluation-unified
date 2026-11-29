@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getIntegrationStatus,
@@ -8,17 +7,22 @@ import {
 } from '../services/integrationStatus';
 
 import { isIntranetContext } from '../../platform/dataMode';
-function isIntranetMode({ session, settings } = {}) {
+import type { DataModeContext, SessionLike, SettingsLike } from '../../platform/dataMode';
+
+/** 이 훅이 읽는 세션 필드(모드·서버 주소·계정 식별). */
+type StatusSession = SessionLike & { user?: { id?: string | null; organizationId?: string | null } | null };
+
+function isIntranetMode({ session, settings }: DataModeContext = {}) {
   return isIntranetContext({ session, settings });
 }
 
-export function useIntegrationStatus({ session, settings }) {
+export function useIntegrationStatus({ session, settings }: { session?: StatusSession | null; settings?: SettingsLike | null }) {
   const [status, setStatus] = useState(() => getIntegrationStatus());
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  useEffect(() => subscribeIntegrationStatus(setStatus), []);
+  useEffect(() => subscribeIntegrationStatus(setStatus) as () => void, []);
 
-  const refresh = useCallback(async (overrides = {}) => {
+  const refresh = useCallback(async (overrides: { session?: StatusSession | null; settings?: SettingsLike | null; source?: string } = {}) => {
     const nextContext = {
       session: overrides.session || session,
       settings: overrides.settings || settings,

@@ -968,7 +968,7 @@ src/
 │   │   ├── ModuleSelector.jsx           # 모듈 선택 UI
 │   │   └── SettingsModal.jsx            # 설정 모달
 │   ├── hooks/
-│   │   ├── useAIAnalysis.js             # AI API 분기 (웹/Electron)
+│   │   ├── useAIAnalysis.ts             # AI API 분기 (웹/Electron)
 │   │   └── usePatientList.js            # 환자 목록 필터/정렬
 │   └── utils/
 │       ├── data.js                      # 데이터 모델, 마이그레이션
@@ -1357,7 +1357,7 @@ Vercel 대시보드 또는 `vercel env add`로 설정.
 
 인트라넷 모드에서는 서버 patient sync가 단일 진실원(single source of truth)이므로 로컬 workspace autosave를 비활성화.
 
-- `workspaceAutosavePolicy` 헬퍼 (`src/core/utils/workspaceAutosavePolicy.js`) — `isIntranetWorkspaceMode`, `shouldUseWorkspaceAutosave`
+- `workspaceAutosavePolicy` 헬퍼 (`src/core/utils/workspaceAutosavePolicy.ts`) — `isIntranetWorkspaceMode`, `shouldUseWorkspaceAutosave`
 - `useWorkspacePersistence`: 복구 effect가 `autosaveEnabled` 단일 의존성 기반, 인트라넷에서는 건너뜀
 - `workspaceRepository`: load/save autosave에 인트라넷 가드 추가 (clear는 모드 전환 cleanup 위해 유지)
 - 로컬 모드 autosave UX는 변경 없음
