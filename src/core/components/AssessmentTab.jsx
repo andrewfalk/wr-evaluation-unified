@@ -19,7 +19,7 @@ export const ELLMAN_OPTIONS = [
 
 function SideAssessment({ diag, index, side, onUpdate, label }) {
   const isRight = side === 'right';
-  const color = label ? 'var(--primary)' : (isRight ? 'var(--color-right)' : 'var(--color-left)');
+  const color = label ? 'var(--accent)' : (isRight ? 'var(--color-right)' : 'var(--color-left)');
   const displayLabel = label || (isRight ? '우측' : '좌측');
   const confirmedKey = isRight ? 'confirmedRight' : 'confirmedLeft';
   const assessmentKey = isRight ? 'assessmentRight' : 'assessmentLeft';
