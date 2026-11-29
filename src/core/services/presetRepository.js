@@ -5,6 +5,7 @@ import { requestEnvelope, requestJson } from '../api/client';
 import { hasIntranetSession } from '../../platform/dataMode';
 import { getFsBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
+import { removeManagedItem, setManagedItem } from '../storage/localDataGate';
 
 const CUSTOM_PRESETS_KEY = STORAGE_KEYS.customPresets;
 
@@ -101,14 +102,14 @@ function loadCustomPresetsFromLocalStorage() {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
-    localStorage.removeItem(CUSTOM_PRESETS_KEY);
+    removeManagedItem(CUSTOM_PRESETS_KEY);
     return [];
   }
 }
 
 function safeSetItem(key, value) {
   try {
-    localStorage.setItem(key, value);
+    setManagedItem(key, value);
   } catch (e) {
     if (e.name === 'QuotaExceededError') {
       throw new Error('저장 공간이 부족합니다. 기존 데이터를 정리해주세요.');
@@ -244,7 +245,7 @@ async function loadCustomPresetsLocal() {
       if (fs.fsSaveCustomPresets) {
         await fs.fsSaveCustomPresets(legacyPresets);
       }
-      localStorage.removeItem(CUSTOM_PRESETS_KEY);
+      removeManagedItem(CUSTOM_PRESETS_KEY);
       return legacyPresets;
     }
 

@@ -6,6 +6,7 @@
 // 그리는 컴포넌트로 대신한다. 네트워크가 잠깐 끊긴 경우도 같은 안내(새로고침으로 다시 받음).
 // React.lazy는 결과를 기억하므로 실패한 뒤에는 새로고침 전까지 다시 열어도 같은 안내를 그린다.
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import { reloadPage } from '../../platform/reload';
 
 export const CHUNK_LOAD_FAILED_MESSAGE = '앱이 업데이트되었거나 연결이 끊겨 화면 일부를 불러오지 못했습니다. 새로고침한 뒤 다시 시도하세요.';
 
@@ -20,7 +21,7 @@ function ChunkLoadFailed({ onClose }: { onClose?: () => void }) {
           {typeof onClose === 'function' && (
             <button type="button" className="btn btn-secondary" onClick={onClose}>닫기</button>
           )}
-          <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>새로고침</button>
+          <button type="button" className="btn btn-primary" onClick={() => reloadPage()}>새로고침</button>
         </div>
       </div>
     </div>
@@ -34,7 +35,7 @@ function ChunkLoadFailedInline() {
   return (
     <div role="alert" aria-label="화면을 불러오지 못함">
       <p>{CHUNK_LOAD_FAILED_MESSAGE}</p>
-      <button type="button" className="btn btn-primary" data-readonly-allow onClick={() => window.location.reload()}>새로고침</button>
+      <button type="button" className="btn btn-primary" data-readonly-allow onClick={() => reloadPage()}>새로고침</button>
     </div>
   );
 }

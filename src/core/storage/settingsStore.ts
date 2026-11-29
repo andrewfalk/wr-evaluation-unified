@@ -2,6 +2,7 @@
 // 읽고 쓰는 곳은 여기 하나다(예전 storage.js와 analysisClient.js가 같은 키를 따로 선언하고 각자 읽었다).
 // Phase 3 M5(독립형 API 키 safeStorage)는 이 파일과 platform의 getFsBridge()만 바꾸면 된다.
 import { STORAGE_KEYS } from './keys';
+import { setManagedItem } from './localDataGate';
 
 export type StoredSettings = Record<string, unknown>;
 
@@ -23,7 +24,7 @@ export function readStoredSettings(): StoredSettings | null {
 /** 설정 저장. 용량 초과는 사용자 문구로 바꿔 던진다(예전 storage.js safeSetItem과 같음). */
 export function writeStoredSettings(settings: StoredSettings): void {
   try {
-    localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+    setManagedItem(STORAGE_KEYS.settings, JSON.stringify(settings));
   } catch (e) {
     if ((e as { name?: string } | null)?.name === 'QuotaExceededError') {
       throw new Error('저장 공간이 부족합니다. 기존 저장 데이터를 삭제해주세요.');

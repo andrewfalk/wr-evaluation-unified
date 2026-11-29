@@ -8,6 +8,7 @@ import { LoginModal } from '../core/components/LoginModal';
 import { ChangePasswordModal } from '../core/components/ChangePasswordModal';
 import { SwitchToLocalButton } from '../core/components/SwitchToLocalButton';
 import { hasIntranetSession, resolveApiBaseUrl, type SessionLike, type SettingsLike } from '../platform/dataMode';
+import { reloadPage } from '../platform/reload';
 
 export function withLocalEscape(content: ReactNode, onSwitchToLocal: () => void, disabled = false): ReactNode {
   return (
@@ -67,7 +68,7 @@ export function renderBootGate({
           </p>
           <button
             className="btn btn-secondary"
-            onClick={() => window.location.reload()}
+            onClick={() => reloadPage()}
           >
             다시 시도
           </button>
