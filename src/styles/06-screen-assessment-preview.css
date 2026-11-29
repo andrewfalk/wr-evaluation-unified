@@ -67,9 +67,9 @@
   border-radius: 8px;
   font-size: 0.8rem;
   line-height: 1.4;
-  background: var(--warning-light, #fff3cd);
-  color: var(--warning-dark, #856404);
-  border: 1px solid var(--warning, #ffc107);
+  background: var(--notice-warning-bg);
+  color: var(--notice-warning-text);
+  border: 1px solid var(--notice-warning-border);
 }
 .assessment-override-banner-danger {
   background: var(--color-danger-bg);

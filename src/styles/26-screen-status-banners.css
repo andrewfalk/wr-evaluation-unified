@@ -21,8 +21,8 @@
   gap: 8px;
   flex-wrap: wrap;
   padding: 6px 16px;
-  background: var(--warning-light, #fff3cd);
-  border-bottom: 1px solid var(--warning, #ffc107);
+  background: var(--notice-warning-bg);
+  border-bottom: 1px solid var(--notice-warning-border);
   font-size: 0.82rem;
   flex-shrink: 0;
 }
@@ -45,9 +45,9 @@
   cursor: pointer;
 }
 .sync-status-badge--pending {
-  color: var(--warning-dark, #856404);
+  color: var(--notice-warning-text);
   background: rgba(255, 193, 7, 0.15);
-  border-color: var(--warning, #ffc107);
+  border-color: var(--notice-warning-border);
 }
 .sync-status-badge--offline {
   color: var(--text-secondary);
