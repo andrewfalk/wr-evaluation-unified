@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { STORAGE_KEYS } from '../keys';
 import {
-  GENESIS_EPOCH_ID, UNTAGGED_GRACE_MS, bootEpochTag, epochIdOf, getBootEpochRaw, initLocalDataEpoch, isLocalRecordValid,
+  GENESIS_EPOCH_ID, bootEpochTag, epochIdOf, getBootEpochRaw, initLocalDataEpoch, isLocalRecordValid,
   parseLocalDataEpoch, readValidAutoSave, readValidSavedItems, readValidityContext, resetLocalDataEpochForTests,
   withEpochTag, withoutEpochTag, type LocalDataEpoch, type ValidityContext,
 } from '../localDataEpoch';
@@ -13,7 +13,8 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const NONE: LocalDataEpoch = { kind: 'none' };
 const SET: LocalDataEpoch = { kind: 'set', id: 'epoch-b', clearedAt: CLEARED_AT };
 const BROKEN: LocalDataEpoch = { kind: 'broken' };
-const ctx = (epoch: LocalDataEpoch, pendingId: string | null = null, strict?: boolean): ValidityContext => ({ epoch, pendingId, strict });
+const ctx = (epoch: LocalDataEpoch): ValidityContext => ({ epoch });
+const DAY = 86_400_000;
 
 beforeEach(() => {
   localStorage.clear();
@@ -51,7 +52,7 @@ describe('parseLocalDataEpoch', () => {
 });
 
 describe('isLocalRecordValid — 유효 규칙 표', () => {
-  const tagged = (epoch: unknown) => ({ savedAt: iso(CLEARED_AT + 10 * UNTAGGED_GRACE_MS), patients: [], epoch });
+  const tagged = (epoch: unknown) => ({ savedAt: iso(CLEARED_AT + DAY), patients: [], epoch });
   const untagged = (savedAt?: unknown) => (savedAt === undefined ? { patients: [] } : { savedAt, patients: [] });
 
   it.each([
@@ -65,20 +66,16 @@ describe('isLocalRecordValid — 유효 규칙 표', () => {
     ['태그 있음 × 깨진 세대 → 무효', tagged('broken'), ctx(BROKEN), false],
     ['태그 없음 × 세대 없음 → 유효(옛 번들, 삭제한 적 없음)', untagged(iso(0)), ctx(NONE), true],
     ['태그 없음 · savedAt 없음 × 세대 없음 → 유효', untagged(), ctx(NONE), true],
-    ['태그 없음 × 세대 있음 · 삭제 + 90초 뒤 → 유효(되돌린 버전이 쓴 정상 데이터)', untagged(iso(CLEARED_AT + UNTAGGED_GRACE_MS + 1)), ctx(SET), true],
-    ['태그 없음 × 세대 있음 · 삭제 + 정확히 90초 → 무효', untagged(iso(CLEARED_AT + UNTAGGED_GRACE_MS)), ctx(SET), false],
+    // 세대 키가 있으면 태그 없는 기록은 savedAt이 무엇이든 무효(시간 규칙 없음 — 계획 개정 2026-11-30)
     ['태그 없음 × 세대 있음 · 삭제 직후 → 무효(옛 번들 탭의 늦은 쓰기)', untagged(iso(CLEARED_AT + 1000)), ctx(SET), false],
+    ['태그 없음 × 세대 있음 · 삭제 하루 뒤 → 무효(옛 번들 탭이 오래 뒤에 다시 씀 · 되돌린 버전이 쓴 데이터)', untagged(iso(CLEARED_AT + DAY)), ctx(SET), false],
     ['태그 없음 × 세대 있음 · 삭제 전 → 무효', untagged(iso(CLEARED_AT - 1000)), ctx(SET), false],
     ['태그 없음 · savedAt 없음 × 세대 있음 → 무효', untagged(), ctx(SET), false],
     ['태그 없음 · savedAt 읽을 수 없음 × 세대 있음 → 무효', untagged('x'), ctx(SET), false],
-    ['태그 없음 · savedAt 숫자 × 세대 있음 → 무효', untagged(CLEARED_AT + 10 * UNTAGGED_GRACE_MS), ctx(SET), false],
-    ['태그 없음 × 깨진 세대 → 무효', untagged(iso(CLEARED_AT + 10 * UNTAGGED_GRACE_MS)), ctx(BROKEN), false],
-    ['태그 없음 × 미래의 clearedAt(시계) → 무효', untagged(iso(CLEARED_AT)), ctx({ kind: 'set', id: 'epoch-b', clearedAt: CLEARED_AT + 3_600_000 }), false],
-    ['태그 없음 × 뒤처리 중(표식 == 지금 세대) → 90초 뒤여도 무효', untagged(iso(CLEARED_AT + 10 * UNTAGGED_GRACE_MS)), ctx(SET, 'epoch-b'), false],
-    ['태그 == 지금 세대 × 뒤처리 중 → 유효', tagged('epoch-b'), ctx(SET, 'epoch-b'), true],
-    ['태그 없음 × 표식이 다른 id(확정 전 흔적) → 시간 규칙대로 유효', untagged(iso(CLEARED_AT + 10 * UNTAGGED_GRACE_MS)), ctx(SET, 'epoch-c'), true],
-    ['태그 없음 × strict(마무리·뒤처리의 읽기) → 무효', untagged(iso(CLEARED_AT + 10 * UNTAGGED_GRACE_MS)), ctx(SET, null, true), false],
-    ['태그 없음 × strict · 세대 없음 → 무효', untagged(iso(0)), ctx(NONE, null, true), false],
+    ['태그 없음 · savedAt 숫자 × 세대 있음 → 무효', untagged(CLEARED_AT + DAY), ctx(SET), false],
+    ['태그 없음 × 깨진 세대 → 무효', untagged(iso(CLEARED_AT + DAY)), ctx(BROKEN), false],
+    ['태그 없음 × 세대 있음 · clearedAt이 미래(시계) → 무효', untagged(iso(CLEARED_AT)), ctx({ kind: 'set', id: 'epoch-b', clearedAt: CLEARED_AT + 3_600_000 }), false],
+    ['태그 없음 × 세대 있음 · clearedAt이 먼 과거(시계) → 무효', untagged(iso(CLEARED_AT)), ctx({ kind: 'set', id: 'epoch-b', clearedAt: 0 }), false],
   ])('%s', (_label, record, context, expected) => {
     expect(isLocalRecordValid(record, context)).toBe(expected);
   });
@@ -90,11 +87,11 @@ describe('isLocalRecordValid — 유효 규칙 표', () => {
 });
 
 describe('저장소의 문맥과 부팅 세대', () => {
-  it('readValidityContext는 지금 세대 키와 미완료 표식을 읽는다', () => {
-    expect(readValidityContext()).toEqual({ epoch: { kind: 'none' }, pendingId: null });
+  it('readValidityContext는 지금 세대 키를 읽는다(미완료 표식은 판정에 쓰지 않는다)', () => {
+    expect(readValidityContext()).toEqual({ epoch: { kind: 'none' } });
     localStorage.setItem(STORAGE_KEYS.localDataEpoch, JSON.stringify({ id: 'e1', clearedAt: 1 }));
     localStorage.setItem(STORAGE_KEYS.localDataPending, 'e1');
-    expect(readValidityContext()).toEqual({ epoch: { kind: 'set', id: 'e1', clearedAt: 1 }, pendingId: 'e1' });
+    expect(readValidityContext()).toEqual({ epoch: { kind: 'set', id: 'e1', clearedAt: 1 } });
   });
 
   it('부팅 세대는 처음 읽은 값을 유지하고(init은 한 번만), 되돌리면 다시 읽는다', () => {
@@ -132,11 +129,10 @@ describe('태그 넣기·떼기', () => {
       { id: 'a', savedAt: iso(CLEARED_AT), patients: [], epoch: 'e1' },
       { id: 'b', savedAt: iso(CLEARED_AT), patients: [], epoch: 'genesis' },
       { id: 'c', savedAt: iso(CLEARED_AT + 1000), patients: [] },
-      { id: 'd', savedAt: iso(CLEARED_AT + 2 * UNTAGGED_GRACE_MS), patients: [] },
+      { id: 'd', savedAt: iso(CLEARED_AT + DAY), patients: [] },
     ];
     expect(readValidSavedItems(items)).toEqual([
       { id: 'a', savedAt: iso(CLEARED_AT), patients: [] },
-      { id: 'd', savedAt: iso(CLEARED_AT + 2 * UNTAGGED_GRACE_MS), patients: [] },
     ]);
     expect(() => readValidSavedItems(5)).toThrow(TypeError);
     expect(() => readValidSavedItems(null)).toThrow(TypeError);

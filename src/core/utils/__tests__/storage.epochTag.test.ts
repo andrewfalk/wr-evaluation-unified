@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import goldenPatients from '../../fixtures/goldenPatients.json';
 import { makeBridgeStub } from '../../../testing/bridgeStub';
 import { STORAGE_KEYS } from '../../storage/keys';
-import { resetLocalDataEpochForTests, UNTAGGED_GRACE_MS } from '../../storage/localDataEpoch';
+import { resetLocalDataEpochForTests } from '../../storage/localDataEpoch';
 import { deleteSavedItem, loadAutoSave, loadSavedItems, saveAutoSave, savePatientsData } from '../storage';
 import { migratePatients } from '../data';
 import { collectLocalPatients } from '../../services/localToServerMigrator';
@@ -16,6 +16,7 @@ const EPOCH = STORAGE_KEYS.localDataEpoch;
 const PENDING = STORAGE_KEYS.localDataPending;
 const CLEARED_AT = Date.parse('2026-11-30T03:00:00.000Z');
 const iso = (ms: number) => new Date(ms).toISOString();
+const DAY = 86_400_000;
 const stored = (key: string) => JSON.parse(localStorage.getItem(key) as string);
 const setEpoch = (id: string, clearedAt = CLEARED_AT) => localStorage.setItem(EPOCH, JSON.stringify({ id, clearedAt }));
 const P1 = goldenPatients[1];
@@ -49,13 +50,18 @@ describe('쓰기에 태그(규칙 1)', () => {
     expect(stored(SAVED).map((x: { epoch: string }) => x.epoch)).toEqual(['genesis']);
   });
 
-  it('태그는 이 탭의 부팅 세대 — 저장 목록을 다시 쓰면 옛 번들이 남긴 항목에도 넣는다', async () => {
-    setEpoch('e1');
-    localStorage.setItem(SAVED, JSON.stringify([{ id: 'old', name: '옛', count: 1, savedAt: iso(CLEARED_AT + 2 * UNTAGGED_GRACE_MS), patients: [P1] }]));
+  it('태그는 이 탭의 부팅 세대 — 저장 목록을 다시 쓰면 옛 번들이 남긴 항목에도 넣는다(삭제한 적 없는 브라우저)', async () => {
+    localStorage.setItem(SAVED, JSON.stringify([{ id: 'old', name: '옛', count: 1, savedAt: iso(CLEARED_AT), patients: [P1] }]));
     const loaded = await loadSavedItems();
     expect(loaded.map((x: { name: string }) => x.name)).toEqual(['옛']);
     await savePatientsData('새', [P2], loaded);
-    expect(stored(SAVED).map((x: { name: string; epoch: string }) => [x.name, x.epoch])).toEqual([['옛', 'e1'], ['새', 'e1']]);
+    expect(stored(SAVED).map((x: { name: string; epoch: string }) => [x.name, x.epoch])).toEqual([['옛', 'genesis'], ['새', 'genesis']]);
+  });
+
+  it('태그는 이 탭의 부팅 세대 — 삭제 뒤에 시작한 탭은 그 세대 id를 넣는다', async () => {
+    setEpoch('e1');
+    await savePatientsData('새', [P2], []);
+    expect(stored(SAVED).map((x: { name: string; epoch: string }) => [x.name, x.epoch])).toEqual([['새', 'e1']]);
   });
 });
 
@@ -70,19 +76,21 @@ describe('읽기 필터(규칙 2)', () => {
     expect(localStorage.getItem(SAVED)).not.toBeNull();
   });
 
-  it('태그 없는 기록(옛 번들): 삭제 뒤 90초 안이면 읽지 않고, 그 뒤면 읽는다', async () => {
+  it('태그 없는 기록(옛 번들): 세대 키가 없으면 읽고, 있으면 언제 썼든 읽지 않는다', async () => {
+    localStorage.setItem(AUTO, JSON.stringify({ savedAt: iso(CLEARED_AT), patients: [P1] }));
+    await expect(loadAutoSave()).resolves.toEqual({ savedAt: iso(CLEARED_AT), patients: migratePatients([P1]) });
     setEpoch('e1');
-    localStorage.setItem(AUTO, JSON.stringify({ savedAt: iso(CLEARED_AT + 1000), patients: [P1] }));
-    await expect(loadAutoSave()).resolves.toBeNull();
-    localStorage.setItem(AUTO, JSON.stringify({ savedAt: iso(CLEARED_AT + UNTAGGED_GRACE_MS + 1000), patients: [P1] }));
-    await expect(loadAutoSave()).resolves.toEqual({ savedAt: iso(CLEARED_AT + UNTAGGED_GRACE_MS + 1000), patients: migratePatients([P1]) });
+    for (const savedAt of [iso(CLEARED_AT + 1000), iso(CLEARED_AT + DAY), iso(CLEARED_AT - DAY)]) {
+      localStorage.setItem(AUTO, JSON.stringify({ savedAt, patients: [P1] }));
+      await expect(loadAutoSave()).resolves.toBeNull();
+    }
   });
 
-  it('뒤처리가 덜 끝난 동안(표식 == 지금 세대)에는 태그 없는 기록을 시각과 상관없이 읽지 않는다', async () => {
+  it('뒤처리가 덜 끝난 동안(표식 == 지금 세대)에도 지금 세대의 태그가 있는 기록만 읽는다', async () => {
     setEpoch('e1');
     localStorage.setItem(PENDING, 'e1');
     localStorage.setItem(SAVED, JSON.stringify([
-      { id: 'u', name: '태그 없음', count: 1, savedAt: iso(CLEARED_AT + 100 * UNTAGGED_GRACE_MS), patients: [P1] },
+      { id: 'u', name: '태그 없음', count: 1, savedAt: iso(CLEARED_AT + DAY), patients: [P1] },
       { id: 't', name: '지금 세대', count: 1, savedAt: iso(CLEARED_AT + 1000), patients: [P2], epoch: 'e1' },
     ]));
     expect((await loadSavedItems()).map((x: { name: string }) => x.name)).toEqual(['지금 세대']);

@@ -4,10 +4,8 @@
 // (자동저장 객체, 저장 목록의 각 항목)에는 탭이 시작할 때 읽은 세대(부팅 세대)의 id를 `epoch`로 넣는다 — 삭제한 적 없는
 // 브라우저에서도 `genesis`를 넣는다. 기록이 유효한지는 **읽을 때** 지금 세대와 견주어 정한다(누가 언제 썼든):
 //   - 태그가 있으면: 태그 == 지금 세대 id일 때만 유효.
-//   - 태그가 없으면(이 기능 전의 번들이 쓴 것): 세대 키가 없거나 `savedAt > clearedAt + 90초`일 때 유효. 90초는 자동저장
-//     최대 주기 60초 + 여유다. `savedAt`이 없거나 읽을 수 없으면 세대 키가 있는 한 무효.
-//   - 삭제의 뒤처리가 덜 끝난 동안(미완료 표식의 id == 지금 세대 id)에는 시간 규칙을 쓰지 않는다 — 지금 세대의 태그가
-//     있는 기록만 유효(삭제가 지우려던 태그 없는 기록이 아직 남아 있을 수 있다).
+//   - 태그가 없으면(이 기능 전의 번들이 쓴 것): 세대 키가 없을 때만 유효. 한 번이라도 삭제한 브라우저에서는 언제 썼든
+//     무효다(`savedAt`·`clearedAt`·PC 시계는 판정에 쓰지 않는다 — `clearedAt`은 기록용).
 //   - 세대 키의 값이 깨져 있으면 낯선 세대로 본다(어떤 태그와도 같지 않고, 태그 없는 기록도 무효).
 // 읽기 함수는 태그를 떼고 돌려준다(메모리의 모양·내보내기·서버 이전 결과는 그대로다). 옛 앱 목록에는 규칙을 두지 않는다.
 //
@@ -17,8 +15,6 @@ import { STORAGE_KEYS } from './keys';
 
 /** 세대 키가 없을 때(삭제한 적 없음)의 세대 id. */
 export const GENESIS_EPOCH_ID = 'genesis';
-/** 태그 없는 기록을 삭제 뒤 무효로 보는 시간(자동저장 최대 주기 60초 + 여유). */
-export const UNTAGGED_GRACE_MS = 90_000;
 
 export type LocalDataEpoch =
   /** 세대 키 없음 — 삭제한 적 없다. */
@@ -73,15 +69,11 @@ export function readLocalDataPendingId(): string | null {
 export interface ValidityContext {
   /** 지금 저장소의 세대. */
   epoch: LocalDataEpoch;
-  /** 지금 저장소의 미완료 표식(없으면 null). */
-  pendingId: string | null;
-  /** 시간 규칙을 쓰지 않는다(마무리·뒤처리 중의 읽기). 미완료 표식의 id == 지금 세대 id이면 저절로 켜진다. */
-  strict?: boolean;
 }
 
 /** 지금 저장소의 읽기 문맥. */
 export function readValidityContext(): ValidityContext {
-  return { epoch: parseLocalDataEpoch(readLocalDataEpochRaw()), pendingId: readLocalDataPendingId() };
+  return { epoch: parseLocalDataEpoch(readLocalDataEpochRaw()) };
 }
 
 /**
@@ -93,13 +85,7 @@ export function isLocalRecordValid(record: unknown, context: ValidityContext): b
   if (Object.prototype.hasOwnProperty.call(record, 'epoch')) {
     return currentId !== null && (record as { epoch?: unknown }).epoch === currentId;
   }
-  const strict = context.strict === true || (context.pendingId !== null && context.pendingId === currentId);
-  if (strict) return false;
-  if (context.epoch.kind === 'none') return true;
-  if (context.epoch.kind === 'broken') return false;
-  const savedAt = (record as { savedAt?: unknown }).savedAt;
-  const time = typeof savedAt === 'string' ? Date.parse(savedAt) : Number.NaN;
-  return Number.isFinite(time) && time > context.epoch.clearedAt + UNTAGGED_GRACE_MS;
+  return context.epoch.kind === 'none';
 }
 
 // ── 부팅 세대 ───────────────────────────────────────────────────────────────────────────────
