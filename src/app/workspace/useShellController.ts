@@ -6,7 +6,7 @@
 // effect 등록 순서는 scripts/appHookOrder.test.mjs 골든이 지킨다). 값은 가공하지 않고 훅이 준 참조를 이름만 붙여 돌려준다.
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { useAuth } from '../../core/auth/AuthContext';
-import { showAlert, showConfirm } from '../../core/utils/platform';
+import { showAlert, showConfirm } from '../../platform/dialogs';
 import { usePatientsContainer } from '../../core/state/patientStore/usePatientsContainer';
 import type { PatientsContainer } from '../../core/state/patientStore/usePatientsContainer';
 import type { PatientStore } from '../../core/state/patientStore/store';

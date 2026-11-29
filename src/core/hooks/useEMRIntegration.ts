@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { PatientData, SharedData } from '@wr/contracts';
 import type { PatientRecord } from '../types/patient';
 import type { SetPatients } from '../state/patientStore/usePatientsContainer';
-import { showAlert, showConfirm } from '../utils/platform';
+import { showAlert, showConfirm } from '../../platform/dialogs';
 import { patientTx, type SharedPatchedPayload } from '../state/patientStore/transitions';
 import { getEmrBridge } from '../../platform/bridge';
 import { useGuardedDialogs } from '../../app/useWorkspaceLifetime';

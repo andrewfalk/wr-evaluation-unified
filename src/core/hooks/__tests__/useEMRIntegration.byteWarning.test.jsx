@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 import { useEMRIntegration } from '../useEMRIntegration';
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
   showConfirm: vi.fn(async () => true),
 }));
@@ -20,7 +20,7 @@ vi.mock('../../utils/emrReport', () => ({
   prepareEmrInjection: (...args) => mockPrepareEmrInjection(...args),
 }));
 
-import { showAlert, showConfirm } from '../../utils/platform';
+import { showAlert, showConfirm } from '../../../platform/dialogs';
 
 const patient = { id: 'p1', data: { shared: {}, modules: {}, activeModules: [] } };
 

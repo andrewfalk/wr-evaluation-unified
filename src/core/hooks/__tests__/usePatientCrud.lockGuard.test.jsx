@@ -13,7 +13,7 @@ vi.mock('../../services/patientServerRepository', () => ({
   isConflictError: (err) => err?.status === 409,
 }));
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
   showConfirm: vi.fn(async () => true),
 }));

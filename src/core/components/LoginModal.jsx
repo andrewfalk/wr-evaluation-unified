@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { requestJson } from '../services/httpClient';
-import { isElectron } from '../utils/platform';
+import { hasBridge } from '../../platform/bridge';
 import { SignupRequestModal } from './SignupRequestModal';
 
 // 429 두 종류를 한국어로 안내한다: LOGIN_LOCKED = 같은 아이디로 여러 번 실패해 서버가 잠시 잠금
@@ -39,7 +39,7 @@ export function LoginModal({ apiBaseUrl = '', onBeforeLogin, onPendingChange }) 
   // 웹은 7.2.0부터 기본이 세션 쿠키(브라우저를 닫으면 다시 로그인, SEC-B M3) — "로그인 유지"를 켜야
   // 영구 쿠키를 받는다. Electron은 항상 false(앱 재시작 시 재로그인, PR#79)라 체크박스를 보이지 않는다.
   const [rememberMe, setRememberMe] = useState(false);
-  const electron = isElectron();
+  const electron = hasBridge();
 
   const handleSubmit = async (e) => {
     e.preventDefault();

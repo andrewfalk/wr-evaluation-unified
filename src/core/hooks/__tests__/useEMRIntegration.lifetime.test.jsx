@@ -8,12 +8,12 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { useEMRIntegration } from '../useEMRIntegration';
 import { usePatientsContainer } from '../../state/patientStore/usePatientsContainer';
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
   showConfirm: vi.fn(async () => true),
 }));
 
-import { showAlert, showConfirm } from '../../utils/platform';
+import { showAlert, showConfirm } from '../../../platform/dialogs';
 
 const SESSION = { mode: 'local' };
 

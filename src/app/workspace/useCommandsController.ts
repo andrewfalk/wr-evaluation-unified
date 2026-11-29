@@ -10,7 +10,7 @@ import { useEvaluationDateSync } from '../../core/state/patientStore/useEvaluati
 import { useElectronMenuEvents } from '../../core/hooks/useElectronMenuEvents';
 import { useConflictResolution } from '../../core/hooks/useConflictResolution';
 import { usePatientList } from '../../core/hooks/usePatientList';
-import { showAlert } from '../../core/utils/platform';
+import { showAlert } from '../../platform/dialogs';
 import { generateUnifiedReport } from '../../core/utils/reportGenerator';
 import { isRedactedPatientRecord } from '../../core/services/patientRecords';
 import { clearAutoSavedWorkspace } from '../../core/services/workspaceRepository';

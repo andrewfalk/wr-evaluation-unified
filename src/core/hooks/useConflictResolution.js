@@ -2,7 +2,7 @@
 import { useCallback } from 'react';
 import { correctPatientIdentity, deletePatientOnServer } from '../services/patientServerRepository';
 import { getLockToken } from '../services/lockTokenStore';
-import { showAlert, showConfirm } from '../utils/platform';
+import { showAlert, showConfirm } from '../../platform/dialogs';
 import { useGuardedDialogs } from '../../app/useWorkspaceLifetime';
 import { patientTx } from '../state/patientStore/transitions';
 

@@ -13,15 +13,15 @@ import { usePatientsContainer } from '../../state/patientStore/usePatientsContai
 import { defineTransition } from '../../state/patientStore/transitions';
 import { BatchImportModal } from '../../components/BatchImportModal';
 
-vi.mock('../../utils/platform', async () => {
-  const actual = await vi.importActual('../../utils/platform');
+vi.mock('../../../platform/dialogs', async () => {
+  const actual = await vi.importActual('../../../platform/dialogs');
   return { ...actual, showAlert: vi.fn(async () => {}), showConfirm: vi.fn(async () => true) };
 });
 vi.mock('../../auth/AuthContext', () => ({
   useAuth: () => ({ session: { mode: 'intranet', apiBaseUrl: 'https://x', accessToken: 'tok', user: { id: 'u1', role: 'doctor' } } }),
 }));
 
-import { showAlert } from '../../utils/platform';
+import { showAlert } from '../../../platform/dialogs';
 
 const SESSION = { mode: 'intranet', apiBaseUrl: 'https://x', accessToken: 'tok', user: { id: 'u1', role: 'doctor' } };
 const AT = '2026-11-10T00:00:00.000Z';

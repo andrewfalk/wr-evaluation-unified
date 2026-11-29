@@ -3,7 +3,7 @@ import { AssessmentTab } from './AssessmentTab';
 import { generateUnifiedEMR, resolveAssessment } from '../utils/emrReport';
 import { EMR_TEXT_LIMIT_BYTES, cp949ByteLength, classifyEmrByteStatus } from '../utils/emrText';
 import { selectModuleNote } from '../utils/moduleNotes';
-import { showConfirm } from '../utils/platform';
+import { showConfirm } from '../../platform/dialogs';
 import type { Diagnosis, PatientData, SharedData } from '@wr/contracts';
 import type { PatientRecord } from '../types/patient';
 

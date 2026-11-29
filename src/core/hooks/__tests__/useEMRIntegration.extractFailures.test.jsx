@@ -13,12 +13,12 @@ import {
   EXTRACT_FAILURE_MAX_LENGTH, extractFailureReason, formatExtractFailures,
 } from '../extractFailureReasons';
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
   showConfirm: vi.fn(async () => true),
 }));
 
-import { showAlert } from '../../utils/platform';
+import { showAlert } from '../../../platform/dialogs';
 
 const SESSION = { mode: 'local' };
 

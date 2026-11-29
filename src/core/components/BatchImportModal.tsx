@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { readFirstSheetRows } from '../utils/xlsxIo';
 import { useAuth } from '../auth/AuthContext';
-import { showAlert, showConfirm } from '../utils/platform';
+import { showAlert, showConfirm } from '../../platform/dialogs';
 import { collectImportDateErrors } from '../utils/batchImportHelpers';
 import { runBatchImport } from '../services/batchImport';
 import type { BatchImportChange, BatchImportStats, ImportPatient } from '../services/batchImport';

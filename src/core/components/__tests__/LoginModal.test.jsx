@@ -15,16 +15,17 @@ vi.mock('../../services/httpClient', () => ({
   }),
 }));
 
-vi.mock('../../utils/platform', () => ({
-  isElectron: vi.fn(() => false),
-}));
+vi.mock('../../../platform/bridge', async () => {
+  const actual = await vi.importActual('../../../platform/bridge');
+  return { ...actual, hasBridge: vi.fn(() => false) };
+});
 
 vi.mock('../../auth/AuthContext', () => ({
   useAuth: () => ({ login: vi.fn() }),
 }));
 
 import { requestJson } from '../../services/httpClient';
-import { isElectron } from '../../utils/platform';
+import { hasBridge } from '../../../platform/bridge';
 
 afterEach(cleanup);
 
@@ -37,7 +38,7 @@ async function submitLoginForm() {
 
 describe('LoginModal rememberMe', () => {
   it('sends rememberMe: false when running inside Electron', async () => {
-    vi.mocked(isElectron).mockReturnValue(true);
+    vi.mocked(hasBridge).mockReturnValue(true);
     render(<LoginModal />);
 
     await submitLoginForm();
@@ -48,14 +49,14 @@ describe('LoginModal rememberMe', () => {
   });
 
   it('Electron shows no "로그인 유지" checkbox', () => {
-    vi.mocked(isElectron).mockReturnValue(true);
+    vi.mocked(hasBridge).mockReturnValue(true);
     render(<LoginModal />);
     expect(screen.queryByLabelText('로그인 유지')).toBeNull();
   });
 
   // SEC-B M3: 웹 기본은 세션 쿠키 — 체크박스를 켜야 rememberMe: true.
   it('web: rememberMe is false unless "로그인 유지" is ticked', async () => {
-    vi.mocked(isElectron).mockReturnValue(false);
+    vi.mocked(hasBridge).mockReturnValue(false);
     render(<LoginModal />);
     expect(screen.getByLabelText('로그인 유지').checked).toBe(false);
 
@@ -67,7 +68,7 @@ describe('LoginModal rememberMe', () => {
   });
 
   it('web: ticking "로그인 유지" sends rememberMe: true', async () => {
-    vi.mocked(isElectron).mockReturnValue(false);
+    vi.mocked(hasBridge).mockReturnValue(false);
     render(<LoginModal />);
     const user = userEvent.setup();
     await user.click(screen.getByLabelText('로그인 유지'));

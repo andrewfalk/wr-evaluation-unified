@@ -20,15 +20,15 @@ import '../../../modules/cervical';
 import { generateBatchRows, getBatchHeaders } from '../../utils/exportService';
 import { BatchImportModal } from '../BatchImportModal';
 
-vi.mock('../../utils/platform', async () => {
-  const actual = await vi.importActual('../../utils/platform');
+vi.mock('../../../platform/dialogs', async () => {
+  const actual = await vi.importActual('../../../platform/dialogs');
   return { ...actual, showAlert: vi.fn(async () => {}), showConfirm: vi.fn(async () => true) };
 });
 vi.mock('../../auth/AuthContext', () => ({
   useAuth: () => ({ session: { mode: 'intranet', apiBaseUrl: 'https://x', accessToken: 'tok', user: { id: 'u1', role: 'doctor', organizationId: 'org1' } } }),
 }));
 
-import { showAlert, showConfirm } from '../../utils/platform';
+import { showAlert, showConfirm } from '../../../platform/dialogs';
 
 beforeEach(() => {
   vi.clearAllMocks();

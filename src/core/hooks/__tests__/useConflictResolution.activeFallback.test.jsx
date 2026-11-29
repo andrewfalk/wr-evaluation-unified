@@ -9,7 +9,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { useConflictResolution } from '../useConflictResolution.js';
 import { usePatientsContainer } from '../../state/patientStore/usePatientsContainer';
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
   showConfirm: vi.fn(async () => true),
 }));
