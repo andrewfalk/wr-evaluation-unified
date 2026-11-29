@@ -7,15 +7,19 @@
 // modules·activeModules가 채워지는지 끝까지 본다. (P-8은 위쪽 층의 중복만 제거하고 storage.js의 마이그레이션은 유지한다.)
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../httpClient', () => ({
-  requestJson: vi.fn(async (path, { body } = {}) => ({ ...body, sync: { serverId: body?.id, revision: 1 } })),
-  requestBlob: vi.fn(),
-  requestBlobPost: vi.fn(),
-  requestMultipart: vi.fn(),
-  configureHttpClient: vi.fn(),
-}));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return {
+    ...actual,
+    requestJson: vi.fn(async (path, { body } = {}) => ({ ...body, sync: { serverId: body?.id, revision: 1 } })),
+    requestBlob: vi.fn(),
+    requestBlobPost: vi.fn(),
+    requestMultipart: vi.fn(),
+    configureApiClient: vi.fn(),
+  };
+});
 
-import { requestJson } from '../httpClient';
+import { requestJson } from '../../api/client';
 import { collectLocalPatients, runMigration } from '../localToServerMigrator';
 import { makeBridgeStub } from '../../../testing/bridgeStub';
 import goldenPatients from '../../fixtures/goldenPatients.json';

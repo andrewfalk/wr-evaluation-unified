@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { requestMultipart, requestBlob, configureHttpClient } from '../httpClient.js';
+import { requestMultipart, requestBlob, configureApiClient } from '../../api/client';
 import { uploadClip, fetchSampleFrame } from '../videoAnalysisClient.js';
 import { canDetectClip } from '../../components/VideoAnalysisStep';
 
@@ -99,7 +99,7 @@ describe('uploadClip', () => {
 });
 
 describe('requestBlob', () => {
-  beforeEach(() => { globalThis.fetch = vi.fn(); configureHttpClient({ onRefresh: null, onLogout: null }); });
+  beforeEach(() => { globalThis.fetch = vi.fn(); configureApiClient({ onRefresh: null, onLogout: null }); });
   afterEach(() => { delete globalThis.fetch; });
 
   it('200 → blob 반환(인증 헤더 공유)', async () => {
@@ -124,7 +124,7 @@ describe('fetchSampleFrame', () => {
   beforeEach(() => {
     globalThis.fetch = vi.fn();
     globalThis.URL = { createObjectURL: vi.fn(() => 'blob:abc'), revokeObjectURL: vi.fn() };
-    configureHttpClient({ onRefresh: null, onLogout: null });
+    configureApiClient({ onRefresh: null, onLogout: null });
   });
   afterEach(() => { delete globalThis.fetch; delete globalThis.URL; });
 

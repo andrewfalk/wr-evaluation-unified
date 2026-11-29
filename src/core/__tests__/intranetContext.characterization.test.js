@@ -7,20 +7,24 @@
 //   ① 문맥(session OR settings): App.jsx·useServerConfig·useIntegrationStatus·integrationStatus·
 //      workspaceRepository·workspaceAutosavePolicy — 6벌. 아래에서 export된 것과 관찰 가능한 동작으로 확인.
 //   ② 세션만(session.mode === 'intranet'): useAIAvailable·patientScope·analysisClient·videoAnalysisClient 등.
-//   ③ refresh 자격(!session?.mode || session.mode === 'intranet'): httpClient의 401-refresh.
+//   ③ refresh 자격(!session?.mode || session.mode === 'intranet'): 요청 클라이언트(src/core/api)의 401-refresh.
 // T2 baseUrl 우선순위 — session → settings → ''. P2-12(flagged)에서 전부 src/platform/dataMode.resolveApiBaseUrl로
 //   모으며 ① 정규화(앞뒤 공백·끝 "/")를 모든 곳에 ② analysisClient 웹 경로의 settings → session 역순을 통일했다 —
 //   이 두 기대만 의도 갱신, 나머지는 그대로.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../services/httpClient', () => ({
-  requestJson: vi.fn(),
-  requestMultipart: vi.fn(),
-  requestBlob: vi.fn(),
-  configureHttpClient: vi.fn(),
-}));
+vi.mock('../api/client', async () => {
+  const actual = await vi.importActual('../api/client');
+  return {
+    ...actual,
+    requestJson: vi.fn(),
+    requestMultipart: vi.fn(),
+    requestBlob: vi.fn(),
+    configureApiClient: vi.fn(),
+  };
+});
 
-import { requestJson } from '../services/httpClient';
+import { requestJson } from '../api/client';
 import { isIntranetWorkspaceMode, shouldUseWorkspaceAutosave } from '../utils/workspaceAutosavePolicy';
 import { inspectIntegrationStatus } from '../services/integrationStatus';
 import { loadAutoSavedWorkspace, loadSavedWorkspaces } from '../services/workspaceRepository';
@@ -117,9 +121,9 @@ describe('T1 ② 세션만 판정(session.mode === intranet)', () => {
   });
 });
 
-// ③ refresh 자격은 httpClient 내부 함수(canRefreshSession)라 httpClient.test.js가 동작으로 덮는다
+// ③ refresh 자격은 요청 클라이언트 내부 판정(isRefreshEligible)이라 client.test.js가 동작으로 덮는다
 // ("session.mode='local'이면 401에 refresh하지 않음" 3건, mode 없는 세션은 기존 동작). 여기서는 표만 남긴다.
-describe('T1 ③ refresh 자격 표(참고 — httpClient.test.js가 동작으로 고정)', () => {
+describe('T1 ③ refresh 자격 표(참고 — client.test.js가 동작으로 고정)', () => {
   const refreshEligible = (session) => !session?.mode || session.mode === 'intranet';
   it('mode 없음 → 자격 있음, local → 없음, intranet → 있음', () => {
     expect([undefined, {}, { mode: 'local' }, { mode: 'intranet' }].map(refreshEligible)).toEqual([true, true, false, true]);
@@ -142,7 +146,7 @@ describe('T2 baseUrl 우선순위', () => {
     ['both → session', both, 'https://from-session'],
     ['settings만 → settings', onlySettings, 'https://from-settings'],
     ['둘 다 없음 → ""', neither, ''],
-    // P2-12(flagged): resolveApiBaseUrl로 바꾸며 앞뒤 공백·끝 "/"를 정규화한다(요청 URL은 httpClient.buildUrl이 이미
+    // P2-12(flagged): resolveApiBaseUrl로 바꾸며 앞뒤 공백·끝 "/"를 정규화한다(요청 URL은 요청 클라이언트의 buildUrl이 이미
     // 정규화해 같다 — 달라지는 것은 화면·오류 문구에 보이는 URL 끝 "/").
     ['정규화(P2-12)', { session: { mode: 'intranet', apiBaseUrl: ' https://s/ ' }, settings: {} }, 'https://s'],
   ];

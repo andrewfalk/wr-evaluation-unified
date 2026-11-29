@@ -70,15 +70,15 @@ export async function applyVideoFeatureViaServer(patient: ServerApplyPatient, op
     throw err;
   }
   // 1) clip 생성(서버가 sync.serverId 추출·synced 강제). 추론 없는 적용 셸 → purpose='apply_shell'.
-  const clip = await createClip(patient, { purpose: 'apply_shell', session, settings });
+  const clip = (await createClip(patient, { purpose: 'apply_shell', session, settings })) as { clipId: string };
   // 2) job 생성 → review_pending (mock 서버는 즉시 review_pending). org/patient는 서버가 clip 조회로 채움.
   //    processId는 job-scope 제안(여러 공정 집계)이라 의도적으로 null — 공정 추적은 provenance의
   //    appliedInputs.processIds에 남는다. 실제 추론·job 폴링(getJob 루프)은 M2에서 연결.
   ensureContinue();
-  const job = await createJob(
+  const job = (await createJob(
     { clipId: clip.clipId, processId: opts.processId ?? null, analysisProfile: opts.analysisProfile, requestedFeatures: [opts.featureKey] },
     { session, settings }
-  );
+  )) as { jobId: string; status?: string };
   // 방어: 분석이 검수 대기(review_pending)가 아니면 적용하지 않는다(서버 apply가 409로 거부하기 전 조기 차단).
   if (job.status && job.status !== 'review_pending') {
     const err = new Error(`분석이 아직 검수 대기 상태가 아닙니다(${JOB_STATUS_LABELS[job.status] || job.status}).`) as Error & { code?: string };

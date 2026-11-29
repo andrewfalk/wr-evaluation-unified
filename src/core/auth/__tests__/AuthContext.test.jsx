@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// revokeServerSession()은 _retry: true로 /api/auth/logout을 호출해 httpClient의
+// revokeServerSession()은 skipAuthRefresh: true로 /api/auth/logout을 호출해 요청 클라이언트의
 // 401-refresh 인터셉터를 아예 타지 않는다(서버가 refresh 쿠키만으로 revoke하므로
 // 액세스 토큰 refresh가 필요 없음 — server/src/routes/auth.ts 참고). 여기서는
 // 그 플래그가 실제로 전달되는지, 그리고 로컬 상태 리셋보다 서버 폐기를 먼저
@@ -9,11 +9,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { AuthProvider, useAuth } from '../AuthContext.jsx';
 
-vi.mock('../../services/httpClient', () => ({
-  requestJson: vi.fn(),
-}));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return {
+    ...actual,
+    requestJson: vi.fn(),
+  };
+});
 
-import { requestJson } from '../../services/httpClient';
+import { requestJson } from '../../api/client';
 
 function renderAuth() {
   return renderHook(() => useAuth(), { wrapper: AuthProvider });
@@ -56,7 +60,7 @@ describe('logout()', () => {
 
     expect(sessionModeAtCallTime).toBe('intranet'); // server call happened before the reset
     expect(result.current.session.mode).toBe('local');
-    expect(requestJson).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST', _retry: true }));
+    expect(requestJson).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST', skipAuthRefresh: true }));
   });
 
   it('does not call the server for an already-local session', async () => {
@@ -188,7 +192,7 @@ describe('Electron quit handshake', () => {
       await trigger();
     });
 
-    expect(requestJson).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST', _retry: true }));
+    expect(requestJson).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST', skipAuthRefresh: true }));
     expect(notifyQuitLogoutDone).toHaveBeenCalledTimes(1);
     expect(result.current.session.mode).toBe('intranet'); // quit path must not call resetToLocalSession()
   });

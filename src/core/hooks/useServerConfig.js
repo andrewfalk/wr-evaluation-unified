@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState, useEffect, useRef } from 'react';
-import { requestJson } from '../services/httpClient';
+import { requestJson } from '../api/client';
 
 import { isIntranetContext, resolveApiBaseUrl } from '../../platform/dataMode';
 const FAIL_CLOSED_CONFIG = {

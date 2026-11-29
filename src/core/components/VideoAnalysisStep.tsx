@@ -123,7 +123,7 @@ export function VideoAnalysisStep({ shared, updateShared, updatePatient, activeP
     if (cur && (cur.data || cur.loading || cur.closed)) return; // 이미 적재/로딩/종료됨
     setOverlayByJob((m) => ({ ...m, [jobId]: { loading: true } }));
     try {
-      const payload = await fetchOverlay(jobId, { session, settings });
+      const payload = (await fetchOverlay(jobId, { session, settings })) as OverlayState['data'] | null;
       setOverlayByJob((m) => ({ ...m, [jobId]: payload ? { data: payload } : { error: '검수 자료가 없습니다(다시 분석 필요).' } }));
     } catch (e) {
       setOverlayByJob((m) => ({ ...m, [jobId]: { error: (e as Error)?.message || '검수 자료를 불러오지 못했습니다.' } }));
@@ -209,7 +209,7 @@ export function VideoAnalysisStep({ shared, updateShared, updatePatient, activeP
     dropDetection(clipMeta.id); // 새 업로드 → 기존 detection 무효화.
     setUploads((u) => ({ ...u, [clipMeta.id]: { fileName: file.name, progress: 0, status: 'uploading', serverClipId: null } }));
     try {
-      const clip = await createClip(activePatient, { processId, purpose: 'analysis_upload', session, settings });
+      const clip = (await createClip(activePatient, { processId, purpose: 'analysis_upload', session, settings })) as { clipId: string };
       await uploadClip(clip.clipId, file, {
         session, settings,
         onProgress: ({ loaded, total }: { loaded: number; total: number }) =>
@@ -234,10 +234,10 @@ export function VideoAnalysisStep({ shared, updateShared, updatePatient, activeP
       if (up?.serverClipId && up.status === 'done') {
         clipId = up.serverClipId;
       } else {
-        const clip = await createClip(activePatient, { processId, purpose: 'fixture', fixtureClipName: clipMeta.fixtureClipName, session, settings });
+        const clip = (await createClip(activePatient, { processId, purpose: 'fixture', fixtureClipName: clipMeta.fixtureClipName, session, settings })) as { clipId: string };
         clipId = clip.clipId;
       }
-      const result = await sampleDetectClip(clipId, { session, settings });
+      const result = (await sampleDetectClip(clipId, { session, settings })) as DetectionState['result'];
       // 정책 예외(서버 게이트 on): 대표 프레임 썸네일 best-effort 취득(off/미생성이면 null → 박스-only).
       let frameUrl = null;
       try { frameUrl = await fetchSampleFrame(clipId, { session, settings }); } catch { frameUrl = null; }

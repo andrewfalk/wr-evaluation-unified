@@ -1,10 +1,10 @@
 // 요청 파이프라인 — REFACTORING_ROADMAP Phase 2 C2(P2-16).
 //
-// 전송 → 401 refresh(1벌) → 403 CSRF_INVALID 재시도(1벌) → 오류 추출(1벌). 예전 httpClient.js의 requestJson·requestBlob·
+// 전송 → 401 refresh(1벌) → 403 CSRF_INVALID 재시도(1벌) → 오류 추출(1벌). 예전 요청 모듈의 requestJson·requestBlob·
 // requestBlobPost가 각자 갖고 있던 세 벌을 하나로 합치고, 함수별 차이는 아래 RequestOptions로 보존한다
-// (httpClient.js는 같은 export를 가진 shim — P2-100에서 삭제). 동작 기준: httpClient.test.js·T6(httpClientBlob 특성화).
+// (옛 경로의 같은 export를 가진 shim은 P2-100에서 삭제했다). 동작 기준: client.test.js·T6(clientBlob 특성화).
 //
-// 함수별 차이(2026-11-14 httpClient.js에서 확인 — 그대로 옵션으로):
+// 함수별 차이(2026-11-14 예전 요청 모듈에서 확인 — 그대로 옵션으로):
 //   | 옵션            | requestJson                    | requestBlob(GET)   | requestBlobPost(POST) |
 //   | jsonRequest     | O(Content-Type·CSRF·JSON 본문) | X(세션 헤더만)     | O                     |
 //   | parse           | 'json'(실패해도 null)          | 'blob'             | 'blob'                |
@@ -36,7 +36,7 @@ export interface RequestOptions {
   session?: SessionLike;
   headers?: Record<string, string>;
   signal?: AbortSignal;
-  /** true면 401 refresh·CSRF 재시도를 하지 않는다(예전 `_retry` — 재시도 요청 자신, 로그아웃 요청). */
+  /** true면 401 refresh·CSRF 재시도를 하지 않는다(재시도 요청 자신, 로그아웃 요청). */
   skipAuthRefresh?: boolean;
   parse?: 'json' | 'blob';
   jsonRequest?: boolean;

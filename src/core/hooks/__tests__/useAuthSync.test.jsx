@@ -8,22 +8,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 import { useAuthSync } from '../useAuthSync.js';
 
-vi.mock('../../services/httpClient', () => ({
-  configureHttpClient: vi.fn(),
-}));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return {
+    ...actual,
+    configureApiClient: vi.fn(),
+  };
+});
 
 vi.mock('../../utils/csrfCookie', () => ({
   getCsrfToken: vi.fn(() => 'csrf-token'),
 }));
 
-import { configureHttpClient } from '../../services/httpClient';
+import { configureApiClient } from '../../api/client';
 
 function makeIntranetSession() {
   return { mode: 'intranet', apiBaseUrl: 'https://srv', accessToken: 'old-tok', user: { id: 'u1' } };
 }
 
 function getConfiguredOnRefresh() {
-  return vi.mocked(configureHttpClient).mock.calls.at(-1)[0].onRefresh;
+  return vi.mocked(configureApiClient).mock.calls.at(-1)[0].onRefresh;
 }
 
 afterEach(() => {

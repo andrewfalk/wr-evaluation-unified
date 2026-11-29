@@ -1,5 +1,5 @@
 // @ts-nocheck
-// PR2 §9 — 통계분석 워크벤치 화면이 쓰는 서버 API 클라이언트. httpClient.js의 requestJson/
+// PR2 §9 — 통계분석 워크벤치 화면이 쓰는 서버 API 클라이언트. 요청 클라이언트(src/core/api/client)의 requestJson/
 // requestBlobPost(인증·CSRF·401 재시도 이미 구현됨)을 그대로 재사용하고, 응답은 서버와
 // 동일한 @wr/contracts zod 스키마로 실제 safeParse한다 — 타입 import만으로는 런타임
 // 검증이 안 되므로, 서버 계약이 드리프트하면 여기서 조기에 잡는다(계획서 §9).
@@ -11,7 +11,7 @@ import {
   RunStatusResponseSchema,
 } from '@wr/contracts/stats';
 import { z } from 'zod';
-import { requestJson, requestBlobPost } from './httpClient';
+import { requestJson, requestBlobPost } from '../api/client';
 
 // PR4-B1 — POST /analyze는 syncBudgetMs 안에 못 끝나면 202(AnalyzeAcceptedResponseSchema)를
 // 돌려준다 — 200/202 둘 다 requestJson 기준 "성공"(response.ok, 200~299)이라 throw되지

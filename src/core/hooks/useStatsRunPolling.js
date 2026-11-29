@@ -64,7 +64,7 @@ export function useStatsRunPolling(session) {
       } catch (err) {
         if (controller.signal.aborted || generationRef.current !== generation) return; // stop()에 의한 정상 abort
         // 네트워크/5xx는 제한된 재시도, 4xx(403/404)는 즉시 중단 — err.status는
-        // httpClient.js의 기존 관례(요청 실패 시 항상 세팅).
+        // 요청 클라이언트(src/core/api)의 기존 관례(요청 실패 시 항상 세팅).
         const status = err?.status;
         if (status === 403 || status === 404) {
           setState({ status: 'error', analysisRunId, data: null, error: err });

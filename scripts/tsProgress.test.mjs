@@ -25,7 +25,7 @@ describe('ts-progress', () => {
       { rel: 'src/platform/bridge.js', lines: 10 },
       { rel: 'src/core/api/apiClient.jsx', lines: 10 },
       { rel: 'src/core/storage/__tests__/keys.test.js', lines: 10 },
-      { rel: 'src/core/services/httpClient.js', lines: 10 },
+      { rel: 'src/core/services/workspaceRepository.js', lines: 10 },
     ]);
     expect(s.jsInTsOnlyLayers).toEqual(['src/platform/bridge.js', 'src/core/api/apiClient.jsx']);
   });

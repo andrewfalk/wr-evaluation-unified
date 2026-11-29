@@ -1,4 +1,4 @@
-// 대용량 multipart 업로드(영상 — M3-7a) — REFACTORING_ROADMAP Phase 2 C2(P2-16)에서 httpClient.js에서 그대로 옮겼다.
+// 대용량 multipart 업로드(영상 — M3-7a) — REFACTORING_ROADMAP Phase 2 C2(P2-16)에서 예전 요청 모듈에서 그대로 옮겼다.
 // 진행률(onProgress)이 필요해 fetch 대신 XHR을 쓴다(fetch는 업로드 progress 미지원). 멱등이 아닌 업로드라 401/403도
 // refresh·재시도하지 않고 단순 오류로 던져 사용자 재시도에 맡긴다. win7 호환: XHR·FormData만 사용.
 import { ApiError, errorMessageOf } from './errors';

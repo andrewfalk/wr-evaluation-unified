@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { configureHttpClient, requestBlob, requestBlobPost, requestJson } from '../httpClient.js';
+import { configureApiClient, requestBlob, requestBlobPost, requestJson } from '../client';
 
 function jsonResponse(status, body) {
   return {
@@ -22,7 +22,7 @@ describe('requestJson CSRF recovery', () => {
   beforeEach(() => {
     globalThis.document = { cookie: 'wr_csrf=old-csrf' };
     globalThis.fetch = vi.fn();
-    configureHttpClient({ onRefresh: null, onLogout: null });
+    configureApiClient({ onRefresh: null, onLogout: null });
   });
 
   it('reissues CSRF once and retries mutating requests after CSRF_INVALID', async () => {
@@ -33,7 +33,7 @@ describe('requestJson CSRF recovery', () => {
       return newSession;
     });
 
-    configureHttpClient({ onRefresh, onLogout: vi.fn() });
+    configureApiClient({ onRefresh, onLogout: vi.fn() });
     globalThis.fetch
       .mockResolvedValueOnce(jsonResponse(403, {
         code: 'CSRF_INVALID',
@@ -65,7 +65,7 @@ describe('requestBlobPost (PR2 §9 — CSV 등 POST 바디+CSRF가 필요한 다
   beforeEach(() => {
     globalThis.document = { cookie: 'wr_csrf=old-csrf' };
     globalThis.fetch = vi.fn();
-    configureHttpClient({ onRefresh: null, onLogout: null });
+    configureApiClient({ onRefresh: null, onLogout: null });
   });
 
   it('성공 시 response.json()을 호출하지 않고 blob을 그대로 반환한다', async () => {
@@ -86,7 +86,7 @@ describe('requestBlobPost (PR2 §9 — CSV 등 POST 바디+CSRF가 필요한 다
       globalThis.document.cookie = 'wr_csrf=new-csrf';
       return newSession;
     });
-    configureHttpClient({ onRefresh, onLogout: vi.fn() });
+    configureApiClient({ onRefresh, onLogout: vi.fn() });
     const fakeBlob = { size: 1 };
     globalThis.fetch
       .mockResolvedValueOnce(jsonResponse(403, { code: 'CSRF_INVALID', error: 'bad csrf' }))
@@ -104,7 +104,7 @@ describe('requestBlobPost (PR2 §9 — CSV 등 POST 바디+CSRF가 필요한 다
   it('401이면 세션을 갱신하고 재시도한다', async () => {
     const newSession = { accessToken: 'new-token' };
     const onRefresh = vi.fn(async () => newSession);
-    configureHttpClient({ onRefresh, onLogout: vi.fn() });
+    configureApiClient({ onRefresh, onLogout: vi.fn() });
     const fakeBlob = { size: 1 };
     globalThis.fetch
       .mockResolvedValueOnce(jsonResponse(401, { code: 'UNAUTHORIZED', error: 'expired' }))
@@ -131,13 +131,13 @@ describe('local-session auth failures', () => {
   beforeEach(() => {
     globalThis.document = { cookie: '' };
     globalThis.fetch = vi.fn();
-    configureHttpClient({ onRefresh: null, onLogout: null });
+    configureApiClient({ onRefresh: null, onLogout: null });
   });
 
   it('returns a JSON 401 without attempting refresh or logout', async () => {
     const onRefresh = vi.fn();
     const onLogout = vi.fn();
-    configureHttpClient({ onRefresh, onLogout });
+    configureApiClient({ onRefresh, onLogout });
     globalThis.fetch.mockResolvedValueOnce(jsonResponse(401, {
       code: 'UNAUTHORIZED',
       error: 'Authentication required',
@@ -155,7 +155,7 @@ describe('local-session auth failures', () => {
   it('returns a Blob 401 without attempting refresh or logout', async () => {
     const onRefresh = vi.fn();
     const onLogout = vi.fn();
-    configureHttpClient({ onRefresh, onLogout });
+    configureApiClient({ onRefresh, onLogout });
     globalThis.fetch.mockResolvedValueOnce(jsonResponse(401, {
       code: 'UNAUTHORIZED',
       error: 'Authentication required',
@@ -173,7 +173,7 @@ describe('local-session auth failures', () => {
   it('does not renew CSRF for a local-session CSRF_INVALID response', async () => {
     const onRefresh = vi.fn();
     const onLogout = vi.fn();
-    configureHttpClient({ onRefresh, onLogout });
+    configureApiClient({ onRefresh, onLogout });
     globalThis.fetch.mockResolvedValueOnce(jsonResponse(403, {
       code: 'CSRF_INVALID',
       error: 'Invalid or missing CSRF token',

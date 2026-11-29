@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../httpClient', () => ({ requestJson: vi.fn() }));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return { ...actual, requestJson: vi.fn() };
+});
 vi.mock('../../auth/session', () => ({ buildSessionHeaders: () => ({}) }));
 
-import { requestJson } from '../httpClient';
+import { requestJson } from '../../api/client';
 import { analyzeAIRequest } from '../analysisClient';
 
 const INTRANET = { mode: 'intranet', apiBaseUrl: 'https://wr.test' };

@@ -1121,7 +1121,7 @@ src/core/hooks/                          # usePatientSync, useMigration, useServ
                                          # useOpsStatus, useAIAvailable — v5.0.0
 src/core/services/                       # patientServerRepository, intranetWorkspaceRepository,
                                          # patientConflictResolution, localToServerMigrator,
-                                         # httpClient, analysisClient — v5.0.0
+                                         # analysisClient — v5.0.0 (요청 클라이언트는 src/core/api/)
 
 docker-compose.yml                       # 기본 compose (dev + intranet 공통)
 docker-compose.prod.yml                  # 프로덕션 오버레이 (포트 미노출, healthcheck)

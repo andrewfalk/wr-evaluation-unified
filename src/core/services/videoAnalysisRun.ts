@@ -49,6 +49,18 @@ interface PerDayResult {
   featureConfigVersion: string;
 }
 
+/** 서버 분석 작업 응답(pollJob — 요청 클라이언트는 응답을 unknown으로 돌려준다). 이 파일이 읽는 필드만 적는다. */
+interface PolledJob {
+  jobId: string;
+  status?: string;
+  errorCode?: string;
+  recipe?: AnalysisRecipe;
+  inferenceDeviceUsed?: string;
+  inferenceDeviceFallback?: boolean;
+  inferenceDeviceFallbackReason?: string | null;
+  resultFeatures?: unknown;
+}
+
 /** 취소·폴링 시간 초과 오류(analysisCancelledError·pollJob). */
 type RunError = Error & { code?: string; timeoutPhase?: string };
 
@@ -120,15 +132,15 @@ export async function runServerAnalysis(
         const det = detections[clipMeta.id];
         let serverClipId = det?.serverClipId || clipMeta.serverClipId;
         if (!serverClipId) {
-          const clip = await createClip(patient, { processId: p.id, purpose: 'fixture', fixtureClipName: clipMeta.fixtureClipName, session, settings });
+          const clip = (await createClip(patient, { processId: p.id, purpose: 'fixture', fixtureClipName: clipMeta.fixtureClipName, session, settings })) as { clipId: string };
           serverClipId = clip.clipId;
         }
         ensureContinue(); // 클립 생성을 기다리는 사이 취소됐으면 분석 작업을 만들지 않는다
-        const job = await createJob(
+        const job = (await createJob(
           { clipId: serverClipId, processId: p.id, analysisProfile: p.analysisProfile, requestedFeatures: requestedForProcess },
           { session, settings }
-        );
-        const done = await pollJob(job.jobId, { session, settings }, pollOpts);
+        )) as { jobId: string };
+        const done = (await pollJob(job.jobId, { session, settings }, pollOpts)) as PolledJob | null;
         if (!done || done.status !== 'review_pending') {
           errors.push({ processId: p.id, message: `분석 실패(${done?.status || 'no-response'}${done?.errorCode ? `: ${done.errorCode}` : ''}).` });
           failed = true;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 //
 // 요청 신원 고정(계정 전환 수정 AS-1) — useAuthSync가 현재 세션 getter를 요청 클라이언트에 꽂고,
-// 실제 httpClient + useAuthSync에서 인증 갱신이 다른 계정을 돌려주면 같은 본문을 다시 보내지 않는다.
+// 실제 요청 클라이언트(src/core/api) + useAuthSync에서 인증 갱신이 다른 계정을 돌려주면 같은 본문을 다시 보내지 않는다.
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
@@ -9,7 +9,7 @@ import { cleanup, renderHook } from '@testing-library/react';
 // 'wr-auth' 채널이 다른 테스트 파일(다른 worker)의 로그인·로그아웃 방송과 섞이지 않도록 authChannel을 불러오기 전에 가짜 채널을 설치한다.
 await vi.hoisted(async () => (await import('../../../testing/fakeBroadcastChannel.js')).installFakeBroadcastChannel());
 import { useAuthSync } from '../useAuthSync.js';
-import { configureHttpClient, requestJson } from '../../services/httpClient';
+import { configureApiClient, requestJson } from '../../api/client';
 
 vi.mock('../../utils/csrfCookie', () => ({
   getCsrfToken: vi.fn(() => 'csrf-token'),
@@ -23,7 +23,7 @@ const jsonRes = (status, body) => ({ ok: status >= 200 && status < 300, status, 
 
 afterEach(() => {
   cleanup();
-  configureHttpClient({ onRefresh: null, onLogout: null, getCurrentSession: null });
+  configureApiClient({ onRefresh: null, onLogout: null, getCurrentSession: null });
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });

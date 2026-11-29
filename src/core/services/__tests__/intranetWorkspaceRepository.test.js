@@ -5,12 +5,16 @@ import {
   saveRemoteAutoSave,
   saveRemoteWorkspace,
 } from '../intranetWorkspaceRepository.js';
-import { requestJson } from '../httpClient.js';
+import { requestJson } from '../../api/client';
 import { clearAllLockTokens, setLockToken } from '../lockTokenStore.js';
 
-vi.mock('../httpClient.js', () => ({
-  requestJson: vi.fn(),
-}));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return {
+    ...actual,
+    requestJson: vi.fn(),
+  };
+});
 
 vi.mock('../../utils/storage.js', () => ({
   getDeviceId: vi.fn(() => 'device abc/123'),
