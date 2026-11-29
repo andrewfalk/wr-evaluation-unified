@@ -95,6 +95,17 @@ export function compareManifests(a, b) {
   return { same, different, onlyA, onlyB };
 }
 
+/** manifest가 적은 파일마다 지금 내용의 sha256이 같은지. readFile(rel) → Buffer | null(없음). 반환: 문제 문장 배열. */
+export function manifestFileProblems(manifest, readFile) {
+  const problems = [];
+  for (const [rel, { sha256: want }] of Object.entries(manifest.files || {})) {
+    const buf = readFile(rel);
+    if (!buf) problems.push(`${rel}: 파일이 없다`);
+    else if (sha256(buf) !== want) problems.push(`${rel}: 내용이 manifest와 다르다`);
+  }
+  return problems;
+}
+
 /** 비교 결과 → 출력 줄과 종료 코드(다르거나 한쪽에만 있으면 1). */
 export function formatComparison(result, labelA = 'A', labelB = 'B') {
   const lines = [`같음 ${result.same.length} · 다름 ${result.different.length} · ${labelA}에만 ${result.onlyA.length} · ${labelB}에만 ${result.onlyB.length}`];

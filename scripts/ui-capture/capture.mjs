@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import {
   FIXED_TIME, LOCALE, PATIENT_SOURCES, TIMEZONE, VIEWPORT, WORKSPACE_STEPS,
-  buildManifest, compareManifests, formatComparison, parseArgs, seedStorage, selectPatients, sha256, shotName,
+  buildManifest, compareManifests, formatComparison, manifestFileProblems, parseArgs, seedStorage, selectPatients, sha256, shotName,
 } from './lib.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -114,33 +114,64 @@ function gitCommit() {
   }
 }
 
-async function startPreview(port) {
-  if (!existsSync(path.join(ROOT, 'dist', 'web', 'index.html'))) throw new Error('dist/web이 없다 — 먼저 npm run build:web');
-  const child = spawn('npx', ['vite', 'preview', '--outDir', 'dist/web', '--port', String(port), '--strictPort'], { cwd: ROOT, shell: true, stdio: 'ignore' });
-  const url = `http://localhost:${port}/`;
-  for (let i = 0; i < 100; i += 1) {
-    if (child.exitCode !== null) throw new Error(`vite preview가 끝났다(포트 ${port}가 쓰이고 있나?)`);
-    try { if ((await fetch(url)).ok) return { url, child }; } catch { /* 아직 */ }
-    await new Promise((r) => setTimeout(r, 200));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function isServing(url) {
+  try {
+    await fetch(url);
+    return true;
+  } catch {
+    return false;
   }
-  throw new Error('vite preview가 뜨지 않았다');
 }
 
-function stopPreview(child) {
+async function startPreview(port) {
+  if (!existsSync(path.join(ROOT, 'dist', 'web', 'index.html'))) throw new Error('dist/web이 없다 — 먼저 npm run build:web');
+  const url = `http://localhost:${port}/`;
+  // 다른 서버(다른 빌드)가 이미 이 포트에 있으면 그 응답을 새 preview로 착각한다 — 띄우기 전에 막는다(#508 Codex).
+  if (await isServing(url)) throw new Error(`포트 ${port}에 이미 서버가 있다 — --port로 다른 포트를 주거나 --url로 그 서버를 쓴다`);
+  // 셸·npx 없이 vite를 직접 띄운다 — 끌 때 이 자식 하나만 끄면 된다(셸을 거치면 POSIX에서 자손이 남는다, #508 Codex).
+  const viteBin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+  const child = spawn(process.execPath, [viteBin, 'preview', '--outDir', 'dist/web', '--port', String(port), '--strictPort'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+  const exited = new Promise((resolve) => { child.once('exit', resolve); });
+  let output = '';
+  child.stdout.on('data', (d) => { output += d; });
+  child.stderr.on('data', (d) => { output += d; });
+  const preview = { url, child, exited };
+  // 준비 = 이 자식이 이 포트의 주소를 출력했고(바인딩 성공) 그 주소가 응답한다.
+  const boundLine = new RegExp(`localhost:${port}/`);
+  for (let i = 0; i < 150; i += 1) {
+    if (child.exitCode !== null) throw new Error(`vite preview가 끝났다:\n${output.trim()}`);
+    if (boundLine.test(output.replace(/\x1b\[[0-9;]*m/g, '')) && await isServing(url)) return preview; // eslint-disable-line no-control-regex
+    await sleep(200);
+  }
+  await stopPreview(preview);
+  throw new Error(`vite preview가 뜨지 않았다:\n${output.trim()}`);
+}
+
+async function stopPreview(preview) {
+  const { child, exited } = preview;
   if (!child || child.exitCode !== null) return;
-  if (process.platform === 'win32') execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else child.kill('SIGTERM');
+  if (process.platform === 'win32') {
+    try { execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* 이미 끝남 */ }
+  } else {
+    child.kill('SIGTERM');
+  }
+  await Promise.race([exited, sleep(5000)]);
 }
 
 async function capture(opts) {
   const patients = selectPatients(PATIENT_SOURCES.map((s) => ({ ids: s.ids, patients: JSON.parse(readFileSync(path.join(ROOT, s.file), 'utf8')) })));
+  const outDir = path.resolve(ROOT, opts.out);
+  // 이미지를 지우기 전에 옛 manifest부터 없앤다 — 캡처가 중간에 실패해도 옛 해시가 남아 비교를 속이지 않게(#508 Codex).
+  rmSync(path.join(outDir, 'manifest.json'), { force: true });
   const preview = opts.url ? { url: opts.url, child: null } : await startPreview(opts.port);
   const origin = new URL(preview.url).origin;
-  const outDir = path.resolve(ROOT, opts.out);
   // 래스터를 소프트웨어·한 경로로 고정한다 — GPU·부분 래스터에서는 둥근 모서리 앤티앨리어싱이 실행마다 ±1 흔들렸다.
-  const browser = await chromium.launch({ args: CHROMIUM_ARGS });
   const shots = [];
+  let browser = null;
   try {
+    browser = await chromium.launch({ args: CHROMIUM_ARGS });
     for (const theme of opts.themes) {
       rmSync(path.join(outDir, theme), { recursive: true, force: true });
       mkdirSync(path.join(outDir, theme), { recursive: true });
@@ -186,8 +217,8 @@ async function capture(opts) {
       await context.close();
     }
   } finally {
-    await browser.close();
-    stopPreview(preview.child);
+    await browser?.close();
+    await stopPreview(preview);
   }
   const manifest = buildManifest({ commit: gitCommit(), url: preview.url, shots });
   writeFileSync(path.join(outDir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -195,7 +226,17 @@ async function capture(opts) {
 }
 
 function compare([a, b]) {
-  const read = (dir) => JSON.parse(readFileSync(path.join(path.resolve(ROOT, dir), 'manifest.json'), 'utf8'));
+  // manifest의 해시가 폴더의 지금 파일과 같은지부터 본다 — 다른 캡처가 덮어쓴 폴더를 옛 manifest로 비교하지 않게.
+  const read = (dir) => {
+    const root = path.resolve(ROOT, dir);
+    const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+    const problems = manifestFileProblems(manifest, (rel) => {
+      const file = path.join(root, rel);
+      return existsSync(file) ? readFileSync(file) : null;
+    });
+    if (problems.length) throw new Error(`${dir}의 manifest가 파일과 맞지 않는다 — 다시 찍는다\n  ${problems.join('\n  ')}`);
+    return manifest;
+  };
   const { lines, code } = formatComparison(compareManifests(read(a), read(b)), a, b);
   for (const l of lines) console.log(l);
   process.exitCode = code;

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   AUTOSAVE_KEY, FIXED_TIME, PATIENT_SOURCES, SETTINGS_KEY, WORKSPACE_STEPS,
-  buildManifest, compareManifests, formatComparison, parseArgs, seedStorage, selectPatients, sha256, shotName,
+  buildManifest, compareManifests, formatComparison, manifestFileProblems, parseArgs, seedStorage, selectPatients, sha256, shotName,
 } from './lib.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -49,6 +49,19 @@ describe('ui-capture lib', () => {
     expect(formatComparison(result).code).toBe(1);
     expect(formatComparison(compareManifests(a, a)).code).toBe(0);
     expect(formatComparison(compareManifests(a, a)).lines[0]).toMatch(/^같음 3 · 다름 0/);
+  });
+
+  it('checks a manifest against the files on disk (a stale manifest must not compare as equal)', () => {
+    const files = { 'light/01-a.png': Buffer.from('1'), 'light/02-b.png': Buffer.from('2') };
+    const manifest = buildManifest({ commit: 'abc', url: 'x', shots: [
+      { theme: 'light', file: '01-a.png', sha256: sha256(Buffer.from('1')), label: 'a' },
+      { theme: 'light', file: '02-b.png', sha256: sha256(Buffer.from('old')), label: 'b' },
+      { theme: 'light', file: '03-c.png', sha256: sha256(Buffer.from('3')), label: 'c' },
+    ] });
+    expect(manifestFileProblems(manifest, (rel) => files[rel] ?? null)).toEqual([
+      'light/02-b.png: 내용이 manifest와 다르다',
+      'light/03-c.png: 파일이 없다',
+    ]);
   });
 
   it('parses arguments', () => {
