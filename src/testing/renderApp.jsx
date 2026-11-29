@@ -8,6 +8,7 @@
 // 단언은 역할·화면 텍스트로만 한다(클래스명·DOM 스냅샷·내부 훅 mock 금지 — G9 규칙).
 import { cleanup, render } from '@testing-library/react';
 import AppRoot from '../AppRoot';
+import { resetLocalDataEpochForTests } from '../core/storage/localDataEpoch';
 
 const originalFetch = globalThis.fetch;
 const originalAlert = window.alert;
@@ -38,4 +39,5 @@ export function resetAppEnvironment() {
   window.confirm = originalConfirm;
   localStorage.clear();
   sessionStorage.clear();
+  resetLocalDataEpochForTests(); // 부팅 세대가 다음 테스트로 넘어가지 않게(게이트 D)
 }

@@ -7,5 +7,8 @@ import '@fontsource/ibm-plex-mono/latin-400.css';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 import '@fontsource/ibm-plex-mono/latin-600.css';
 import './index.css';
+import { initLocalDataEpoch } from './core/storage/localDataEpoch';
 
+// 이 브라우저의 데이터 삭제 세대(부팅 세대)를 첫 렌더 전에 읽는다(게이트 D P2-98b) — 이 탭이 쓰는 환자 기록의 태그가 된다.
+initLocalDataEpoch();
 ReactDOM.createRoot(document.getElementById('root')).render(<AppRoot />);

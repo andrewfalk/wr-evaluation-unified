@@ -5,6 +5,7 @@ import { getFsBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
 import { readStoredSettings, writeStoredSettings } from '../storage/settingsStore';
 import { removeManagedItem, setManagedItem } from '../storage/localDataGate';
+import { readValidAutoSave, readValidSavedItems, withEpochTag } from '../storage/localDataEpoch';
 
 const SAVED_ITEMS_KEY = STORAGE_KEYS.savedItems;
 const AUTO_SAVE_KEY = STORAGE_KEYS.autoSave;
@@ -39,7 +40,7 @@ export const loadSavedItems = async () => {
   const s = localStorage.getItem(SAVED_ITEMS_KEY);
   if (s) {
     try {
-      const items = JSON.parse(s);
+      const items = readValidSavedItems(JSON.parse(s)); // 다른 세대의 항목은 빼고 태그를 뗀다(게이트 D)
       return items.map(item => ({
         ...item,
         patients: item.patients ? migratePatients(item.patients) : []
@@ -80,7 +81,7 @@ export const savePatientsData = async (saveName, patients, savedItems) => {
     await fs.fsSaveAllPatients(patients);
     await fs.fsClearAutoSave();
   } else {
-    safeSetItem(SAVED_ITEMS_KEY, JSON.stringify(items));
+    safeSetItem(SAVED_ITEMS_KEY, JSON.stringify(items.map((x) => withEpochTag(x)))); // 저장본에만 세대 태그
     removeManagedItem(AUTO_SAVE_KEY);
   }
   return items;
@@ -92,7 +93,7 @@ export const deleteSavedItem = async (id, savedItems) => {
   if (fs) {
     await fs.fsDeleteItem(id);
   } else {
-    safeSetItem(SAVED_ITEMS_KEY, JSON.stringify(items));
+    safeSetItem(SAVED_ITEMS_KEY, JSON.stringify(items.map((x) => withEpochTag(x))));
   }
   return items;
 };
@@ -107,7 +108,7 @@ export const saveAutoSave = async (patients) => {
   if (fs) {
     await fs.fsSaveAutoSave(data);
   } else {
-    safeSetItem(AUTO_SAVE_KEY, JSON.stringify(data));
+    safeSetItem(AUTO_SAVE_KEY, JSON.stringify(withEpochTag(data)));
   }
 };
 
@@ -122,8 +123,8 @@ export const loadAutoSave = async () => {
   const saved = localStorage.getItem(AUTO_SAVE_KEY);
   if (saved) {
     try {
-      const data = JSON.parse(saved);
-      if (data.patients) data.patients = migratePatients(data.patients);
+      const data = readValidAutoSave(JSON.parse(saved)); // 다른 세대면 null, 태그를 뗀다(게이트 D)
+      if (data?.patients) data.patients = migratePatients(data.patients);
       return data;
     }
     catch { removeManagedItem(AUTO_SAVE_KEY); }
