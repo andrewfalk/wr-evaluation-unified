@@ -3,7 +3,6 @@
 .btn-outline { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
 .btn-outline:hover { background: var(--accent-bg, rgba(59,130,246,0.1)); }
 .contents-wrapper { display: contents; }
-.dropdown-divider-top { border-top: 1px solid var(--border-color) !important; }
 
 .settings-modal { max-width: 720px; display: flex; flex-direction: column; gap: 16px; }
 .settings-section { margin-bottom: 0; }

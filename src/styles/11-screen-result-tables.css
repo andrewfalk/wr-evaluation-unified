@@ -131,14 +131,6 @@
 }
 .result-metric-row strong { font-weight: 700; }
 
-.assessment-box { background: var(--card-bg); border-radius: 10px; padding: 15px; margin-bottom: 12px; }
-.assessment-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--card-border); flex-wrap: wrap; gap: 8px; }
-.assessment-row:last-child { border-bottom: none; }
-.assessment-value { font-weight: 600; padding: 5px 12px; border-radius: 20px; font-size: 0.85rem; }
-.value-positive { background: var(--color-safe-bg); color: var(--color-safe); }
-.value-negative { background: var(--color-danger-bg); color: var(--color-danger); }
-.value-neutral { background: var(--accent-light); color: var(--accent-dark); }
-
 .preview-section {
   background: transparent;
   color: var(--text-primary);

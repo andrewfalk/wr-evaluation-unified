@@ -168,9 +168,6 @@
   padding: 0;
 }
 .import-reference-list li { line-height: 1.4; }
-.import-preview-wrap { margin-top: -2px; }
-.import-preview th, .import-preview td { white-space: nowrap; }
-.import-preview-more td { text-align: center; color: var(--text-muted); }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 .modal-actions-stretch .btn { width: 100%; }
 
