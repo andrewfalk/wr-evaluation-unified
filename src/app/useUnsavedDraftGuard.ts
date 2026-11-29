@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { showAlert } from '../platform/dialogs';
 import { getLifecycleBridge } from '../platform/bridge';
 import { detectRuntime } from '../platform/runtime';
+import { isUnloadGuardSuppressed } from '../platform/reload';
 
 export const UNSAVED_DRAFT_MESSAGE = '저장하지 않은 종합소견 편집 내용이 있습니다.\n"편집 완료" 또는 "취소"로 마무리한 뒤 다시 시도하세요.';
 
@@ -53,7 +54,7 @@ export function useUnsavedDraftGuard(): UnsavedDraftGuard {
   useEffect(() => {
     if (detectRuntime().hasNativeCloseGuard) return undefined;
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!dirtyAssessmentPatientId) return;
+      if (!dirtyAssessmentPatientId || isUnloadGuardSuppressed()) return; // 낡은 탭의 강제 새로고침은 건너뛴다(P2-98c)
       e.preventDefault();
       e.returnValue = '';
     };

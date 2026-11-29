@@ -27,6 +27,7 @@ import { ensurePatientRecords } from './patientRecords';
 import { isIntranetWorkspaceMode } from '../utils/workspaceAutosavePolicy';
 
 import { isIntranetContext } from '../../platform/dataMode';
+import { isLocalDataStale } from '../storage/localDataGate';
 // This repository keeps the current local/Electron implementation,
 // while giving us a single seam to replace with intranet APIs later.
 function shouldUseRemoteRepository({ session, settings } = {}) {
@@ -82,7 +83,7 @@ export async function saveWorkspaceSnapshot({ id, name, patients, savedItems, ..
       return result;
     } catch (error) {
       markFallbackIntegrationStatus(error, { ...options, source: 'workspace-save' });
-      if (!shouldFallbackToLocal(error, options)) throw error;
+      if (!shouldFallbackToLocal(error, options) || isLocalDataStale()) throw error; // 낡은 탭은 폴백하지 않는다(게이트 D)
       console.warn('[workspaceRepository] Falling back to local workspace save:', error.message);
     }
   } else {
@@ -101,7 +102,7 @@ export async function deleteWorkspaceSnapshot({ id, savedItems, ...options }) {
       return items;
     } catch (error) {
       markFallbackIntegrationStatus(error, { ...options, source: 'workspace-delete' });
-      if (!shouldFallbackToLocal(error, options)) throw error;
+      if (!shouldFallbackToLocal(error, options) || isLocalDataStale()) throw error;
       console.warn('[workspaceRepository] Falling back to local workspace delete:', error.message);
     }
   } else {

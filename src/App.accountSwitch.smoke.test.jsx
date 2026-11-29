@@ -12,6 +12,8 @@ import { renderApp, resetAppEnvironment } from './testing/renderApp';
 import { createFetchRouter } from './testing/fetchRouter';
 import { FakeBroadcastChannel } from './testing/fakeBroadcastChannel.js';
 import goldenPatients from './core/fixtures/goldenPatients.json';
+import { setReloadImplementation } from './platform/reload';
+import { isLocalDataStale } from './core/storage/localDataGate';
 
 // G9와 같은 이유(P2-09): 다른 worker의 BroadcastChannel('wr-auth') 메시지가 닿지 않게 정적 import보다 먼저 설치.
 await vi.hoisted(async () => (await import('./testing/fakeBroadcastChannel.js')).installFakeBroadcastChannel());
@@ -255,6 +257,26 @@ describe('계정 전환 — 같은 계정 재로그인은 이어 간다', () => 
     const lastA = srv.writesBy('a').at(-1);
     expect(srv.bearer(lastA)).not.toBe('tok-a-1'); // 재로그인으로 받은 새 토큰
     expect(srv.writesBy('b')).toEqual([]);
+  }, 20000);
+
+  it('R10b 다른 탭이 이 브라우저의 데이터를 삭제한 뒤 강제 로그아웃 → 같은 A 재로그인: 새로고침하지 않고 목록·편집이 남는다(게이트 D)', async () => {
+    const reload = vi.fn();
+    setReloadImplementation(reload);
+    const { srv } = await bootAsA();
+    fireEvent.change(screen.getByDisplayValue(nameOf(KIM)), { target: { value: '김철수수정' } });
+    localStorage.setItem('wrEvalUnifiedLocalDataEpoch', JSON.stringify({ id: 'e-other-tab', clearedAt: Date.now() }));
+    const ch = new BroadcastChannel('wr-local-data');
+    ch.postMessage({ type: 'LOCAL_DATA_CLEARED' });
+    ch.close();
+    await wait(50);
+    expect(isLocalDataStale()).toBe(true); // 이 탭은 낡은 탭이다(부팅 세대 ≠ 지금 세대)
+    otherTabPost({ type: 'LOGOUT' });
+    await loginAs('a');
+    await waitFor(() => expect(patientListText()).toBe('환자 목록 (2)'));
+    expect(screen.getByDisplayValue('김철수수정')).toBeTruthy();
+    await waitFor(() => expect(srv.writesBy('a').some((c) => c.body?.data?.shared?.name === '김철수수정')).toBe(true), { timeout: 4000 });
+    expect(reload).not.toHaveBeenCalled();
+    expect(localStorage.getItem(AUTO_SAVE_KEY)).toBeNull();
   }, 20000);
 });
 

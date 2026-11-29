@@ -6,10 +6,15 @@
 //  - 운영 인트라넷 빌드는 설정을 읽을 때 항상 인트라넷으로 덮으므로(storage.js loadSettings) "로컬 모드로 전환"은 메모리
 //    상태로만 유지된다 — App 안에 두면 재마운트로 되돌아간다.
 //  - 401 refresh 처리기가 재마운트 중에도 같은 세션 상태를 본다.
+// 다른 탭이 이 브라우저의 데이터를 삭제했을 때의 반응(useStaleLocalDataReload — 게이트 D P2-98c)도 작업 공간 주인으로 판정하므로
+// 여기서 부른다.
 import type { ComponentType } from 'react';
 import { useAuth } from '../core/auth/AuthContext';
 import { useAuthSync } from '../core/hooks/useAuthSync';
 import { useAppSettings } from '../core/hooks/useAppSettings';
+import type { SessionLike } from '../platform/dataMode';
+import { useStaleLocalDataReload } from './useStaleLocalDataReload';
+import { StaleLocalDataNotice } from './StaleLocalDataNotice';
 
 type AppSettings = Record<string, unknown>;
 
@@ -28,6 +33,7 @@ interface AuthForBoundary {
   getSession: () => unknown;
   invalidateAuthContext: () => void;
   discardWorkspace: () => void;
+  getWorkspaceOwner: () => string | null;
   workspaceEpoch: number;
 }
 
@@ -44,12 +50,21 @@ export function WorkspaceBoundary({ App }: { App: ComponentType<WorkspaceAppProp
     session, setSession, resetToLocalSession, invalidateAuthContext, discardWorkspace,
   });
   (useAuthSync as unknown as (args: object) => void)({ session, setSession, resetToLocalSession, getAuthEpoch, getSession });
+  const { reloadBlocked } = useStaleLocalDataReload({
+    getSession: getSession as () => SessionLike | null | undefined,
+    getWorkspaceOwner: auth.getWorkspaceOwner,
+    session,
+    workspaceEpoch: auth.workspaceEpoch,
+  });
   return (
-    <App
-      key={auth.workspaceEpoch}
-      settings={settings}
-      handleSaveSettings={handleSaveSettings}
-      switchToLocalMode={switchToLocalMode}
-    />
+    <>
+      <App
+        key={auth.workspaceEpoch}
+        settings={settings}
+        handleSaveSettings={handleSaveSettings}
+        switchToLocalMode={switchToLocalMode}
+      />
+      {reloadBlocked && <StaleLocalDataNotice />}
+    </>
   );
 }

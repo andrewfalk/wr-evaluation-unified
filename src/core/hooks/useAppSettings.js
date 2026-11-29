@@ -7,6 +7,8 @@ import {
 } from '../services/workspaceRepository';
 
 import { hasIntranetSession, isIntranetContext } from '../../platform/dataMode';
+import { showAlert } from '../../platform/dialogs';
+import { LOCAL_DATA_STALE_MESSAGE, isLocalDataStaleError } from '../storage/localDataGate';
 export function normalizeBaseUrl(baseUrl = '') {
   return String(baseUrl || '').trim().replace(/\/$/, '');
 }
@@ -76,7 +78,10 @@ export function useAppSettings({ session, setSession, resetToLocalSession, inval
     // 로그인 응답이 바뀐 문맥에 적용되지 않게.
     if (authContextChanged(settings, newSettings)) invalidateAuthContext?.();
     setSettings(newSettings);
-    saveAppSettings(newSettings);
+    saveAppSettings(newSettings).catch((error) => {
+      if (!isLocalDataStaleError(error)) throw error;
+      void showAlert(LOCAL_DATA_STALE_MESSAGE); // 다른 탭이 이 브라우저의 데이터를 삭제했다(게이트 D)
+    });
     const nextBaseUrl = normalizeBaseUrl(newSettings.apiBaseUrl);
     const switchingToLocal = !isIntranetContext({ settings: newSettings });
     // Reset intranet session when: switching to local mode, or changing the server URL.

@@ -6,6 +6,7 @@ import {
 } from '../services/presetRepository';
 
 import { hasIntranetSession } from '../../platform/dataMode';
+import { LOCAL_DATA_STALE_MESSAGE, isLocalDataStaleError } from '../storage/localDataGate';
 import { useWorkspaceLifetime } from '../../app/useWorkspaceLifetime';
 export function PresetsSection({ onPresetsImported, session }) {
   const fileInputRef = useRef(null);
@@ -31,8 +32,8 @@ export function PresetsSection({ onPresetsImported, session }) {
       const { addedCount } = await importPresetsFromJSON(file, session, { shouldContinue: isAlive });
       setPresetMsg({ type: 'ok', text: `${addedCount}개 프리셋을 가져왔습니다.` });
       onPresetsImported?.();
-    } catch {
-      setPresetMsg({ type: 'error', text: '가져오기 실패: 파일 형식을 확인해주세요.' });
+    } catch (error) {
+      setPresetMsg({ type: 'error', text: isLocalDataStaleError(error) ? LOCAL_DATA_STALE_MESSAGE : '가져오기 실패: 파일 형식을 확인해주세요.' });
     }
   };
 

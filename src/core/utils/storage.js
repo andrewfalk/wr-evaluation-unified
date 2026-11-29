@@ -4,7 +4,7 @@ import { isIntranetContext } from '../../platform/dataMode';
 import { getFsBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
 import { readStoredSettings, writeStoredSettings } from '../storage/settingsStore';
-import { removeManagedItem, setManagedItem } from '../storage/localDataGate';
+import { removeManagedItem, removeManagedItemQuietly, runLocalDataWrite, setManagedItem } from '../storage/localDataGate';
 import { readValidAutoSave, readValidSavedItems, withEpochTag } from '../storage/localDataEpoch';
 
 const SAVED_ITEMS_KEY = STORAGE_KEYS.savedItems;
@@ -46,7 +46,7 @@ export const loadSavedItems = async () => {
         patients: item.patients ? migratePatients(item.patients) : []
       }));
     }
-    catch { removeManagedItem(SAVED_ITEMS_KEY); }
+    catch { await removeManagedItemQuietly(SAVED_ITEMS_KEY); }
   }
   return [];
 };
@@ -81,8 +81,10 @@ export const savePatientsData = async (saveName, patients, savedItems) => {
     await fs.fsSaveAllPatients(patients);
     await fs.fsClearAutoSave();
   } else {
-    safeSetItem(SAVED_ITEMS_KEY, JSON.stringify(items.map((x) => withEpochTag(x)))); // 저장본에만 세대 태그
-    removeManagedItem(AUTO_SAVE_KEY);
+    await runLocalDataWrite(() => { // 짧은 공유 잠금 안에서 — 낡은 탭이면 거부(게이트 D)
+      safeSetItem(SAVED_ITEMS_KEY, JSON.stringify(items.map((x) => withEpochTag(x)))); // 저장본에만 세대 태그
+      removeManagedItem(AUTO_SAVE_KEY);
+    });
   }
   return items;
 };
@@ -93,7 +95,7 @@ export const deleteSavedItem = async (id, savedItems) => {
   if (fs) {
     await fs.fsDeleteItem(id);
   } else {
-    safeSetItem(SAVED_ITEMS_KEY, JSON.stringify(items.map((x) => withEpochTag(x))));
+    await runLocalDataWrite(() => safeSetItem(SAVED_ITEMS_KEY, JSON.stringify(items.map((x) => withEpochTag(x)))));
   }
   return items;
 };
@@ -108,7 +110,7 @@ export const saveAutoSave = async (patients) => {
   if (fs) {
     await fs.fsSaveAutoSave(data);
   } else {
-    safeSetItem(AUTO_SAVE_KEY, JSON.stringify(withEpochTag(data)));
+    await runLocalDataWrite(() => safeSetItem(AUTO_SAVE_KEY, JSON.stringify(withEpochTag(data))));
   }
 };
 
@@ -127,7 +129,7 @@ export const loadAutoSave = async () => {
       if (data?.patients) data.patients = migratePatients(data.patients);
       return data;
     }
-    catch { removeManagedItem(AUTO_SAVE_KEY); }
+    catch { await removeManagedItemQuietly(AUTO_SAVE_KEY); }
   }
   return null;
 };
@@ -137,7 +139,7 @@ export const clearAutoSave = async () => {
   if (fs) {
     await fs.fsClearAutoSave();
   } else {
-    removeManagedItem(AUTO_SAVE_KEY);
+    await removeManagedItemQuietly(AUTO_SAVE_KEY); // 낡은 탭이면 조용히 건너뛴다(게이트 D 규칙 8 — 다른 탭의 새 자동저장을 지우지 않는다)
   }
 };
 
@@ -175,7 +177,7 @@ export const saveSettings = async (settings) => {
     await fs.fsSaveSettings(settings);
   }
   // 항상 localStorage에도 저장 (동기 loadSettings 폴백용) — settingsStore 한 곳(P2-18)
-  writeStoredSettings(settings);
+  await runLocalDataWrite(() => writeStoredSettings(settings));
 };
 
 // ======================================================

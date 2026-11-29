@@ -1,0 +1,178 @@
+// @vitest-environment jsdom
+//
+// 낡은 탭의 작업 공간 저장·복원(게이트 D P2-98c, 계획 규칙 4·8) — 실제 workspaceRepository·storage.js·통로에 확인창만 흉내 낸다.
+// "다른 탭의 삭제" = 세대 키를 바꾼다(그 탭의 삭제가 확정된 상태). 확인창이 떠 있는 사이에 바꿔 확인창 뒤 재확인을 본다.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StrictMode, useState } from 'react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+
+vi.mock('../../../platform/dialogs', () => ({
+  showAlert: vi.fn(async () => {}),
+  showConfirm: vi.fn(async () => true),
+}));
+
+import { showAlert, showConfirm } from '../../../platform/dialogs';
+import { useWorkspacePersistence } from '../useWorkspacePersistence.js';
+import { STORAGE_KEYS } from '../../storage/keys';
+import { initLocalDataEpoch, resetLocalDataEpochForTests } from '../../storage/localDataEpoch';
+import { LOCAL_DATA_STALE_MESSAGE, resetLocalDataGateForTests } from '../../storage/localDataGate';
+import goldenPatients from '../../fixtures/goldenPatients.json';
+
+type Item = { id: string; name: string; patients: unknown[] };
+interface Api {
+  patients: unknown[];
+  setPatientsCalls: number;
+  persistence: {
+    setSaveName: (name: string) => void;
+    handleSave: () => Promise<void>;
+    handleOverwriteSave: (item: Item) => Promise<void>;
+    handleLoad: (item: Item, mode?: string) => Promise<void>;
+    handleDelete: (id: string) => Promise<void>;
+    setSavedItems: (items: Item[]) => void;
+  };
+}
+
+const usePersistence = useWorkspacePersistence as unknown as (args: object) => Api['persistence'];
+const alertMock = showAlert as unknown as ReturnType<typeof vi.fn>;
+const confirmMock = showConfirm as unknown as ReturnType<typeof vi.fn>;
+const AUTO = STORAGE_KEYS.autoSave;
+const SAVED = STORAGE_KEYS.savedItems;
+const P1 = goldenPatients[1];
+const P2 = goldenPatients[2];
+
+function otherTabClears(id = 'e-new') {
+  localStorage.setItem(STORAGE_KEYS.localDataEpoch, JSON.stringify({ id, clearedAt: Date.now() }));
+}
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((r) => { resolve = r; });
+  return { promise, resolve };
+}
+
+function render({ autoSaveInterval = 0, initialPatients = [] as unknown[] } = {}) {
+  let calls = 0;
+  const view = renderHook(() => {
+    const [patients, setPatientsState] = useState<unknown[]>(initialPatients);
+    const setPatients = (tx: unknown) => { calls += 1; setPatientsState(tx as never); };
+    const persistence = usePersistence({
+      patients, setPatients,
+      session: { mode: 'local' }, settings: { autoSaveInterval }, serverConfig: {},
+      setActiveId: vi.fn(), setCurrentStepIndex: vi.fn(), setIntakeShared: vi.fn(), setShowHome: vi.fn(),
+      setShowSaveModal: vi.fn(), setShowLoadModal: vi.fn(),
+      disabled: false,
+      dirtyAssessmentPatientId: null, onBlockedByUnsavedDraft: vi.fn(),
+    });
+    return { patients, persistence };
+  }, { wrapper: StrictMode });
+  return { view, setPatientsCalls: () => calls };
+}
+
+async function flush(rounds = 10) {
+  for (let i = 0; i < rounds; i += 1) await act(async () => { await Promise.resolve(); });
+}
+
+const alertTexts = () => alertMock.mock.calls.map((c) => String(c[0]));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  confirmMock.mockImplementation(async () => true);
+  localStorage.clear();
+  resetLocalDataEpochForTests();
+  resetLocalDataGateForTests();
+  initLocalDataEpoch();
+});
+afterEach(() => {
+  cleanup();
+  resetLocalDataEpochForTests();
+  resetLocalDataGateForTests();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+describe('확인창 뒤 재확인(규칙 4)', () => {
+  it.each([true, false])('자동저장 복원: 확인창에 머무는 사이 다른 탭이 삭제하면 수락(%s)·거절 모두 화면에 올리지도 저장본을 지우지도 않는다', async (accept) => {
+    localStorage.setItem(AUTO, JSON.stringify({ savedAt: '2026-11-01T00:00:00.000Z', patients: [P1], epoch: 'genesis' }));
+    const answer = deferred<boolean>();
+    confirmMock.mockImplementation(() => answer.promise);
+    const { setPatientsCalls } = render();
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    otherTabClears();
+    // 다른 탭이 삭제 뒤에 쓴 새 자동저장 — 거절이 이것을 지우면 안 된다(검토 4번)
+    const fresh = JSON.stringify({ savedAt: '2026-11-30T00:00:00.000Z', patients: [P2], epoch: 'e-new' });
+    localStorage.setItem(AUTO, fresh);
+    const before = setPatientsCalls();
+    await act(async () => { answer.resolve(accept); });
+    await flush();
+    expect(setPatientsCalls()).toBe(before);
+    expect(localStorage.getItem(AUTO)).toBe(fresh);
+  });
+
+  it('같은 세대면 복원 수락이 예전처럼 목록을 올리고 저장본을 지운다', async () => {
+    localStorage.setItem(AUTO, JSON.stringify({ savedAt: '2026-11-01T00:00:00.000Z', patients: [P1], epoch: 'genesis' }));
+    const { view } = render();
+    await waitFor(() => expect(view.result.current.patients).toHaveLength(1));
+    await waitFor(() => expect(localStorage.getItem(AUTO)).toBeNull());
+  });
+
+  it('불러오기(덮어쓰기): 확인창에 머무는 사이 다른 탭이 삭제하면 로컬 저장본을 화면에 올리지 않는다', async () => {
+    const answer = deferred<boolean>();
+    confirmMock.mockImplementation(() => answer.promise);
+    const { view, setPatientsCalls } = render();
+    await flush();
+    const item: Item = { id: 's1', name: '저장본', patients: [P1] };
+    const done = view.result.current.persistence.handleLoad(item, 'overwrite');
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    otherTabClears();
+    const before = setPatientsCalls();
+    await act(async () => { answer.resolve(true); await done; });
+    expect(setPatientsCalls()).toBe(before);
+  });
+
+  it('불러오기(덮어쓰기): 같은 세대면 예전처럼 올린다', async () => {
+    const { view } = render();
+    await flush();
+    await act(async () => { await view.result.current.persistence.handleLoad({ id: 's1', name: '저장본', patients: [P1] }, 'overwrite'); });
+    expect(view.result.current.patients).toHaveLength(1);
+  });
+});
+
+describe('거부됐을 때 호출부(규칙 8)', () => {
+  it('이름 붙여 저장·덮어쓰기: 낡은 탭이면 정해진 문구로 알리고 "저장됨"을 띄우지 않는다', async () => {
+    const { view } = render({ initialPatients: [P1] });
+    await flush();
+    otherTabClears();
+    act(() => { view.result.current.persistence.setSaveName('이름'); });
+    await act(async () => { await view.result.current.persistence.handleSave(); });
+    await act(async () => { await view.result.current.persistence.handleOverwriteSave({ id: 'x', name: '이름', patients: [] }); });
+    expect(alertTexts()).toEqual([LOCAL_DATA_STALE_MESSAGE, LOCAL_DATA_STALE_MESSAGE]);
+    expect(localStorage.getItem(SAVED)).toBeNull();
+  });
+
+  it('저장본 삭제: 낡은 탭이면 정해진 문구로 알리고 목록을 다시 쓰지 않는다', async () => {
+    const stored = JSON.stringify([{ id: 'a', name: 'A', count: 1, savedAt: 'x', patients: [P1], epoch: 'genesis' }]);
+    localStorage.setItem(SAVED, stored);
+    const { view } = render();
+    await flush();
+    act(() => { view.result.current.persistence.setSavedItems([{ id: 'a', name: 'A', patients: [P1] }]); });
+    otherTabClears();
+    await act(async () => { await view.result.current.persistence.handleDelete('a'); });
+    expect(alertTexts()).toEqual([LOCAL_DATA_STALE_MESSAGE]);
+    expect(localStorage.getItem(SAVED)).toBe(stored);
+  });
+
+  it('자동저장 타이머: 낡은 탭이면 조용히 건너뛴다(쓰지 않고 경고 로그도 없다)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    otherTabClears();
+    render({ autoSaveInterval: 0.01, initialPatients: [P1] });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(localStorage.getItem(AUTO)).toBeNull();
+    expect(warn.mock.calls.filter((c) => c[0] === '[autosave-save]')).toEqual([]);
+    expect(alertMock).not.toHaveBeenCalled();
+  });
+
+  it('자동저장 타이머: 같은 세대면 예전처럼 쓴다', async () => {
+    render({ autoSaveInterval: 0.01, initialPatients: [P1] });
+    await waitFor(() => expect(localStorage.getItem(AUTO)).not.toBeNull());
+  });
+});

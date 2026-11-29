@@ -5,7 +5,7 @@ import { requestEnvelope, requestJson } from '../api/client';
 import { hasIntranetSession } from '../../platform/dataMode';
 import { getFsBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
-import { removeManagedItem, setManagedItem } from '../storage/localDataGate';
+import { removeManagedItem, removeManagedItemQuietly, runLocalDataWrite, setManagedItem } from '../storage/localDataGate';
 
 const CUSTOM_PRESETS_KEY = STORAGE_KEYS.customPresets;
 
@@ -102,7 +102,7 @@ function loadCustomPresetsFromLocalStorage() {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
-    removeManagedItem(CUSTOM_PRESETS_KEY);
+    void removeManagedItemQuietly(CUSTOM_PRESETS_KEY);
     return [];
   }
 }
@@ -260,7 +260,7 @@ async function saveCustomPresetsAll(list) {
   if (fs?.fsSaveCustomPresets) {
     await fs.fsSaveCustomPresets(list);
   } else {
-    safeSetItem(CUSTOM_PRESETS_KEY, JSON.stringify(list));
+    await runLocalDataWrite(() => safeSetItem(CUSTOM_PRESETS_KEY, JSON.stringify(list)));
   }
 }
 

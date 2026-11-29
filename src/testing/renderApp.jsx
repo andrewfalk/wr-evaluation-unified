@@ -9,6 +9,8 @@
 import { cleanup, render } from '@testing-library/react';
 import AppRoot from '../AppRoot';
 import { resetLocalDataEpochForTests } from '../core/storage/localDataEpoch';
+import { resetLocalDataGateForTests } from '../core/storage/localDataGate';
+import { resetReloadForTests } from '../platform/reload';
 
 const originalFetch = globalThis.fetch;
 const originalAlert = window.alert;
@@ -40,4 +42,6 @@ export function resetAppEnvironment() {
   localStorage.clear();
   sessionStorage.clear();
   resetLocalDataEpochForTests(); // 부팅 세대가 다음 테스트로 넘어가지 않게(게이트 D)
+  resetLocalDataGateForTests();
+  resetReloadForTests();
 }

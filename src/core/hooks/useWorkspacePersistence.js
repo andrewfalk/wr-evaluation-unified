@@ -3,6 +3,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { showAlert, showConfirm } from '../../platform/dialogs';
 import { getLegacyImportBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
+import { confirmLocalDataCurrent, isLocalDataStaleError } from '../storage/localDataGate';
 import {
   clearAutoSavedWorkspace,
   deleteWorkspaceSnapshot,
@@ -149,6 +150,8 @@ export function useWorkspacePersistence({
       confirmAlive(`이전 자동 저장 데이터가 있습니다 (${time}).\n이어서 작업하시겠습니까?`).then(async ok => {
         // 확인하는 동안 화면이 내려갔거나 대체됐으면 아무것도 하지 않는다(수락이든 거절이든 저장본을 남긴다).
         if (!stillCurrent()) { endRestore(entry); return; }
+        // 확인창에 머무는 사이 다른 탭이 이 브라우저의 데이터를 삭제했으면 올리지도 지우지도 않는다(게이트 D 규칙 4).
+        if (!(await confirmLocalDataCurrent())) { endRestore(entry); return; }
         if (ok && saved.patients?.length) {
           const loadResult = getLoadablePatientsFromSnapshot(saved.patients, { session });
           setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
@@ -199,7 +202,7 @@ export function useWorkspacePersistence({
           setLastAutoSave(new Date());
         })
         .catch(error => {
-          console.warn('[autosave-save]', error);
+          if (!isLocalDataStaleError(error)) console.warn('[autosave-save]', error); // 낡은 탭은 조용히 건너뛴다(게이트 D)
         });
     }, settings.autoSaveInterval * 1000);
     return () => clearTimeout(timer);
@@ -232,7 +235,7 @@ export function useWorkspacePersistence({
       setSaveName('');
       await alertAlive(['저장됨', buildSaveAckMessage(ack)].filter(Boolean).join('\n'));
     } catch (err) {
-      await alertAlive(`저장에 실패했습니다. ${err?.message || '서버 오류'}`);
+      await alertAlive(isLocalDataStaleError(err) ? err.message : `저장에 실패했습니다. ${err?.message || '서버 오류'}`);
     }
   };
 
@@ -248,7 +251,7 @@ export function useWorkspacePersistence({
       setSaveName('');
       await alertAlive(['저장됨', buildSaveAckMessage(ack)].filter(Boolean).join('\n'));
     } catch (err) {
-      await alertAlive(`저장에 실패했습니다. ${err?.message || '서버 오류'}`);
+      await alertAlive(isLocalDataStaleError(err) ? err.message : `저장에 실패했습니다. ${err?.message || '서버 오류'}`);
     }
   };
 
@@ -260,6 +263,8 @@ export function useWorkspacePersistence({
     if (mode === 'overwrite') {
       const confirmed = await confirmAlive('현재 데이터를 덮어쓰시겠습니까?');
       if (!confirmed) return;
+      // 이 브라우저에서 읽은 목록(로컬 저장 목록·옛 앱 목록)이면 확인창 뒤에 아직 같은 세대인지 본다(게이트 D 규칙 4).
+      if ((!intranetWorkspaceMode || legacyItems?.includes(item)) && !(await confirmLocalDataCurrent())) return;
       const loadResult = getLoadablePatientsFromSnapshot(item.patients || [], { session });
       setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
       setActiveId(loadResult.patients[0]?.id || null);
@@ -287,7 +292,7 @@ export function useWorkspacePersistence({
         const items = await deleteWorkspaceSnapshot({ id, savedItems, session, settings, serverConfig });
         setSavedItems(items);
       } catch (err) {
-        await alertAlive(`삭제에 실패했습니다. ${err?.message || '서버 오류'}`);
+        await alertAlive(isLocalDataStaleError(err) ? err.message : `삭제에 실패했습니다. ${err?.message || '서버 오류'}`);
       }
     }
   };
