@@ -57,7 +57,7 @@
 | 웹 배포 | Vercel (서버리스) |
 | AI | Google Gemini API + Claude API (Vercel 서버리스 / Electron IPC / 인트라넷 서버 프록시) |
 | 내보내기 | xlsx (엑셀), jszip |
-| 폰트 | Pretendard (CDN), Noto Sans KR (fallback) |
+| 폰트 | Pretendard(가변) + IBM Plex Mono(통계 숫자·코드 칸) — 번들에 실음(자체 호스팅, OFL — `THIRD_PARTY_NOTICES.md`) |
 | 테스트 | Vitest (renderer + electron), node 환경 기본 + jsdom·@testing-library/react·user-event로 컴포넌트/훅 렌더링 테스트 (v6.1.6+) |
 
 #### 백엔드 / 인프라 (인트라넷 모드, v5.0.0 신규)
@@ -1147,16 +1147,29 @@ npm run electron:build   # Electron 패키징 (NSIS, Windows x64+ia32)
 | 웹 | Vercel CLI (`vercel --prod`) — `vercel.json`에 `outputDirectory: "dist/web"` 설정 필수 |
 | 데스크톱 | electron-builder → NSIS 설치 파일 |
 
-**Vercel 설정 (`vercel.json`):**
+**Vercel 설정 (`vercel.json`, 요약 — 정본은 저장소의 파일):**
 ```json
 {
+  "buildCommand": "VITE_PUBLIC_WEB_BUILD=1 npm run build:web",
   "outputDirectory": "dist/web",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; … connect-src 'self'; font-src 'self' data:; … upgrade-insecure-requests" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    }
   ]
 }
 ```
+
+`VITE_PUBLIC_WEB_BUILD=1`(공개 웹 빌드 표식)이 있으면 저장 방식이 로컬일 때 설정 창의 서버 연동·연결 진단 칸을 감춘다(웹은 같은 주소로만 접속한다). 응답 헤더의 지시문은 `scripts/__tests__/vercelHeaders.test.mjs`가 검사한다.
 
 **필수 환경변수:**
 - `GEMINI_API_KEY` — Google Gemini API 키 (기본 AI 모델)

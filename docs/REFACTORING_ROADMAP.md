@@ -614,6 +614,39 @@
 - 값이 같아도 역할이 달라 나눈 토큰이 있다(`#b45309` → `--tone-warning-text` · `--sync-warning-text` 등) — 개편 때 합치거나 다르게 줄 수 있다.
 - 캡처에 없는 화면: 통계 · 관리자 · 영상 · 로그인(서버 필요), hover·EMR 추출 중 같은 상태.
 
+**Phase 2 마지막 묶음 구간 A — 첫 화면 줄이기 · 글꼴 · 웹 응답 헤더(P2-95a ~ docs-A) 현황(2026-11-29)** — 머지 PR #523 ~ #529 + 이 기록(계획 8개 그대로, 순서 그대로 — P2-97c는 관찰을 기다리는 동안 PR을 준비하고 관찰 뒤 머지). 정본 계획은 저장소 밖 `phase2-final-plan.md`(조사 3건 → 사용자 결정 3건 → 독립 검토 1회 → Codex 계획 검토 `NO_ISSUES`, 사용자 승인 2026-11-29). 사용자 결정: 글꼴은 Pretendard + IBM Plex Mono만 싣는다(IBM Plex Sans KR·Noto Sans KR 제외) · 웹(Vercel)은 같은 주소로만 접속하고 공개 웹에서는 서버 연동 칸을 감춘다 · 인라인 폴리필은 옮기지 않고 지운다. 이미 있던 결정: 외부 글꼴은 자체 호스팅(인트라넷 화면 글꼴이 바뀐다).
+
+| PR | ID | 내용 | 종류 |
+|---|---|---|---|
+| #523 | P2-95a | 통계 화면(`ScreenRouter.tsx`)·영상 분석 단계(`StepContent.jsx`)를 `lazyWithReload` + `Suspense`로. `lazyWithReload`에 `placement: 'inline'`(청크를 못 받으면 창이 아니라 그 자리에 안내 + 새로고침, 버튼에 `data-readonly-allow`). 새 테스트 4파일 | 첫 열기 지연 |
+| #524 | P2-95b | 관리자 콘솔·프리셋 관리·프리셋 조회 창을 지연 로딩(`ModalHost.tsx`, `fallback={null}`). 설정 창·저장/불러오기 창은 즉시 렌더 유지 | 첫 열기 지연 |
+| #525 | P2-96a | `index.html`의 인라인 폴리필(`at`·`Object.hasOwn`·`findLast`·`structuredClone`, Chrome 92~98 대상) 삭제 | 동작 불변(하한 108) |
+| #526 | P2-96b | 글꼴 자체 호스팅: `pretendard` 1.3.9(가변, 유니코드 범위로 나눈 woff2 92개, 가족 이름 `Pretendard Variable`) · `@fontsource/ibm-plex-mono` 5.3.0(라틴 400·500·600), 둘 다 `devDependencies`·OFL-1.1. `src/main.jsx`에서 import, `index.html`의 외부 `<link>` 3개 삭제, 글꼴 지정 두 곳에서 Noto Sans KR 제외. `THIRD_PARTY_NOTICES.md`·`public/licenses/` | **화면 바뀜** |
+| #527 | P2-97a | `vercel.json` `headers`: CSP **Report-Only** + `X-Content-Type-Options: nosniff` + `Referrer-Policy: strict-origin-when-cross-origin`, 검사 테스트 `scripts/__tests__/vercelHeaders.test.mjs` | 응답 헤더(기록만) |
+| #528 | P2-97c | 공개 웹 빌드 표식 `VITE_PUBLIC_WEB_BUILD=1`(`vercel.json` `buildCommand`에서만) → `src/platform/publicWeb.ts` `isPublicWebBuild()`. 표식이 있고 저장된 저장 방식이 로컬이면 설정 창의 서버 연동·연결 진단 칸을 그리지 않는다(판정은 `isIntranetContext({ session, settings })`, 저장 값은 건드리지 않음) | **화면 바뀜(공개 웹만)** |
+| #529 | P2-97b | CSP 실제 적용(`Content-Security-Policy`) + `upgrade-insecure-requests` | **막힘이 생길 수 있음(웹만)** |
+
+**실측**
+- 초기 JS(`index.html`이 참조하는 JS, 실제 바이트): **1,287,072 → 1,001,692**(P2-95a 뒤 1,055,451). 계획 목표 1,000,000에 **1,692바이트 못 미친다 — 사용자가 이대로 받아들이기로 결정(2026-11-29), 더 나누지 않는다**. 남은 큰 덩어리(source map): `@wr/analytics-core` 약 206 KB(모듈 계산 174) · `src/modules/*` 약 180 KB · `src/core/components` 약 146 KB · `zod` 약 56 KB · `@wr/contracts` 약 52 KB. gzip(level 9) 초기 합(CSS·`index.html` 포함) 373.1 → 292.5 KiB(P2-95b 뒤 — 글꼴 `@font-face` 95개가 든 P2-96b 뒤 첫 CSS는 109,058 → 157,450바이트).
+- 새 지연 청크: 통계 JS 170,411 · 통계 CSS 12,102 · 영상 63,283 · 관리자 36,293 · 프리셋 관리 12,417 · 프리셋 조회 6,004바이트.
+- CSS 대조(P2-95a): 앞의 `index-*.css` 규칙 1,349 = 뒤의 `index-*.css` 1,236 + 통계 청크 113(사라짐·생김 0, 둘 다 앞 목록의 순서 있는 부분열, 통계 청크 선택자는 모두 `.swb-`·`.chart-` 범위, `index-*.css`와 겹치는 선택자 0).
+- 폴리필 삭제(P2-96a): 앞뒤 빌드(같은 `WR_GIT_COMMIT`)에서 `index.html` 말고 34개 파일 이름·sha256 같음.
+- 글꼴(P2-96b): woff2 95개 3,002,940 + woff 3개 39,508 = **3,042,448바이트**(5 MB 기준 안), CSS 안 `data:` 글꼴 0, `dist/web` 4,017,509 → 7,115,283바이트. 빌드 산출물(웹·Electron)의 CSS·`index.html`·JS에 외부 글꼴 주소 0. 브라우저 `document.fonts`: 400·500·600·700 모두 `Pretendard Variable`(가변 45–920), Plex Mono 400·500·600. 첫 화면에서 받는 Pretendard 조각은 7~8개. 서버 CSP(로컬 네이티브 서버가 이 빌드를 주게 함)의 **로그인 화면에서 콘솔 위반 0**.
+- 화면 캡처 48장: P2-95a·95b·96a·97c 앞뒤 같음. P2-96b는 48장 모두 달라짐(글꼴) — **같은 빌드를 두 번 찍어 48장 같음**(글꼴 로딩이 캡처를 흔들지 않는다). 기준은 P2-96b 뒤로 바뀌었다.
+- 웹 응답 헤더: 로컬에서 같은 지시문을 **실제 적용**으로 준 정적 서버로 주요 흐름 위반 0 → P2-97a 머지 뒤 **배포된 웹**에서 첫 화면 · 시험 환자 · 작업 화면 단계(환자 여럿, 모듈 단계 포함) · 일괄 가져오기 창 · Excel(현재) 내보내기 · 다크 모드 · AI 분석 요청(같은 주소)을 거치며 **Report-Only 위반 0**·같은 출처 밖 요청 0(감지 수단은 시험 위반 1건으로 먼저 확인) → P2-97c 배포 뒤 설정 창에서 두 칸이 사라진 것 확인(표식이 Vercel 빌드에 들어감) → P2-97b 머지 뒤 같은 순서로 **CSP 위반 0·화면 정상**.
+- 기존 골든·픽스처·기존 테스트 변경 0(허용 (가)의 수정도 필요 없었다). 새 테스트: `lazyWithReload.inline`(3) · `StepContent.videoLazy`(1) · `StepContent.videoLazyFailed`(1) · `ScreenRouter.statisticsLazy`(1) · `vercelHeaders`(6) · `SettingsModal.publicWeb`(6) · `vercelBuildFlag`(2). 래칫 불변(`intranetModeComparisons` 0). `packages/`·`server/`·`electron/`·`caddy/`·`vite.config.js`·저장소 읽기·쓰기 경로 변경 0. Codex는 7개 PR 모두 1회차 차단 0·권고 0.
+
+**계획과 다르게 한 점**
+- 계획 L1의 기준값 "1,211,340바이트"는 Vite 빌드 로그의 kB(글자 수 기준 — 한글이 여러 바이트)였다. 실제 바이트는 1,287,072에서 시작했고 기준은 실제 바이트로 쟀다. 목표 1,000,000바이트에 1,692 못 미친 1,001,692를 사용자가 받아들였다(2026-11-29).
+- IBM Plex Mono를 400·600이 아니라 **400·500·600**으로 싣는다 — 옛 웹도 500을 불렀고 `body`의 `font-weight: 500`을 상속하는 숫자·코드 칸이 있어 500을 빼면 400으로 그려진다(woff2 14,888 + woff 13,156바이트). 계획 세션 해석: "실제 쓰는 굵기"에 맞음.
+- P2-97c의 판정은 창 안의 초안이 아니라 **저장된 설정·세션**으로 한다(로컬로 바꿔 저장하기 전까지 칸이 사라지지 않게).
+- P2-97c는 관찰을 기다리는 동안 PR·Codex까지 마치고, 배포된 웹 관찰(위반 0) 뒤 머지했다.
+- 캡처 스크립트(`scripts/ui-capture/capture.mjs`)의 "외부 요청 차단" 이유 주석 두 곳을 글꼴 자체 호스팅에 맞게 고쳤다(코드 변경 없음).
+
+**R2b에 실릴 화면 변화(구간 A)**: P2-96b(글꼴 — 맨 앞) · P2-95a·95b(첫 열기 지연·청크 실패 안내) · P2-97a·b·c는 웹(Vercel)에만 해당하고 main에 머지될 때마다 배포되므로 인트라넷 패키지와 무관(이미 배포됨). **R2b 안내서 항목(구간 A)**: ① "화면 글꼴이 Pretendard로 바뀝니다 — 지금까지 인트라넷 화면과 인터넷 없는 설치본은 시스템 글꼴로 보였습니다. 통계 화면도 Pretendard로 보이고, 숫자·코드 칸은 IBM Plex Mono입니다." ② "통계 화면·영상 분석 단계·관리자 콘솔·프리셋 관리·프리셋 조회 창은 처음 열 때 잠깐 '불러오는 중' 안내가 보이거나 빈 자리였다가 뜹니다." ③ "앱을 업데이트한 뒤 열려 있던 창에서 위 화면을 처음 열면 '앱이 업데이트되었거나 연결이 끊겨 화면 일부를 불러오지 못했습니다' 안내가 뜰 수 있습니다 — 새로고침하면 됩니다(영상 분석 단계는 창이 아니라 단계 자리에 안내가 뜹니다)." **리허설에서 볼 것**: 설치본 두 타깃(인트라넷 셸·독립형)에서 글꼴과 새 청크(JS·CSS)가 `file://`·서버에서 실리는지 · Win7 Chrome 109에서 가변 글꼴의 글자 모양·가독성(읽기 어려우면 굵기 넷의 정적 글꼴로 바꾸는 것이 대안 — 용량이 는다) · 업데이트 중 열려 있던 탭의 청크 실패 안내(항목 ⑦).
+
+**확인하지 못한 것**: 설치본(Electron 두 타깃) — R2b 리허설 · 통계·관리자·영상 화면의 지연 로딩 뒤 실제 모양(서버 필요 — 계획 세션의 독립 확인에서 Tier-3) · Chrome 108·Win7 Chrome 109 실기기 · `packages/analytics-core/jobScope.ts:8` 주석의 옛 하한("Win7 Chrome 80" 금지 목록 — `packages/`라 손대지 않음, Phase 5 문서 위생 몫).
+
 **게이트 B 숙제(게이트 A 구현 중 생김, 2026-11-14) — ✅ 종결(P2-40d, #339)**: ① 전제 정정 — 위자드 초안을 컨테이너로 옮겨도 "나중에 추가된 환자"는 나중 사건이라 같은 경합이 남는다(게이트 B 계획 B5). 판정 시점을 "삭제 전이가 적용되는 순간의 목록"으로 정의했다(초안은 옮기지 않음). ② 삭제 뒤처리 전체(2단계 layout effect·`deleteTick`·`setActiveId` updater 둘째 인자) 제거. 아래는 그때의 기록 — ① P2-39a Codex 3회차 차단 1건(사용자 결정: 머지하고 숙제로): 위자드 초안 비우기가 "활성 환자 null에 반응해 다음 커밋에 환자를 추가하는 layout effect"가 있으면 빈 목록으로 판정할 수 있다. 초안(`useIntakeWizard`의 `useState`)이 환자 목록과 다른 상태라 판정을 몇 커밋 미뤄도 같은 경합이 남는다. 현재 제품 코드의 `useLayoutEffect`는 3곳뿐(`DiagnosisForm` 높이 조절·`usePatientCrud`의 ref 갱신·삭제 뒤처리)이고 환자를 추가하는 것은 없어 **현재 코드에서는 도달 경로가 없다**. 근본 해결 = 위자드 초안을 컨테이너 상태로 옮겨 삭제 전이와 같은 전이에서 판정. ② **`usePatientCrud`의 삭제 뒤처리 전체를 제거 대상으로**: 2단계 layout effect(stage `apply`·`intake`)·`deleteTick` 커밋 배리어·컨테이너 `setActiveId` updater가 둘째 인자로 최신 목록을 받는 비표준 모양 — 게이트 B에서 활성 환자·초안을 같은 상태 전이로 계산하면 셋 다 없어진다(`onReduced` 2곳 제거와 같은 작업).
 
 
@@ -908,6 +941,7 @@ shared/contracts/{aiAnalysis,aiPrompt,aiModels}.ts  # AI 입력 계약(.strict) 
 20. **C9 구간 D — 영상 분석 화면(P2-75a ~ P2-75D-docs) 완료(#497 ~ #504 + 이 기록, 2026-11-28) · C9 마감** — Phase 2 절 "C9 구간 D 현황"·"C9 마감". 영상 분석 화면을 예시 분석 경로·서버 경로 골든 4개로 얼린 뒤 본체와 서비스 세 파일을 TS로 옮기고(esbuild 차이 0, strict 오류 실측 본체 288 · 서비스 75 + 소비자 2) 순수 헬퍼는 `services/videoStep*.ts`, 하위 화면·화면 조각은 `components/video/`로 나눴다(본체 1,467 → 592줄 — 상태·흐름은 본체에 두기로 해 450줄 기준은 못 맞춤). 고치는 PR 없음, R2b flagged 추가 0. 임시 타입 선언 2개(`SkeletonOverlay.d.ts`·`TargetPicker.d.ts`). C9 전체 45개 머지(계획 46 — P2-80 재현 안 됨). **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C10(스타일 나누기).
 21. **C10 구간 A — 자르기 · 도구 · 정리 · 쌍둥이(P2-90a ~ P2-94A-docs) 완료(#506 ~ #511 + 이 기록, 2026-11-29)** — Phase 2 절 "C10 구간 A 현황". `src/index.css`를 산출 CSS sha256이 같게 `src/styles/` 28조각으로 자르고(`index.css`는 `@import` 목록), CSS 래칫 4종·`verify-css-rules`·색 함수 하한 검사·화면 캡처 스크립트(`npm run capture:ui`)를 넣고, 죽은 규칙 43개를 지우고, 팔꿈치·손목 스타일을 `ul-` 한 벌로 합쳤다(골든 3개만 클래스 이름 치환으로 갱신). R2b flagged 1건(P2-93d). 구간 A 끝 `cssRawHex` 131 · `cssVarFallbacks` 62 · `cssUndefinedVars` 16 · `cssThemeScopedRules` 4 · `inlineStyleHex` 8. **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C10 구간 B(토큰·다크).
 22. **C10 구간 B — 색 토큰 · 다크(P2-92a ~ P2-94B-docs) 완료(#513 ~ #520 + 이 기록, 2026-11-29) · C10 마감** — Phase 2 절 "C10 구간 B 현황"·"C10 마감"·"디자인 개편 때 볼 것". CSS에 직접 적힌 hex 색·쓰이지 않는 fallback·정의 없는 변수·다크 후손 규칙을 값 그대로 역할 토큰으로 옮겨 모두 0으로 만들고(rgba 틴트·이름 색은 대상 밖 — 현황만)(전역 토큰 28 → 94, 다크 덮어쓰기 28 → 60), 적용 안 되던 색 3곳·다크에서 읽기 어려운 글자·다크의 밝은 판을 기존 다크 팔레트 색으로 고쳤다(R2b flagged 3건 — C10 전체 4건). 남긴 인라인 색 4건은 골든에 얼어 있다. **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C10 다음 정거장.
+23. **Phase 2 마지막 묶음 구간 A — 첫 화면 줄이기 · 글꼴 · 웹 응답 헤더(P2-95a ~ docs-A) 완료(#523 ~ #529 + 이 기록, 2026-11-29)** — Phase 2 절 "Phase 2 마지막 묶음 구간 A 현황". 통계 화면·영상 분석 단계·관리자 콘솔·프리셋 창을 지연 로딩으로 나눠 초기 JS 1,287,072 → 1,001,692바이트(목표 1,000,000에 1,692 못 미침 — 사용자가 받아들임), `index.html`의 인라인 폴리필과 외부 글꼴 주소를 없애고 Pretendard·IBM Plex Mono를 번들에 실었으며(인트라넷·설치본 화면 글꼴이 바뀐다), 웹(Vercel)에 CSP·nosniff·Referrer-Policy를 붙여 배포된 웹에서 기록 전용 관찰 위반 0을 본 뒤 실제 적용했고, 공개 웹 설정 창에서 서버 연동 칸을 감췄다. R2b에 실릴 화면 변화: 글꼴(P2-96b) · 첫 열기 지연(P2-95a·b). **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) 구간 B(shim 제거 · TS 기준).
 
 ---
 
