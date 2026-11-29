@@ -1,7 +1,7 @@
 /* job-card 액션 버튼 */
 .job-card-actions { display: flex; gap: 6px; align-items: center; }
 .btn-outline { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
-.btn-outline:hover { background: var(--accent-bg, rgba(59,130,246,0.1)); }
+.btn-outline:hover { background: var(--accent-soft-bg); }
 .contents-wrapper { display: contents; }
 
 .settings-modal { max-width: 720px; display: flex; flex-direction: column; gap: 16px; }

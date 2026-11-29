@@ -25,7 +25,7 @@
   align-items: center;
   gap: 8px;
   padding: 5px 14px;
-  background: var(--accent-subtle, rgba(37, 99, 235, 0.1));
+  background: var(--accent-badge-bg);
   border: 1px solid var(--accent);
   border-radius: 999px;
   font-size: 0.9rem;
