@@ -9,7 +9,7 @@
  * 조건: `npm run build:web` 산출물(dist/web)을 `vite preview`로 띄우고 Playwright chromium으로 찍는다.
  *   뷰포트 1366×900·배율 1, 애니메이션 끔(reducedMotion + screenshot animations:'disabled'), 캐럿 숨김,
  *   시각 고정(page.clock.setFixedTime — 타이머는 그대로 돈다), 시간대 Asia/Seoul·로캘 ko-KR,
- *   **외부 요청 차단**(index.html의 CDN 글꼴 — 대체 글꼴로 일정하게. 비교용이지 실제 글꼴 모양을 보려는 것이 아니다).
+ *   **외부 요청 차단**(같은 출처만 — 글꼴은 번들에 실려 같은 출처로 받으므로 그 글꼴로 찍힌다, P2-96b).
  * 입력: 기존 합성 환자 픽스처(lib.mjs PATIENT_SOURCES)를 자동저장 키에 넣고 복원 확인창을 수락한다 —
  *   제품 코드에 캡처용 분기는 없다. 화면마다 새 탭을 열어(sessionStorage가 비어 있다) 같은 저장 데이터에서 시작한다.
  * 산출: <out>/<theme>/<번호-이름>.png + <out>/manifest.json(파일별 sha256·뷰포트·커밋).
@@ -179,7 +179,7 @@ async function capture(opts) {
         viewport: VIEWPORT, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: 'light',
         timezoneId: TIMEZONE, locale: LOCALE, serviceWorkers: 'block',
       });
-      // 외부 요청(CDN 글꼴 등)은 막는다 — 같은 출처만 통과.
+      // 외부 요청은 막는다 — 같은 출처만 통과.
       await context.route('**/*', (route) => (new URL(route.request().url()).origin === origin ? route.continue() : route.abort()));
       let index = 0;
       for (const scenario of SCENARIOS) {
