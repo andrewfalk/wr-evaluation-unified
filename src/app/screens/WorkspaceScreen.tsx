@@ -10,7 +10,7 @@ import { PatientSidebar } from '../../core/components/PatientSidebar';
 import { StepContent } from '../../core/components/StepContent';
 import { StepIndicator } from '../../core/components/StepIndicator';
 import { canEditPatient } from '../../core/utils/patientOwnership';
-import { getAllModules } from '../../core/moduleRegistry';
+import { getAllModules } from '../../core/modules/registry';
 import { normalizePatientScopeForSession } from '../../core/utils/patientScope';
 import { suggestModules } from '../../core/utils/diagnosisMapping';
 

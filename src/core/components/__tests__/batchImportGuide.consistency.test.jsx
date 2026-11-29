@@ -16,7 +16,7 @@ import '../../../modules/elbow';
 import '../../../modules/wrist';
 import '../../../modules/spine';
 import '../../../modules/cervical';
-import { getAllModules, getModule } from '../../moduleRegistry';
+import { getAllModules, getModule } from '../../modules/registry';
 import { BASE_COLUMNS, buildColMap, getCell, normalizeHeader } from '../../utils/batchImportHelpers';
 import { getBatchHeaders } from '../../utils/exportService';
 import { BatchImportModal } from '../BatchImportModal';

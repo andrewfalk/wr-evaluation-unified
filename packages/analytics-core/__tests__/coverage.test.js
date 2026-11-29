@@ -50,7 +50,7 @@ import '../../../src/modules/spine';
 import '../../../src/modules/cervical';
 import '../../../src/modules/elbow';
 import '../../../src/modules/wrist';
-import { getAllModules, getModulesWithVideoMapping } from '../../../src/core/moduleRegistry';
+import { getAllModules, getModulesWithVideoMapping } from '../../../src/core/modules/registry';
 import { normalizeHeader, parseDate, parseSide, getCell, buildColMap, ensureDiagnosis, ensureSharedJob } from '../../../src/core/utils/batchImportHelpers';
 
 const ALL_METADATA = [

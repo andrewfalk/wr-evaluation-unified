@@ -6,7 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-vi.mock('../../moduleRegistry', () => ({ getAllModules: () => [] }));
+vi.mock('../../modules/registry', async () => {
+  const actual = await vi.importActual('../../modules/registry');
+  return { ...actual, getAllModules: () => [] };
+});
 vi.mock('../PresetSearch', () => ({ PresetSearch: () => null }));
 
 import { IntakeWizard } from '../IntakeWizard.jsx';

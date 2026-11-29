@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { getAllModules, getModule } from '../moduleRegistry';
+import { getAllModules, getModule } from '../modules/registry';
 import { isPatientComplete } from '../utils/patientCompletion';
 import { formatBirthDate } from '../utils/data';
 import { isRedactedPatientRecord } from '../services/patientRecords';

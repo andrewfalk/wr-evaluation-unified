@@ -85,13 +85,13 @@
 ### 2.1 플러그인 모듈 시스템
 
 ```
-src/core/moduleRegistry.js
+src/core/modules/registry.ts
 ├── registerModule(manifest)   — 모듈 등록
 ├── getModule(id)              — ID로 모듈 조회
 └── getAllModules()             — 전체 모듈 목록(등록 순서)
 ```
 
-`moduleRegistry.js`는 옛 경로 shim이고 구현은 `src/core/modules/registry.ts`, 매니페스트 타입·검사(`validateManifest`)는 `src/core/modules/manifest.ts`다(Phase 2 C5, P2-49·50).
+매니페스트 타입·검사(`validateManifest`)는 `src/core/modules/manifest.ts`다(Phase 2 C5, P2-49·50).
 
 각 모듈은 `src/modules/<name>/index.js`에서 자기 자신을 등록한다:
 
@@ -956,7 +956,7 @@ src/
 ├── styles/                              # tokens.css(CSS Variables 색 토큰) + base·screen·override 조각
 │
 ├── core/                                # 공유 프레임워크
-│   ├── moduleRegistry.js               # 모듈 등록/조회 API
+│   ├── modules/                        # 모듈 등록/조회 API(registry.ts)·매니페스트 검사(manifest.ts)
 │   ├── components/
 │   │   ├── BasicInfoForm.jsx            # 인적사항 + 직업력 + 특이사항 + 평가기관
 │   │   ├── DiagnosisForm.jsx            # 상병 입력 (ICD 코드/이름/부위)

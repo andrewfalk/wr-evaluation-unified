@@ -8,7 +8,7 @@ import '../../../modules/spine';
 import '../../../modules/cervical';
 import { AiAnalysisInputSchema } from '@wr/contracts/aiAnalysis';
 import { buildPrompt } from '@wr/contracts/aiPrompt';
-import { getModule } from '../../moduleRegistry';
+import { getModule } from '../../modules/registry';
 import { createTestPatients } from '../../fixtures/createTestPatients';
 import { createPatient } from '../data';
 import { generateUnifiedReport } from '../reportGenerator';

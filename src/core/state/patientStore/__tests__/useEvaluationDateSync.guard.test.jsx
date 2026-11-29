@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StrictMode, useCallback, useState } from 'react';
 import { cleanup, renderHook } from '@testing-library/react';
 import { useEvaluationDateSync } from '../useEvaluationDateSync';
-import { registerModule } from '../../../moduleRegistry';
+import { registerModule } from '../../../modules/registry';
 import { makeTestManifest } from '../../../../testing/moduleManifest';
 import { clearAllLockTokens, clearLockToken, setLockToken } from '../../../services/lockTokenStore';
 

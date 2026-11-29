@@ -1,4 +1,4 @@
-import { registerModule } from '../../core/moduleRegistry';
+import { registerModule } from '../../core/modules/registry';
 import { cervicalPresetChips } from './presetPreview';
 import { cervicalNarrative } from './narrative';
 import { CervicalEvaluation } from './CervicalEvaluation';

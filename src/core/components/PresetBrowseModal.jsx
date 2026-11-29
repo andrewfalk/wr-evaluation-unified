@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 import { getPresetCategory, getPresetDescription, getPresetOwnerName, getPresetSourceKind } from '../services/presetRepository';
 
 function normalizeText(value) {

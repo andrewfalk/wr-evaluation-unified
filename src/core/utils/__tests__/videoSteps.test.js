@@ -1,9 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 
 // buildSteps는 getModule로 모듈 탭을 만든다 — 테스트에선 가벼운 가짜 모듈로 대체.
-vi.mock('../../moduleRegistry', () => ({
-  getModule: (id) => ({ id, name: id, icon: 'x', tabs: [{ id: 'job', label: 'Job' }] }),
-}));
+vi.mock('../../modules/registry', async () => {
+  const actual = await vi.importActual('../../modules/registry');
+  return {
+    ...actual,
+    getModule: (id) => ({ id, name: id, icon: 'x', tabs: [{ id: 'job', label: 'Job' }] }),
+  };
+});
 
 import { buildSteps } from '../steps.js';
 

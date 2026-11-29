@@ -17,7 +17,7 @@ import { loadUpperLimbTwinInputs } from '../../core/fixtures/goldenUpperLimbTwin
 import { formState, renderEvaluation, serializeDom } from '../../testing/renderEvaluation';
 import type { EvaluationManifestLike } from '../../testing/renderEvaluation';
 import '../index';
-import { getModule } from '../../core/moduleRegistry';
+import { getModule } from '../../core/modules/registry';
 import { CervicalResultPanel } from '../cervical/components/CervicalResultPanel';
 import { SpineResultPanel } from '../spine/components/SpineResultPanel';
 import { VibrationResultPanel } from '../spine/components/VibrationResultPanel';
@@ -57,11 +57,11 @@ function fixtureCases(moduleId: string): Array<{ name: string; shared: Fields; m
 }
 
 function manifestOf(moduleId: string): EvaluationManifestLike {
-  return getModule(moduleId) as EvaluationManifestLike;
+  return getModule(moduleId) as unknown as EvaluationManifestLike;
 }
 
 function snapshotRender(moduleId: string, c: { shared: Fields; module: Fields | undefined; errors?: unknown }) {
-  const view = renderEvaluation({ manifest: manifestOf(moduleId), shared: c.shared, module: c.module, errors: c.errors ?? null, activeTab: getModule(moduleId).tabs[0].id });
+  const view = renderEvaluation({ manifest: manifestOf(moduleId), shared: c.shared, module: c.module, errors: c.errors ?? null, activeTab: getModule(moduleId)!.tabs[0].id });
   const out = { mountUpdates: view.updates.length, dom: serializeDom(view.container), form: formState(view.container) };
   view.unmount();
   return out;
@@ -276,7 +276,7 @@ describe('P2-67b — 무릎·어깨 평가 화면', () => {
     ];
     const result: Fields = {};
     for (const c of cases) {
-      const view = renderEvaluation({ manifest: manifestOf(moduleId), shared: c.shared, module: c.module, errors: c.errors ?? null, activeTab: getModule(moduleId).tabs[0].id });
+      const view = renderEvaluation({ manifest: manifestOf(moduleId), shared: c.shared, module: c.module, errors: c.errors ?? null, activeTab: getModule(moduleId)!.tabs[0].id });
       result[c.name] = {
         mountUpdates: view.updates.length,
         // 마운트 effect가 채운 jobExtras(누락 직력의 extras 자동 생성).
@@ -292,7 +292,7 @@ describe('P2-67b — 무릎·어깨 평가 화면', () => {
 
 describe('P2-67b — 경추·척추 결과 패널', () => {
   it.each(['cervical', 'spine'])('%s', async moduleId => {
-    const mod = getModule(moduleId);
+    const mod = getModule(moduleId)!;
     const result: Fields = {};
     for (const c of fixtureCases(moduleId)) {
       const calc = mod.computeCalc({ shared: c.shared, module: c.module || {} }) as Fields;

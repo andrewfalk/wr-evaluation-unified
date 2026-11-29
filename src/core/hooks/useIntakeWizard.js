@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 import { createSharedData } from '../utils/data';
 import { createManagedPatient } from '../services/patientRecords';
 import { buildSteps } from '../utils/steps';

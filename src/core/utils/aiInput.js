@@ -18,7 +18,7 @@ import {
   CERVICAL_BURDEN_GRADES,
 } from '@wr/contracts/aiAnalysis';
 import { isJobExcludedFromAnalysis } from '@wr/analytics-core/jobScope';
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 import { calculateBMI } from './common';
 import { computeAgeAt } from './dashboardStats';
 import { getEffectiveWorkPeriod } from './workPeriod';

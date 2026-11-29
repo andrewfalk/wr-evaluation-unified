@@ -20,7 +20,7 @@ let batchImport;
 beforeEach(async () => {
   useGoldenEnvironment();
   for (const id of MODULE_IDS) await import(`../../../modules/${id}/index`);
-  registry = await import('../../moduleRegistry');
+  registry = await import('../../modules/registry');
   batch = await import('../exportService');
   batchImport = await import('../../services/batchImport');
 });

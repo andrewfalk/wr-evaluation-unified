@@ -1,10 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('../../moduleRegistry', () => ({
-  getModule: vi.fn(),
-}));
+vi.mock('../../modules/registry', async () => {
+  const actual = await vi.importActual('../../modules/registry');
+  return {
+    ...actual,
+    getModule: vi.fn(),
+  };
+});
 
-import { getModule } from '../../moduleRegistry';
+import { getModule } from '../../modules/registry';
 import { isPatientComplete, completionReportFields } from '../patientCompletion';
 
 function makePatient({ activeModules = ['knee'], modules = {}, shared = {} } = {}) {

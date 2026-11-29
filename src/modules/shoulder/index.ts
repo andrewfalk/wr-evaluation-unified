@@ -1,4 +1,4 @@
-import { registerModule } from '../../core/moduleRegistry';
+import { registerModule } from '../../core/modules/registry';
 import { ShoulderEvaluation } from './ShoulderEvaluation';
 import { createShoulderModuleData, createShoulderJobExtras } from './utils/data';
 import { computeShoulderCalc, isShoulderAssessmentComplete } from './utils/calculations';

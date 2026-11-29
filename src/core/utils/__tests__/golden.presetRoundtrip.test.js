@@ -25,7 +25,7 @@ let registry;
 beforeEach(async () => {
   useGoldenEnvironment();
   for (const id of MODULE_IDS) await import(`../../../modules/${id}/index`);
-  registry = await import('../../moduleRegistry');
+  registry = await import('../../modules/registry');
 });
 
 afterEach(() => {

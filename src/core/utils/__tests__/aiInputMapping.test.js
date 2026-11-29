@@ -3,7 +3,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // 모듈 레지스트리를 모킹해 모듈별 계산 결과(calc)를 테스트가 직접 정한다 — 실제 환자로는 만들기 어려운 경계값·표 밖 값·
 // 비정상 입력을 정확히 재현하기 위해서다. (실제 모듈/환자로 도는 검증은 aiInput.test.js)
 const registry = vi.hoisted(() => ({}));
-vi.mock('../../moduleRegistry', () => ({ getModule: (id) => registry[id] }));
+vi.mock('../../modules/registry', async () => {
+  const actual = await vi.importActual('../../modules/registry');
+  return { ...actual, getModule: (id) => registry[id] };
+});
 
 import { createPatient } from '../data';
 import { buildPrompt } from '@wr/contracts/aiPrompt';

@@ -15,7 +15,7 @@ import {
   applyFeatureToModule,
   rollbackAppliedInput,
 } from '../videoProvenance';
-import { getModulesWithVideoMapping } from '../../moduleRegistry.js';
+import { getModulesWithVideoMapping } from '../../modules/registry';
 import { createVideoAnalysisData } from '../../utils/data.js';
 import { VideoFeatureValueSchema } from '../../../../shared/contracts/videoAnalysis';
 import { VIDEO_FEATURE_TARGETS } from '../../../../shared/contracts/videoAnalysis';

@@ -3,7 +3,7 @@
 // 옛 App이 받기만 하고 쓰지 않던 `setSavedItems`는 받지 않는다(계획). 규칙은 useShellController.ts 머리 주석과 같다.
 import { useWorkspacePersistence } from '../../core/hooks/useWorkspacePersistence';
 import { usePatientCrud } from '../../core/hooks/usePatientCrud';
-import { getModule } from '../../core/moduleRegistry';
+import { getModule } from '../../core/modules/registry';
 import type { Dispatch, SetStateAction } from 'react';
 import type { PatientRecord } from '../../core/types/patient';
 import type { SetActiveId, SetPatients, SetSelectedIds } from '../../core/state/patientStore/usePatientsContainer';
@@ -67,7 +67,7 @@ export function useDataController({
 
   // 현재 스텝의 모듈 정보
   const activeModuleId = currentStep?.moduleId || null;
-  const activeModule = activeModuleId ? (getModule(activeModuleId) as AppModule | undefined) : null;
+  const activeModule = activeModuleId ? (getModule(activeModuleId) as unknown as AppModule | undefined) : null;
 
   const {
     updatePatient, updateShared, updateActiveModules,

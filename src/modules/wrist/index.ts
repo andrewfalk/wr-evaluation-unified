@@ -1,4 +1,4 @@
-import { registerModule } from '../../core/moduleRegistry';
+import { registerModule } from '../../core/modules/registry';
 import { wristNarrative } from './narrative';
 import { WristEvaluation } from './WristEvaluation';
 import { createWristModuleData, createWristJobEvaluation, createWristDiagnosisEntry } from './utils/data';

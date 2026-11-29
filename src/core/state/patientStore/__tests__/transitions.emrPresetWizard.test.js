@@ -2,7 +2,7 @@
 // useIntakeWizard #22). 옛 구현을 이 파일에 옮겨 적고 같은 입력에 같은 출력(값·참조)을 내는지 비교한다.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { touchPatientRecord } from '../../../services/patientRecords';
-import { getModule, registerModule } from '../../../moduleRegistry';
+import { getModule, registerModule } from '../../../modules/registry';
 import { patientTx } from '../transitions';
 import { makeTestManifest, makeTestPresetConfig } from '../../../../testing/moduleManifest';
 

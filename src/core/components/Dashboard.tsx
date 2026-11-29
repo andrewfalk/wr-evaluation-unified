@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { computeDashboardStats, getDoctorPatientCounts, getDoctorOptionsFromRoster, UNASSIGNED_GROUP_KEY } from '../utils/dashboardStats';
-import { getAllModules, getModule } from '../moduleRegistry';
+import { getAllModules, getModule } from '../modules/registry';
 import { isMyPatient, getOwnerGroupKey } from '../utils/patientOwnership';
 import { isRedactedPatientRecord } from '../services/patientRecords';
 import { isPatientComplete } from '../utils/patientCompletion';

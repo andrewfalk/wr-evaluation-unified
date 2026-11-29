@@ -206,7 +206,7 @@ export type UseSyncStatusSummary = (patients: PatientRecord[], syncState: SyncSt
 
 // --- 컨트롤러 6 data(P2-44d) ---
 
-/** 모듈(src/core/moduleRegistry.js getModule) — App이 읽는 필드만. */
+/** 모듈(src/core/modules/registry getModule) — App이 읽는 필드만. */
 export interface AppModule {
   computeCalc?: (input: { shared: unknown; module: unknown }) => unknown;
   EvaluationComponent?: unknown;
