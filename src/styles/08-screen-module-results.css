@@ -215,11 +215,11 @@
   padding: 16px;
   border-radius: 14px;
   color: white;
-  background: linear-gradient(135deg, #667eea, #764ba2);
+  background: linear-gradient(135deg, var(--hero-default-start), var(--hero-default-end));
   min-height: 118px;
 }
-.result-summary-card.is-danger { background: linear-gradient(135deg, #e03131, #c92a2a); }
-.result-summary-card.is-safe { background: linear-gradient(135deg, #2f9e44, #2b8a3e); }
+.result-summary-card.is-danger { background: linear-gradient(135deg, var(--hero-danger-start), var(--hero-danger-end)); }
+.result-summary-card.is-safe { background: linear-gradient(135deg, var(--hero-safe-start), var(--hero-safe-end)); }
 .result-summary-label {
   font-size: 0.72rem;
   font-weight: 700;

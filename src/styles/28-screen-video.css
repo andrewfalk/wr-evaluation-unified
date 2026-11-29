@@ -195,8 +195,8 @@
   position: relative;
   width: 100%;
   padding-top: 75%;
-  background: #222;
-  border: 1px solid #444;
+  background: var(--media-bg);
+  border: 1px solid var(--media-border);
   border-radius: 8px;
   overflow: hidden;
   margin-top: 4px;
@@ -352,7 +352,7 @@
   position: absolute;
   width: 3px;
   height: 4px;
-  background: #ffa726;
+  background: var(--skeleton-marker);
   border-radius: 1px;
   transform: translateX(-50%);
 }

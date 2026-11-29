@@ -17,7 +17,7 @@
 }
 .module-check-card:hover { border-color: var(--accent); background: var(--hover-bg); }
 .module-check-card.active { border-color: var(--accent); background: var(--accent-light); }
-.module-check-card.suggested { border-color: #28a745; }
+.module-check-card.suggested { border-color: var(--module-suggested); }
 .module-check-card.active.suggested { border-color: var(--accent); }
 .module-check-icon { font-size: 1.5rem; min-width: 2rem; text-align: center; }
 .module-check-name { font-weight: 600; font-size: 0.95rem; color: var(--text-primary); }
@@ -25,7 +25,7 @@
   margin-left: auto;
   padding: 2px 8px;
   border-radius: 10px;
-  background: #28a745;
+  background: var(--module-suggested);
   color: white;
   font-size: 0.7rem;
   font-weight: 600;

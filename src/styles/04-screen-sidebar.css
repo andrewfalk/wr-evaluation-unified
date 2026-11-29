@@ -45,7 +45,7 @@
   padding: 0 5px;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 0.68rem;
   font-weight: 700;
 }
@@ -85,8 +85,8 @@
   margin-left: auto;
   font-size: 0.7rem;
 }
-.status-dot { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; font-size: 0.68rem; flex-shrink: 0; border: 1px solid #e03131; color: #e03131; background: #fff0f0; }
-.status-dot.complete { border-color: #51cf66; color: #51cf66; background: #e6fcf0; }
+.status-dot { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; font-size: 0.68rem; flex-shrink: 0; border: 1px solid var(--status-incomplete); color: var(--status-incomplete); background: var(--status-incomplete-bg); }
+.status-dot.complete { border-color: var(--status-complete); color: var(--status-complete); background: var(--status-complete-bg); }
 .status-dot.redacted { width: auto; min-width: 36px; padding: 0 6px; border-radius: 999px; border-color: rgba(100,116,139,0.55); color: var(--text-muted); background: rgba(100,116,139,0.12); font-size: 0.62rem; }
 .patient-list { background: var(--bg-panel); border-radius: 12px; padding: 10px; flex: 1 1 auto; height: auto; overflow-y: auto; min-height: 120px; border: 1px solid rgba(148, 163, 184, 0.14); }
 .patient-item { padding: 12px; border-radius: 12px; cursor: pointer; margin-bottom: 8px; border: 1px solid rgba(148, 163, 184, 0.08); transition: all 0.2s; background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0)); }

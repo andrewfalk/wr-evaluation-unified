@@ -1,9 +1,9 @@
 /* 프리셋 모듈 뱃지 */
 .preset-module-badges { display: inline-flex; gap: 3px; margin-left: 4px; }
 .preset-badge { font-size: 0.65rem; padding: 1px 5px; border-radius: 4px; background: var(--accent-soft-bg); color: var(--accent); font-weight: 600; white-space: nowrap; }
-.preset-custom-tag { font-size: 0.6rem; padding: 1px 4px; border-radius: 3px; background: rgba(245,158,11,0.15); color: #d97706; font-weight: 600; }
-.preset-shared-tag { font-size: 0.6rem; padding: 1px 4px; border-radius: 3px; background: rgba(59,130,246,0.15); color: #2563eb; font-weight: 600; }
-.search-item.is-custom { border-left: 2px solid #d97706; }
+.preset-custom-tag { font-size: 0.6rem; padding: 1px 4px; border-radius: 3px; background: rgba(245,158,11,0.15); color: var(--preset-custom); font-weight: 600; }
+.preset-shared-tag { font-size: 0.6rem; padding: 1px 4px; border-radius: 3px; background: rgba(59,130,246,0.15); color: var(--preset-shared); font-weight: 600; }
+.search-item.is-custom { border-left: 2px solid var(--preset-custom); }
 .preset-visibility-options { display: flex; flex-direction: column; gap: 8px; }
 .preset-visibility-option { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
 .preset-visibility-option input { margin-top: 3px; }

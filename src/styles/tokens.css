@@ -44,6 +44,65 @@
   /* 부팅·로그인 화면 */
   --boot-box-bg: #fff;
   --login-accent: #0d6efd;
+  /* 강조색 면 위의 글자 */
+  --on-accent: #fff;
+  /* 환자 목록의 완료 상태 점 */
+  --status-incomplete: #e03131;
+  --status-incomplete-bg: #fff0f0;
+  --status-complete: #51cf66;
+  --status-complete-bg: #e6fcf0;
+  /* 색 버튼의 면 */
+  --btn-danger-bg: #ff6b6b;
+  --btn-success-bg: #51cf66;
+  --btn-info-bg: #339af0;
+  --btn-warning-bg: #f59f00;
+  /* 업무관련성 위험도 배지(높음 · 중등도 높음 · 중등도 낮음 · 낮음) */
+  --risk-high-bg: #ffe0e0;
+  --risk-high-text: #c92a2a;
+  --risk-medium-high-bg: #fff3bf;
+  --risk-medium-high-text: #e67700;
+  --risk-medium-low-bg: #d3f9d8;
+  --risk-medium-low-text: #2b8a3e;
+  --risk-low-bg: #e7f5ff;
+  --risk-low-text: #1971c2;
+  /* 결과 요약 카드 그라데이션(시작 · 끝) */
+  --hero-default-start: #667eea;
+  --hero-default-end: #764ba2;
+  --hero-danger-start: #e03131;
+  --hero-danger-end: #c92a2a;
+  --hero-safe-start: #2f9e44;
+  --hero-safe-end: #2b8a3e;
+  /* 상지·경추 플래그 알약의 글자 */
+  --tone-positive-text: #047857;
+  --tone-info-text: #1d4ed8;
+  --tone-warning-text: #b45309;
+  --tone-neutral-text: #475569;
+  /* 동기화 충돌·대기 경고 글자 */
+  --sync-warning-text: #b45309;
+  /* 오류 문구와 판, 입력 검사 */
+  --error-text: #c92a2a;
+  --error-panel-bg: #ffe0e0;
+  --intake-issues-border: #f0ad4e;
+  --form-warning-text: #e67700;
+  --input-overridden-border: #667eea;
+  /* 종합소견 KLG 표시 */
+  --klg-label-text: #e67700;
+  /* 프리셋 출처 표시(내 프리셋 · 조직 공유) */
+  --preset-custom: #d97706;
+  --preset-shared: #2563eb;
+  /* 위자드 완료 단계 · 추천 모듈 */
+  --wizard-done-text: #2b8a3e;
+  --wizard-done-bg: #28a745;
+  --module-suggested: #28a745;
+  /* 대시보드 차트 */
+  --donut-label-fill: #1f2937;
+  --donut-label-stroke: #ffffff;
+  --stat-progress-text: #f59e0b;
+  --chart-low-label: #f59e0b;
+  /* 영상 분석 화면 */
+  --media-bg: #222;
+  --media-border: #444;
+  --skeleton-marker: #ffa726;
   /* JS 인라인 스타일도 이 이름으로 읽는다(그 글자가 화면 골든에 얼어 있어 이름을 바꾸지 않는다) */
   --bg-secondary: #f5f5f5;
   --warning-color: #b45309;
