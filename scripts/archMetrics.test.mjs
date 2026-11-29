@@ -73,6 +73,8 @@ describe('arch-metrics', () => {
     expect(scanFile('src/styles/x.css', '@media (max-width: 480px) { .a { color: #111 } } @keyframes k { 0% { color: #222; } }').cssRawHex).toBe(2);
     // `#id` selectors are not colours; `;` and braces inside url()/strings do not split declarations
     expect(scanFile('src/styles/x.css', '#root .a { background: url("data:image/svg+xml;utf8,<svg fill=\'%23fff\'>{}</svg>"); color: #333; }').cssRawHex).toBe(1);
+    // at-rules that hold declarations are read like rules (#507 Codex advisory)
+    expect(scanFile('src/styles/x.css', '@font-palette-values --brand { font-family: "Demo"; override-colors: 0 #fff; }').cssRawHex).toBe(1);
     expect(inlineStyleHexCount('<div style={{ color: "#fff", nested: { b: "#000" } }} /> const x = "#abc";')).toBe(2);
     expect(inlineStyleHexCount('<div style={ { color: "#fff" } } /><p style = {\n  {\n    color: "#000" } } />')).toBe(2);
   });
@@ -95,7 +97,7 @@ describe('arch-metrics', () => {
       ['src/styles/tokens.css', cssVarInfo('src/styles/tokens.css', ':root { --accent: #00f; --text: #111 }')],
       ['src/styles/a.css', cssVarInfo('src/styles/a.css', '.a { color: var(--accent); background: var(--warning, #ffc107); border-color: var( --warning ); }')],
       ['src/styles/b.css', cssVarInfo('src/styles/b.css', '.b { height: var(--bar-height, 0%); top: var(--line-top,0); color: var(--text, #111); } /* var(--commented) */')],
-      ['src/core/C.tsx', cssVarInfo('src/core/C.tsx', "<div style={{ '--bar-height': `${h}%` }} />; el.style.setProperty('--line-top', '1px'); const s = 'var(--primary)';")],
+      ['src/core/C.tsx', cssVarInfo('src/core/C.tsx', "<div style={{ '--bar-height': `${h}%` }} />; el.style.setProperty ('--line-top', '1px'); const s = 'var(--primary)';")],
       ['src/core/__tests__/C.test.tsx', cssVarInfo('src/core/__tests__/C.test.tsx', "const t = 'var(--only-in-tests)';")],
     ]);
     const { undefinedVars, fallbacks } = crossFileVarMetrics(files);

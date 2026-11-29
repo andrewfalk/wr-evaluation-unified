@@ -32,6 +32,8 @@ export const SCOPED_TOKEN_SELECTORS = new Set(['.swb-root', '[data-theme="dark"]
 const IMPORT = /@import\s+(?:url\(\s*)?(['"])([^'"]+)\1\s*\)?\s*;/g;
 
 const lineAt = (code, index) => code.slice(0, index).split('\n').length;
+// 문자열 내용을 같은 길이의 공백으로 — `content: "@import"`가 지시문으로 보이지 않게(#507 Codex 권고). 줄 번호는 그대로다.
+const blankStrings = (code) => code.replace(/(["'])(?:\\[\s\S]|(?!\1)[^\\\n])*\1/g, (m) => ' '.repeat(m.length));
 
 /** 진입 파일(src/index.css)과 src/styles/ 파일 목록을 맞춘다. 반환: 위반 문장 배열. */
 export function checkEntry(content, styleFiles) {
@@ -59,7 +61,7 @@ export function checkEntry(content, styleFiles) {
 export function checkSheet(rel, content) {
   const problems = [];
   const code = stripComments(content, '.css');
-  for (const m of code.matchAll(/@import\b/g)) problems.push(`${rel}:${lineAt(code, m.index)}: @import는 ${ENTRY}에만 둔다`);
+  for (const m of blankStrings(code).matchAll(/@import\b/g)) problems.push(`${rel}:${lineAt(code, m.index)}: @import는 ${ENTRY}에만 둔다`);
   if (rel === TOKENS) return problems;
   for (const d of cssDeclarations(code)) {
     if (!d.prop.startsWith('--') || SCOPED_TOKEN_SELECTORS.has(d.selector)) continue;

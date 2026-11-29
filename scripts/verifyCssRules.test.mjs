@@ -29,6 +29,8 @@ describe('verify-css-rules — src/index.css', () => {
 describe('verify-css-rules — other sheets', () => {
   it('rejects @import outside the entry file (comments ignored)', () => {
     expect(checkSheet('src/styles/02-base.css', "/* @import './x.css'; */\n.a { color: red; }")).toEqual([]);
+    // inside a string it is text, not a directive (#507 Codex advisory)
+    expect(checkSheet('src/styles/02-base.css', '.help::before { content: "@import"; }\n.b::after { content: \'say \\\' @import\'; }')).toEqual([]);
     expect(checkSheet('src/core/components/x.css', ".a {}\n@import './y.css';")).toEqual(['src/core/components/x.css:2: @import는 src/index.css에만 둔다']);
   });
 

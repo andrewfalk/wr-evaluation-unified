@@ -184,11 +184,15 @@ export function inlineStyleHexCount(code) {
 
 /**
  * Declarations of a CSS file (comments already blanked): [{ prop, value, selector, block, offset }] where selector is the
- * prelude of the innermost enclosing block (`.a, .b`, `0%`, …; whitespace collapsed) and block numbers that
+ * prelude of the innermost enclosing block (`.a, .b`, `0%`, `@font-face`, …; whitespace collapsed) and block numbers that
  * block in source order (two rules with the same selector are two blocks); offset is the property's index in code. Declarations directly
- * inside an at-rule block (`@media … { --x: 1 }` is not valid CSS anyway) are skipped. `;`/`{`/`}` inside
+ * inside a grouping at-rule (`@media … { --x: 1 }` is not valid CSS anyway) are skipped. `;`/`{`/`}` inside
  * parentheses or strings do not split (`url(data:…;base64,…)`, `content: ";"`).
  */
+// At-rules whose block holds rules, not declarations. Other at-rules (@font-face, @page, @font-palette-values …)
+// hold declarations and are read like rules (#507 Codex advisory).
+const GROUPING_AT_RULE = /^@(?:-webkit-)?(?:media|supports|container|layer|document|scope|starting-style|keyframes)\b/i;
+
 export function cssDeclarations(code) {
   const out = [];
   const stack = [];
@@ -198,7 +202,7 @@ export function cssDeclarations(code) {
   let quote = null;
   const flush = (end) => {
     const owner = stack[stack.length - 1];
-    if (!owner || owner.selector.startsWith('@')) return;
+    if (!owner || GROUPING_AT_RULE.test(owner.selector)) return;
     const m = /^\s*(-{0,2}[A-Za-z_][\w-]*)\s*:([\s\S]*)$/.exec(code.slice(start, end));
     if (m) out.push({ prop: m[1], value: m[2].trim(), selector: owner.selector, block: owner.block, offset: start + m[0].indexOf(m[1]) });
   };
@@ -221,7 +225,7 @@ export function cssDeclarations(code) {
 }
 
 const VAR_USE = /var\(\s*(--[A-Za-z_][\w-]*)\s*(,)?/g;
-const JS_VAR_DEF = /(?:['"`](--[A-Za-z_][\w-]*)['"`]\s*:|setProperty\(\s*['"`](--[A-Za-z_][\w-]*)['"`])/g;
+const JS_VAR_DEF = /(?:['"`](--[A-Za-z_][\w-]*)['"`]\s*:|setProperty\s*\(\s*['"`](--[A-Za-z_][\w-]*)['"`])/g;
 
 /**
  * Custom properties a file defines and reads (input of the cross-file metrics cssUndefinedVars / cssVarFallbacks).
