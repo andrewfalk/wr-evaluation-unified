@@ -38,7 +38,7 @@
   height: 100vh;
   background: var(--swb-root-bg);
   color: var(--swb-ink);
-  font-family: "Noto Sans KR", "Pretendard", system-ui, sans-serif;
+  font-family: "Pretendard Variable", "Pretendard", system-ui, sans-serif;
   font-weight: 400;
   font-size: 13px;
   line-height: 1.55;

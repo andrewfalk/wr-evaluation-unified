@@ -1,6 +1,6 @@
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 button, a, label, input, select, textarea { touch-action: manipulation; }
-body { font-family: 'Pretendard', 'Noto Sans KR', sans-serif; font-weight: 500; background: var(--bg-primary); min-height: 100vh; }
+body { font-family: 'Pretendard Variable', 'Pretendard', sans-serif; font-weight: 500; background: var(--bg-primary); min-height: 100vh; }
 
 .pattern-surface {
   background:
