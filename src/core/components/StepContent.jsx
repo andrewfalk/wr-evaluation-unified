@@ -2,10 +2,17 @@ import { BasicInfoForm, BasicInfoSidePanel } from './BasicInfoForm';
 import { DiagnosisForm } from './DiagnosisForm';
 import { AssessmentStep } from './AssessmentStep';
 import { AIAnalysisPanel } from './AIAnalysisPanel';
-import { VideoAnalysisStep } from './VideoAnalysisStep';
+import { Suspense } from 'react';
+import { lazyWithReload } from './lazyWithReload';
 import { createDiagnosis } from '../utils/data';
 import { buildAiInputResult } from '../utils/aiInput';
 import { hasUnmigratedLegacyJobData } from '@wr/analytics-core/jobScope';
+
+// 영상 분석 단계는 처음 열 때 내려받는다(P2-95a). 청크를 못 받으면 창이 아니라 단계 자리에 새로고침 안내.
+const VideoAnalysisStep = lazyWithReload(
+  () => import('./VideoAnalysisStep').then((m) => ({ default: m.VideoAnalysisStep })),
+  { placement: 'inline' },
+);
 
 export function StepContent({
   currentStep,
@@ -89,18 +96,20 @@ export function StepContent({
     }
     if (currentStep.id === 'videoAnalysis') {
       return (
-        <VideoAnalysisStep
-          shared={shared}
-          updateShared={updateShared}
-          updatePatient={updatePatient}
-          activePatient={activePatient}
-          activeModules={activeModules}
-          session={session}
-          settings={settings}
-          fixtureMode={videoAnalysisFixtureMode}
-          serverConfig={serverConfig}
-          onServerApplied={onVideoServerApplied}
-        />
+        <Suspense fallback={<p>영상 분석 화면을 불러오는 중…</p>}>
+          <VideoAnalysisStep
+            shared={shared}
+            updateShared={updateShared}
+            updatePatient={updatePatient}
+            activePatient={activePatient}
+            activeModules={activeModules}
+            session={session}
+            settings={settings}
+            fixtureMode={videoAnalysisFixtureMode}
+            serverConfig={serverConfig}
+            onServerApplied={onVideoServerApplied}
+          />
+        </Suspense>
       );
     }
     if (currentStep.id === 'assessment') {

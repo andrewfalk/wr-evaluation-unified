@@ -4,7 +4,9 @@
 // DOM 노드가 유지된다 — 계획). 값은 작업 공간 Context에서.
 import { LandingScreen } from '../../core/components/LandingScreen';
 import { IntakeWizard } from '../../core/components/IntakeWizard';
-import { StatisticsWorkbench } from '../../core/components/statistics/StatisticsWorkbench';
+import { Suspense } from 'react';
+import type { StatisticsWorkbenchProps } from '../../core/components/statistics/StatisticsWorkbench';
+import { lazyWithReload } from '../../core/components/lazyWithReload';
 import { hasIntranetSession } from '../../platform/dataMode';
 import { ModalHost } from '../modals/ModalHost';
 import { useWorkspace } from '../providers/WorkspaceContext';
@@ -12,6 +14,10 @@ import { WorkspaceScreen } from '../screens/WorkspaceScreen';
 import type { ScreenId } from '../useScreenRouter';
 
 export type RoutedScreen = Exclude<ScreenId, 'serverPatientsLoading'>;
+
+// 통계 화면(통계·차트 코드와 그 CSS)은 처음 열 때 내려받는다(P2-95a). 청크를 못 받으면 새로고침 안내(onClose가 있어 닫기도).
+const StatisticsWorkbench = lazyWithReload<StatisticsWorkbenchProps>(() => import('../../core/components/statistics/StatisticsWorkbench')
+  .then((m) => ({ default: m.StatisticsWorkbench })));
 
 export function ScreenRouter({ screen }: { screen: RoutedScreen }) {
   const {
@@ -27,15 +33,23 @@ export function ScreenRouter({ screen }: { screen: RoutedScreen }) {
   // ===========================================
   if (screen === 'statistics') {
     return (
-      <StatisticsWorkbench
-        session={session}
-        serverConfig={serverConfig}
-        statsAvailable={statsAvailable}
-        refetchConfig={refetchConfig}
-        configRefreshing={statsConfigRefreshing}
-        configRefreshError={statsConfigRefreshError}
-        onClose={handleCloseStatistics}
-      />
+      <Suspense fallback={(
+        <div className="app-boot-overlay">
+          <div className="app-boot-box">
+            <p>통계 화면을 불러오는 중입니다…</p>
+          </div>
+        </div>
+      )}>
+        <StatisticsWorkbench
+          session={session}
+          serverConfig={serverConfig}
+          statsAvailable={statsAvailable}
+          refetchConfig={refetchConfig}
+          configRefreshing={statsConfigRefreshing}
+          configRefreshError={statsConfigRefreshError}
+          onClose={handleCloseStatistics}
+        />
+      </Suspense>
     );
   }
 
