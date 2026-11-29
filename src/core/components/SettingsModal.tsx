@@ -4,7 +4,8 @@ import { inspectIntegrationStatus } from '../services/integrationStatus';
 import { detectRuntime } from '../../platform/runtime';
 import { PresetsSection } from './PresetsSection';
 
-import { hasIntranetSession, normalizeBaseUrl } from '../../platform/dataMode';
+import { hasIntranetSession, isIntranetContext, normalizeBaseUrl } from '../../platform/dataMode';
+import { isPublicWebBuild } from '../../platform/publicWeb';
 import { buildPreviewSession, getEffectiveServerUrl, getStatusTitle, getStatusTone } from './settings/connectionStatus';
 import { AiKeySection } from './settings/AiKeySection';
 import { ConnectionDiagnosticSection } from './settings/ConnectionDiagnosticSection';
@@ -13,6 +14,10 @@ import type { DiagnosticStatus, SettingsDraft, SettingsModalProps } from './sett
 
 export function SettingsModal({ settings, session, integrationStatus, onSave, onClose, onLogout, onMigrate, onPresetsImported }: SettingsModalProps) {
   const isIntranetLocked = hasIntranetSession(session);
+  // 공개 웹 빌드(P2-97c): 웹은 같은 주소로만 접속하므로, 저장된 저장 방식이 로컬이면 서버 연동·연결 진단 칸을 감춘다.
+  // 인트라넷 설정·세션이 이미 저장된 브라우저는 그대로 보여 준다(로컬로 되돌릴 수 있게). 저장된 값은 바꾸지 않는다 —
+  // 판정은 저장된 설정(settings)·세션으로 해서, 창 안에서 고른 초안(draft) 때문에 칸이 사라지지 않는다.
+  const showServerSections = !isPublicWebBuild() || isIntranetContext({ session, settings });
   const [draft, setDraft] = useState<SettingsDraft>({ ...settings });
   const [diagnostic, setDiagnostic] = useState(integrationStatus as DiagnosticStatus | null | undefined);
   const [isCheckingConnection, setIsCheckingConnection] = useState(false);
@@ -135,25 +140,29 @@ export function SettingsModal({ settings, session, integrationStatus, onSave, on
           </div>
         </div>
 
-        <ServerIntegrationSection
-          isIntranetLocked={isIntranetLocked}
-          onLogout={onLogout}
-          onClose={onClose}
-          draft={draft}
-          update={update}
-          serverUrlInputValue={serverUrlInputValue}
-        />
+        {showServerSections && (
+          <ServerIntegrationSection
+            isIntranetLocked={isIntranetLocked}
+            onLogout={onLogout}
+            onClose={onClose}
+            draft={draft}
+            update={update}
+            serverUrlInputValue={serverUrlInputValue}
+          />
+        )}
 
-        <ConnectionDiagnosticSection
-          tone={tone}
-          statusTitle={statusTitle}
-          diagnostic={diagnostic}
-          handleCheckConnection={handleCheckConnection}
-          isCheckingConnection={isCheckingConnection}
-          hasConnectionDraftChanges={hasConnectionDraftChanges}
-          draft={draft}
-          baseUrl={baseUrl}
-        />
+        {showServerSections && (
+          <ConnectionDiagnosticSection
+            tone={tone}
+            statusTitle={statusTitle}
+            diagnostic={diagnostic}
+            handleCheckConnection={handleCheckConnection}
+            isCheckingConnection={isCheckingConnection}
+            hasConnectionDraftChanges={hasConnectionDraftChanges}
+            draft={draft}
+            baseUrl={baseUrl}
+          />
+        )}
 
         {detectRuntime().hasDirectAi && (
           <AiKeySection draft={draft} update={update} />
