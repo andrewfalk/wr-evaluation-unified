@@ -46,6 +46,13 @@ const TS_EXTENSIONS = new Set(['.ts', '.tsx']);
 const FEATURES = [
   // CSS
   ['css', /color-mix\s*\(/, 111, 'color-mix()'],
+  // CSS Color 4 functions (C10 P2-89a). `\b`/lookbehind keep `oklch(` from also matching `lch(`, and
+  // `color(` from matching `color-mix(` or a property name such as `background-color`.
+  ['css', /\boklch\s*\(/, 111, 'oklch()'],
+  ['css', /\boklab\s*\(/, 111, 'oklab()'],
+  ['css', /\blab\s*\(/, 111, 'lab()'],
+  ['css', /\blch\s*\(/, 111, 'lch()'],
+  ['css', /(?<![\w-])color\s*\(/, 111, 'color()'],
   ['css', /(?:^|[{;])\s*&/m, 112, 'CSS nesting (&)'],
   ['css', /text-wrap\s*:/, 114, 'text-wrap'],
   ['css', /@starting-style/, 117, '@starting-style'],

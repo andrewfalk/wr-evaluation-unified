@@ -139,6 +139,31 @@ describe('verify-browser-compat — CSS rules', () => {
 
   it('applies only rules newer than the floor', () => {
     expect(scanSource('.a { color: color-mix(in srgb, red, blue); }', '.css', 111)).toEqual([]);
+    expect(scanSource('.a { color: oklch(70% 0.1 200); background: color(display-p3 1 0 0); }', '.css', 111)).toEqual([]);
+  });
+
+  it('flags the CSS Color 4 functions oklch/oklab/lab/lch/color (Chrome 111, C10 P2-89a)', () => {
+    const src = [
+      '.a { color: oklch(70% 0.1 200); }',
+      '.b { color: oklab(0.7 0.1 0.1); }',
+      '.c { color: lab(50% 40 59); }',
+      '.d { color: lch(50% 70 40); }',
+      '.e { color: color(display-p3 1 0 0); }',
+      '.f { border-color: color (srgb 1 0 0); }',
+    ].join('\n');
+    expect(scanSource(src, '.css', FLOOR).map((v) => [v.line, v.name])).toEqual([
+      [1, 'oklch()'], [2, 'oklab()'], [3, 'lab()'], [4, 'lch()'], [5, 'color()'], [6, 'color()'],
+    ]);
+  });
+
+  it('does not take color-mix, colour properties or longer names for the Color 4 functions', () => {
+    const src = [
+      '.a { background-color: #fff; color: red; border-color: var(--c); }',
+      '.b { background: color-mix(in srgb, red, blue); }',
+      '.c { --tone-color: red; caret-color: currentColor; }',
+      '.d { width: calc(100% - 2px); background: url(slab(1).png); }',
+    ].join('\n');
+    expect(names(src, '.css')).toEqual(['color-mix()']);
   });
 });
 

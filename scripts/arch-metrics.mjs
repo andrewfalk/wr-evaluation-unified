@@ -23,7 +23,16 @@
  *       src/core/api/**). Target 0 at P2-17.
  *   webStorageFiles — product files touching localStorage/sessionStorage outside the storage
  *       registry (src/core/storage/**). Allowed list fixed at P2-18.
- *   cssRawHex — #rgb…#rrggbbaa literals in src/**\/*.css outside src/styles/tokens.css (P2-92~93).
+ *   cssRawHex — #rgb…#rrggbbaa literals in src/**\/*.css declarations other than custom-property definitions
+ *       (`--x: #fff` defines a token and is not counted; `color: #fff` and `var(--x, #fff)` fallbacks are).
+ *       Since C10 P2-89a (was: every hex outside src/styles/tokens.css). Target 0 at P2-92e.
+ *   cssThemeScopedRules — CSS rules whose selector contains `[data-theme` and that set anything other than
+ *       custom properties (a dark-only descendant override instead of a token override). Target 0 at P2-92e.
+ *   cssUndefinedVars — distinct custom-property names read with `var(--x…)` in CSS or product code that
+ *       no CSS declaration defines and no product code sets inline (`'--x': …` / `setProperty('--x'`).
+ *       Cross-file (second pass); byFile lists, per file, how many of those names it reads. Target 0 at P2-93a.
+ *   cssVarFallbacks — `var(--x, …)` with a fallback in CSS files, except for variables product code sets
+ *       inline (those fallbacks are the value before JS runs). Target 0 at P2-92b.
  *   inlineStyleHex — hex colour literals inside JSX `style={{…}}` in product code (P2-92~93).
  *   intranetModeComparisons — `mode`/`integrationMode` compared with 'intranet' outside src/platform/
  *       (use isIntranetContext·hasIntranetSession·isRefreshEligible from src/platform/dataMode.ts). 0 since P2-11.
@@ -59,7 +68,6 @@ const CODE_EXT = new Set(['.js', '.jsx', '.ts', '.tsx']);
 const BRIDGE_FILES = new Set(['src/platform/bridge.ts']);
 const REQUEST_LAYER = (rel) => rel === 'src/core/services/httpClient.js' || rel.startsWith('src/core/api/');
 const STORAGE_LAYER = (rel) => rel.startsWith('src/core/storage/');
-const TOKENS_CSS = new Set(['src/styles/tokens.css']);
 const PLATFORM_LAYER = (rel) => rel.startsWith('src/platform/');
 const PATIENT_STORE_LAYER = (rel) => rel.startsWith('src/core/state/');
 // A `setPatients(` call (not `x.setPatients(` / `resetPatients(` / a `function setPatients(` declaration — #314 Codex advisory)
@@ -174,12 +182,83 @@ export function inlineStyleHexCount(code) {
   return count;
 }
 
+/**
+ * Declarations of a CSS file (comments already blanked): [{ prop, value, selector, block, offset }] where selector is the
+ * prelude of the innermost enclosing block (`.a, .b`, `0%`, …; whitespace collapsed) and block numbers that
+ * block in source order (two rules with the same selector are two blocks); offset is the property's index in code. Declarations directly
+ * inside an at-rule block (`@media … { --x: 1 }` is not valid CSS anyway) are skipped. `;`/`{`/`}` inside
+ * parentheses or strings do not split (`url(data:…;base64,…)`, `content: ";"`).
+ */
+export function cssDeclarations(code) {
+  const out = [];
+  const stack = [];
+  let blocks = 0;
+  let start = 0;
+  let paren = 0;
+  let quote = null;
+  const flush = (end) => {
+    const owner = stack[stack.length - 1];
+    if (!owner || owner.selector.startsWith('@')) return;
+    const m = /^\s*(-{0,2}[A-Za-z_][\w-]*)\s*:([\s\S]*)$/.exec(code.slice(start, end));
+    if (m) out.push({ prop: m[1], value: m[2].trim(), selector: owner.selector, block: owner.block, offset: start + m[0].indexOf(m[1]) });
+  };
+  for (let i = 0; i < code.length; i += 1) {
+    const c = code[i];
+    if (quote) {
+      if (c === '\\') i += 1;
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'") quote = c;
+    else if (c === '(') paren += 1;
+    else if (c === ')') paren = Math.max(0, paren - 1);
+    else if (paren > 0) continue;
+    else if (c === '{') { stack.push({ selector: code.slice(start, i).trim().replace(/\s+/g, ' '), block: blocks }); blocks += 1; start = i + 1; }
+    else if (c === '}') { flush(i); stack.pop(); start = i + 1; }
+    else if (c === ';') { flush(i); start = i + 1; }
+  }
+  return out;
+}
+
+const VAR_USE = /var\(\s*(--[A-Za-z_][\w-]*)\s*(,)?/g;
+const JS_VAR_DEF = /(?:['"`](--[A-Za-z_][\w-]*)['"`]\s*:|setProperty\(\s*['"`](--[A-Za-z_][\w-]*)['"`])/g;
+
+/**
+ * Custom properties a file defines and reads (input of the cross-file metrics cssUndefinedVars / cssVarFallbacks).
+ * CSS: defs = `--x:` declarations, uses = `var(--x`, fallbacks = name → number of `var(--x, …)`.
+ * Product code: defs = inline `'--x': …` / `setProperty('--x'`, uses = `var(--x` in strings.
+ */
+export function cssVarInfo(rel, content) {
+  const ext = path.extname(rel);
+  const info = { defs: new Set(), uses: new Set(), fallbacks: new Map(), inlineDefs: new Set() };
+  if (ext !== '.css' && !isProductCode(rel)) return info;
+  const code = stripComments(content, ext);
+  for (const m of code.matchAll(VAR_USE)) {
+    info.uses.add(m[1]);
+    if (ext === '.css' && m[2]) info.fallbacks.set(m[1], (info.fallbacks.get(m[1]) || 0) + 1);
+  }
+  if (ext === '.css') {
+    for (const d of cssDeclarations(code)) if (d.prop.startsWith('--')) info.defs.add(d.prop);
+  } else {
+    for (const m of code.matchAll(JS_VAR_DEF)) info.inlineDefs.add(m[1] || m[2]);
+  }
+  return info;
+}
+
 /** Per-file contributions. Exported for the ratchet test's failure messages. */
 export function scanFile(rel, content) {
   const ext = path.extname(rel);
   const result = {};
   if (ext === '.css') {
-    if (!TOKENS_CSS.has(rel)) result.cssRawHex = (stripComments(content, '.css').match(HEX) || []).length;
+    let hex = 0;
+    const themeRules = new Set();
+    for (const d of cssDeclarations(stripComments(content, '.css'))) {
+      if (d.prop.startsWith('--')) continue;
+      hex += (d.value.match(HEX) || []).length;
+      if (d.selector.includes('[data-theme')) themeRules.add(d.block);
+    }
+    if (hex) result.cssRawHex = hex;
+    if (themeRules.size) result.cssThemeScopedRules = themeRules.size;
     return result;
   }
   if (!isProductCode(rel)) return result;
@@ -214,6 +293,31 @@ export function scanFile(rel, content) {
   return result;
 }
 
+/**
+ * cssUndefinedVars / cssVarFallbacks from every file's cssVarInfo (Map rel → info).
+ * Returns { undefinedVars: { names, byFile: rel → how many of those names the file reads }, fallbacks: rel → count }.
+ */
+export function crossFileVarMetrics(varInfo) {
+  const defined = new Set();
+  const inline = new Set();
+  for (const info of varInfo.values()) {
+    for (const name of info.defs) defined.add(name);
+    for (const name of info.inlineDefs) { defined.add(name); inline.add(name); }
+  }
+  const names = new Set();
+  const undefinedByFile = {};
+  const fallbacks = {};
+  for (const [rel, info] of varInfo) {
+    const missing = [...info.uses].filter((name) => !defined.has(name));
+    missing.forEach((name) => names.add(name));
+    if (missing.length) undefinedByFile[rel] = missing.length;
+    let n = 0;
+    for (const [name, count] of info.fallbacks) if (!inline.has(name)) n += count;
+    if (n) fallbacks[rel] = n;
+  }
+  return { undefinedVars: { names: [...names].sort(), byFile: undefinedByFile }, fallbacks };
+}
+
 export const METRICS = [
   'windowElectronLines',
   'windowElectronFiles',
@@ -221,6 +325,9 @@ export const METRICS = [
   'rawFetch',
   'webStorageFiles',
   'cssRawHex',
+  'cssThemeScopedRules',
+  'cssUndefinedVars',
+  'cssVarFallbacks',
   'inlineStyleHex',
   'intranetModeComparisons',
   'untaggedSetPatients',
@@ -232,16 +339,25 @@ export const METRICS = [
 export function computeMetrics() {
   const totals = Object.fromEntries(METRICS.map((k) => [k, 0]));
   const byFile = Object.fromEntries(METRICS.map((k) => [k, {}]));
+  const varInfo = new Map();
   for (const full of walk(SRC)) {
     const rel = toRel(full);
     const ext = path.extname(rel);
     if (ext !== '.css' && !CODE_EXT.has(ext)) continue;
-    const contributions = scanFile(rel, readFileSync(full, 'utf8'));
+    const content = readFileSync(full, 'utf8');
+    const contributions = scanFile(rel, content);
     for (const [key, value] of Object.entries(contributions)) {
       totals[key] += value;
       byFile[key][rel] = value;
     }
+    varInfo.set(rel, cssVarInfo(rel, content));
   }
+  // Second pass — custom properties are defined in one file and read in another.
+  const { undefinedVars, fallbacks } = crossFileVarMetrics(varInfo);
+  totals.cssUndefinedVars = undefinedVars.names.length;
+  byFile.cssUndefinedVars = undefinedVars.byFile;
+  totals.cssVarFallbacks = Object.values(fallbacks).reduce((a, b) => a + b, 0);
+  byFile.cssVarFallbacks = fallbacks;
   const shell = appShellPath();
   totals.appShellLines = countLines(readFileSync(path.join(ROOT, shell), 'utf8'));
   byFile.appShellLines[shell] = totals.appShellLines;
