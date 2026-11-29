@@ -257,6 +257,9 @@
   font-size: 0.9rem;
   line-height: 1.6;
 }
+.wrist-summary-card .result-note {
+  margin-top: 16px;
+}
 .wrist-summary-card .preview-section {
   font-size: 0.9rem;
   line-height: 1.72;
