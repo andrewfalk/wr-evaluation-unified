@@ -555,7 +555,7 @@ src/  # (기존 standalone 부분만 발췌)
 │   │   ├── StepIndicator.jsx        # 위자드 진행 표시기
 │   │   ├── SaveLoadModals.jsx       # 저장/로드 모달
 │   │   ├── BasicInfoForm.jsx        # 기본정보 입력 & 사이드패널
-│   │   ├── DiagnosisForm.jsx        # 상병 입력
+│   │   ├── DiagnosisForm.tsx        # 상병 입력
 │   │   ├── AssessmentStep.tsx       # 모듈별 평가 스텝
 │   │   ├── PresetSearch.jsx         # 프리셋 검색/적용
 │   │   ├── PresetManageModal.jsx    # 프리셋 저장/삭제

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { useLayoutEffect, useRef } from 'react';
 import { getAllModules } from '../modules/registry';
 import {
@@ -6,11 +5,18 @@ import {
   isValidDiagnosisModuleId,
   resolveDiagnosisModule,
 } from '../utils/diagnosisMapping';
+import type { Diagnosis } from '@wr/contracts/patient';
+
+/** 상병 칸 오류(validate 결과) — 이 화면이 읽는 필드만. */
+interface DiagnosisErrors {
+  diagnoses?: string;
+  diagnosisRows?: Record<string, { code?: string; name?: string } | undefined>;
+}
 
 // 진단명은 길어질 수 있어 단일행 input은 잘린다 — 내용에 맞춰 높이가 늘어나는 textarea.
 // 값은 한 줄 텍스트로 취급(Enter 차단, 붙여넣기 개행은 공백으로).
-function DiagnosisNameInput({ value, onChange, placeholder }) {
-  const ref = useRef(null);
+function DiagnosisNameInput({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -22,7 +28,7 @@ function DiagnosisNameInput({ value, onChange, placeholder }) {
     <textarea
       ref={ref}
       className="diagnosis-name-input"
-      rows="1"
+      rows={"1" as unknown as number}
       value={value}
       placeholder={placeholder}
       onChange={e => onChange(e.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
@@ -31,10 +37,19 @@ function DiagnosisNameInput({ value, onChange, placeholder }) {
   );
 }
 
-export function DiagnosisForm({ diagnoses, onChange, errors, createDiagnosis, showModuleHints = false, activeModules = [] }) {
+export interface DiagnosisFormProps {
+  diagnoses: Diagnosis[];
+  onChange: (diagnoses: Diagnosis[]) => void;
+  errors?: DiagnosisErrors | null;
+  createDiagnosis: () => Diagnosis;
+  showModuleHints?: boolean;
+  activeModules?: string[];
+}
+
+export function DiagnosisForm({ diagnoses, onChange, errors, createDiagnosis, showModuleHints = false, activeModules = [] }: DiagnosisFormProps) {
   const moduleOptions = getAllModules().filter(mod => isValidDiagnosisModuleId(mod.id));
 
-  const handleDiagnosis = (i, field, value) => {
+  const handleDiagnosis = (i: number, field: string, value: string | null) => {
     const updated = [...diagnoses];
     updated[i] = { ...updated[i], [field]: value };
     onChange(updated);
@@ -44,7 +59,7 @@ export function DiagnosisForm({ diagnoses, onChange, errors, createDiagnosis, sh
     onChange([...diagnoses, createDiagnosis()]);
   };
 
-  const removeDiagnosis = (i) => {
+  const removeDiagnosis = (i: number) => {
     if (diagnoses.length > 1) {
       onChange(diagnoses.filter((_, x) => x !== i));
     }
@@ -77,7 +92,7 @@ export function DiagnosisForm({ diagnoses, onChange, errors, createDiagnosis, sh
             </div>
             {showModuleHints && (resolved || isExplicitNone) && (
               <span className="diagnosis-module-badge">
-                {isExplicitNone ? '해당 없음' : resolved.label}
+                {isExplicitNone ? '해당 없음' : resolved!.label}
                 {isManual && ' · 수동'}
               </span>
             )}
@@ -87,18 +102,18 @@ export function DiagnosisForm({ diagnoses, onChange, errors, createDiagnosis, sh
             <div className="form-group">
               <label>진단코드 *</label>
               <input value={diag.code} onChange={e => handleDiagnosis(i, 'code', e.target.value)} placeholder="M17.0" />
-              {errors?.diagnosisRows?.[diag.id]?.code && <div className="error-message">{errors.diagnosisRows[diag.id].code}</div>}
+              {errors?.diagnosisRows?.[diag.id]?.code && <div className="error-message">{errors.diagnosisRows![diag.id]!.code}</div>}
             </div>
             <div className="form-group">
               <label>진단명 *</label>
               <DiagnosisNameInput value={diag.name} onChange={v => handleDiagnosis(i, 'name', v)} placeholder="진단명 입력" />
-              {errors?.diagnosisRows?.[diag.id]?.name && <div className="error-message">{errors.diagnosisRows[diag.id].name}</div>}
+              {errors?.diagnosisRows?.[diag.id]?.name && <div className="error-message">{errors.diagnosisRows![diag.id]!.name}</div>}
             </div>
           </div>
           <div className="form-group">
             <label>평가 모듈</label>
             <select
-              value={diag.moduleId || ''}
+              value={(diag.moduleId || '') as string}
               onChange={e => handleDiagnosis(i, 'moduleId', e.target.value === '' ? null : e.target.value)}
             >
               <option value="">자동 (감지: {hint?.label || '없음'})</option>

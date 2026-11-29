@@ -1,10 +1,12 @@
-// @ts-nocheck
 import { ChartContainer, CHART_VIEW_WIDTH } from './ChartContainer';
 import { createLinearScale, computeNiceTicks } from './scales';
 import { ACCENT } from './palette';
 import { formatNumber } from './numberFormat';
 import { DataTableView } from './DataTableView';
 import { SuppressionNotice } from './SuppressionNotice';
+import type { RegressionSplinePartialEffect } from '@wr/contracts/stats';
+
+type SplinePoint = RegressionSplinePartialEffect['points'][number];
 
 const HEIGHT = 240;
 const MARGIN = { top: 16, right: 20, bottom: 28, left: 52 };
@@ -14,11 +16,17 @@ const MARGIN = { top: 16, right: 20, bottom: 28, left: 52 };
 // scales.js의 순수 함수만 재사용한다("순수 함수 원칙" 유지). CI가 없는 점(추론
 // 보류 등)은 그 점만 band에서 빠진다 — delta 자체가 null인 점은 곡선에서도
 // 끊긴다(개별 실패 격리 원칙).
-export function SplinePartialEffectChart({ effect, label, exponentiated = false }) {
+export interface SplinePartialEffectChartProps {
+  effect?: RegressionSplinePartialEffect | null;
+  label?: string;
+  exponentiated?: boolean;
+}
+
+export function SplinePartialEffectChart({ effect, label, exponentiated = false }: SplinePartialEffectChartProps) {
   if (!effect || !effect.points || effect.points.length === 0) return <SuppressionNotice />;
 
-  const valueOf = (p) => (exponentiated ? p.exponentiated?.estimate : p.deltaFromBaseline);
-  const ciOf = (p) => {
+  const valueOf = (p: SplinePoint) => (exponentiated ? p.exponentiated?.estimate : p.deltaFromBaseline);
+  const ciOf = (p: SplinePoint): [number, number] | null => {
     if (exponentiated) {
       if (!p.exponentiated) return null;
       const { ciLower, ciUpper } = p.exponentiated;
@@ -31,7 +39,7 @@ export function SplinePartialEffectChart({ effect, label, exponentiated = false 
   if (plottable.length === 0) return <SuppressionNotice />;
 
   const xs = effect.points.map((p) => p.x);
-  const values = plottable.map(valueOf);
+  const values = plottable.map(valueOf) as number[];
   const ciValues = plottable.flatMap((p) => ciOf(p) || []);
   const allY = [...values, ...ciValues, exponentiated ? 1 : 0]; // 기준선 포함
   const xDomain = [Math.min(...xs), Math.max(...xs)];
@@ -47,8 +55,8 @@ export function SplinePartialEffectChart({ effect, label, exponentiated = false 
 
   // 연속 구간(끊김 없는 부분)별로 line/band path를 따로 만든다 — null(계산
   // 실패) 점에서 끊는다.
-  const segments = [];
-  let current = [];
+  const segments: SplinePoint[][] = [];
+  let current: SplinePoint[] = [];
   for (const p of effect.points) {
     const v = valueOf(p);
     if (Number.isFinite(v)) current.push(p);
@@ -56,14 +64,14 @@ export function SplinePartialEffectChart({ effect, label, exponentiated = false 
   }
   if (current.length > 0) segments.push(current);
 
-  const linePathFor = (seg) => seg.map((p, i) => `${i === 0 ? 'M' : 'L'}${xScale(p.x)},${yScale(valueOf(p))}`).join(' ');
+  const linePathFor = (seg: SplinePoint[]) => seg.map((p, i) => `${i === 0 ? 'M' : 'L'}${xScale(p.x)},${yScale(valueOf(p))}`).join(' ');
   // CI가 없는 점을 건너뛰고 남은 점끼리 잇는 것이 아니라, CI가 연속으로 존재하는
   // 구간(run)만 각각 따로 band로 그린다 — 그렇지 않으면 CI가 끊긴 구간까지
   // 신뢰구간이 이어진 것처럼 보인다(리뷰 지적, 예: 5점 중 가운데 CI만 null이면
   // band가 양옆 2구간으로 나뉘어야 한다).
-  const ciRunsOf = (seg) => {
-    const runs = [];
-    let current = [];
+  const ciRunsOf = (seg: SplinePoint[]) => {
+    const runs: SplinePoint[][] = [];
+    let current: SplinePoint[] = [];
     for (const p of seg) {
       if (ciOf(p)) current.push(p);
       else if (current.length > 0) { runs.push(current); current = []; }
@@ -71,10 +79,10 @@ export function SplinePartialEffectChart({ effect, label, exponentiated = false 
     if (current.length > 0) runs.push(current);
     return runs;
   };
-  const bandPathFor = (run) => {
+  const bandPathFor = (run: SplinePoint[]) => {
     if (run.length < 2) return null;
-    const top = run.map((p) => `${xScale(p.x)},${yScale(ciOf(p)[1])}`).join(' L');
-    const bottom = [...run].reverse().map((p) => `${xScale(p.x)},${yScale(ciOf(p)[0])}`).join(' L');
+    const top = run.map((p) => `${xScale(p.x)},${yScale(ciOf(p)![1])}`).join(' L');
+    const bottom = [...run].reverse().map((p) => `${xScale(p.x)},${yScale(ciOf(p)![0])}`).join(' L');
     return `M${top} L${bottom} Z`;
   };
 

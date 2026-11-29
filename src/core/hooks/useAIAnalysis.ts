@@ -2,14 +2,14 @@ import { useState, useCallback } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { analyzeAIRequest } from '../services/analysisClient';
 
-/** analyzeAIRequest(analysisClient.js — 타입 검사 꺼진 JS)의 응답. 이 훅이 읽는 필드만. */
+/** analyzeAIRequest의 응답 — data는 경로(인트라넷·Electron·웹)마다 받은 그대로라 unknown이다. 이 훅이 읽는 필드만 적는다. */
 interface AIAnalyzeResponse {
   ok: boolean;
   status: number;
   data?: { error?: { message?: string } | null; text?: string } | null;
 }
 
-/** analysisClient.js는 settings를 받지만 이 훅은 넘기지 않는다(없으면 저장된 설정을 읽는다). */
+/** settings는 넘기지 않는다(없으면 analysisClient가 저장된 설정을 읽는다). */
 type AnalyzeAIRequest = (args: AnalyzeArgs & { session: unknown; settings?: unknown }) => Promise<AIAnalyzeResponse>;
 
 /** analyze()의 인자 — 세 경로 공통 입력(AIAnalysisPanel이 만든다). */

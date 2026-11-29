@@ -959,7 +959,7 @@ src/
 │   ├── modules/                        # 모듈 등록/조회 API(registry.ts)·매니페스트 검사(manifest.ts)
 │   ├── components/
 │   │   ├── BasicInfoForm.jsx            # 인적사항 + 직업력 + 특이사항 + 평가기관
-│   │   ├── DiagnosisForm.jsx            # 상병 입력 (ICD 코드/이름/부위)
+│   │   ├── DiagnosisForm.tsx            # 상병 입력 (ICD 코드/이름/부위)
 │   │   ├── AssessmentStep.tsx           # 종합소견 (공유 최종 스텝)
 │   │   ├── AIAnalysisPanel.tsx          # Claude AI 분석 UI
 │   │   ├── PresetSearch.jsx             # 직업 프리셋 검색 (자동완성, 모듈 배지 표시)
