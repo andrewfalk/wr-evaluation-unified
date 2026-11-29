@@ -6,7 +6,7 @@ import { RecipePanel } from './RecipePanel';
 import { ResultPanel } from './ResultPanel';
 import { InspectorReportPanel } from './InspectorReportPanel';
 import { useViewportWidth } from './useViewportWidth';
-import { describeStatsApiError, getUnknownVariableKeys, REMOVED_VARIABLES, UNKNOWN_VARIABLE_FALLBACK } from './describeStatsError';
+import { describeStatsApiError, getUnknownVariableKeys, REMOVED_VARIABLES, UNKNOWN_VARIABLE_FALLBACK, type StatsApiErrorLike } from './describeStatsError';
 import { planModePurposeTransition, pruneStaleSelections } from './workbenchTransitions';
 import type { RecipeDraft } from './workbenchTransitions';
 import { useRecipeDraft } from './useRecipeDraft';
@@ -292,8 +292,8 @@ export function StatisticsWorkbench({
 
   // 서버가 UNKNOWN_VARIABLE로 거부한 오류(구 번들·오래 열린 탭의 삭제된 변수)에서 키를 뽑아 복구 안내를 띄운다.
   const detectedUnknownKeys = Array.from(new Set([
-    ...getUnknownVariableKeys(analyzeError),
-    ...(isPreviewCurrent && previewState.status === 'error' ? getUnknownVariableKeys(previewState.error) : []),
+    ...getUnknownVariableKeys(analyzeError as StatsApiErrorLike),
+    ...(isPreviewCurrent && previewState.status === 'error' ? getUnknownVariableKeys(previewState.error as StatsApiErrorLike) : []),
   ]));
   const detectedUnknownSignature = detectedUnknownKeys.join('|');
   useEffect(() => {
@@ -364,7 +364,7 @@ export function StatisticsWorkbench({
 
       {catalogState.status === 'loading' && <div className="swb-empty">카탈로그를 불러오는 중…</div>}
       {catalogState.status === 'error' && !featureUnavailableDetected && (
-        <div className="swb-banner" style={{ whiteSpace: 'pre-wrap' }}>카탈로그를 불러오지 못했습니다: {describeStatsApiError(catalogState.error)}{' '}
+        <div className="swb-banner" style={{ whiteSpace: 'pre-wrap' }}>카탈로그를 불러오지 못했습니다: {describeStatsApiError(catalogState.error as StatsApiErrorLike)}{' '}
           <button type="button" className="swb-btn swb-btn--sm" onClick={retryCatalog}>다시 시도</button>
         </div>
       )}
@@ -451,7 +451,7 @@ export function StatisticsWorkbench({
       )}
 
       {(analyzeError as Error | null) && (
-        <div className="swb-banner" style={{ whiteSpace: 'pre-wrap' }}>분석 실행 실패: {describeStatsApiError(analyzeError, { catalogByKey, analysisPurpose: analyzeErrorPurpose })}</div>
+        <div className="swb-banner" style={{ whiteSpace: 'pre-wrap' }}>분석 실행 실패: {describeStatsApiError(analyzeError as StatsApiErrorLike, { catalogByKey, analysisPurpose: analyzeErrorPurpose })}</div>
       )}
 
       {recoveryKeys.length > 0 && (

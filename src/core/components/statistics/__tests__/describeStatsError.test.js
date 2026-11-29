@@ -1,7 +1,7 @@
 // 리뷰 §4 — 서버 에러 코드별 고정 안내가 구현되지 않고 error.message를 그대로 노출하던
 // 결함(예: "Request failed (400)")을 고쳤는지 검증한다.
 import { describe, expect, it } from 'vitest';
-import { describeStatsApiError, getUnknownVariableKeys } from '../describeStatsError.js';
+import { describeStatsApiError, getUnknownVariableKeys } from '../describeStatsError';
 
 function apiError(status, data, message) {
   const err = new Error(message || `Request failed (${status})`);

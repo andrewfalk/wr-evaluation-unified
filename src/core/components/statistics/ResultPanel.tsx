@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describeStatsApiError } from './describeStatsError';
+import { describeStatsApiError, type StatsApiErrorLike } from './describeStatsError';
 import type { AnalyzeResponse, CatalogVariable } from '@wr/contracts/stats';
 import type { ResultRecipeView } from './result/types';
 import { LimitedDisclosureBanner } from './result/LimitedDisclosureBanner';
@@ -209,7 +209,7 @@ export function ResultPanel({
           </p>
         )}
         {exportState.status === 'error' && (
-          <p className="swb-status-danger" style={{ whiteSpace: 'pre-wrap' }}>내보내기 실패: {describeStatsApiError(exportState.error)}</p>
+          <p className="swb-status-danger" style={{ whiteSpace: 'pre-wrap' }}>내보내기 실패: {describeStatsApiError(exportState.error as StatsApiErrorLike)}</p>
         )}
       </div>
 

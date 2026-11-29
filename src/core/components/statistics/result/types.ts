@@ -26,7 +26,7 @@ export interface Table1GroupView {
   continuous: Table1ContinuousView[];
   discrete: Table1DiscreteView[];
 }
-/** buildDiscreteDisplay(JS)가 돌려주지만 JSDoc 반환 타입에는 빠진 rawMode(원본 표시 때의 최빈값)까지. */
+/** buildDiscreteDisplay의 반환 — rawMode(원본 표시 때의 최빈값)까지. */
 export type DiscreteDisplay = ReturnType<typeof buildDiscreteDisplay> & { rawMode?: string | boolean | null };
 
 /** 결과 패널이 읽는 실행 조건(작업대의 committedRecipe) — 여기서 읽는 필드만 적는다. */

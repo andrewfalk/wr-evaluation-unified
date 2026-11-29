@@ -9,7 +9,7 @@ vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ session: auth.sessi
 vi.mock('../../services/analysisClient', () => ({ analyzeAIRequest: vi.fn() }));
 
 import { analyzeAIRequest } from '../../services/analysisClient';
-import { AIAnalysisPanel } from '../AIAnalysisPanel.jsx';
+import { AIAnalysisPanel } from '../AIAnalysisPanel';
 
 const INPUT = { schemaVersion: 1, marker: 'structured' };
 

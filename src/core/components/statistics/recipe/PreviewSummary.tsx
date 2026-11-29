@@ -1,5 +1,5 @@
 // 분석 범위 미리보기 요약 — P2-79b에서 RecipePanel.tsx의 선언을 본문 그대로 옮겼다.
-import { describeStatsApiError } from '../describeStatsError';
+import { describeStatsApiError, type StatsApiErrorLike } from '../describeStatsError';
 import type { PreviewResponse } from '@wr/contracts/stats';
 import type { RecipePreviewState, CatalogByKey } from './types';
 
@@ -11,7 +11,7 @@ export function PreviewSummary({ previewState, isPreviewCurrent, catalogByKey }:
     return <p className="swb-suppressed-note">미리보기 계산 중…</p>;
   }
   if (previewState.status === 'error') {
-    return <p className="swb-status-danger" style={{ whiteSpace: 'pre-wrap' }}>미리보기 실패: {describeStatsApiError(previewState.error, { catalogByKey, analysisPurpose: previewState.requestPurpose })}</p>;
+    return <p className="swb-status-danger" style={{ whiteSpace: 'pre-wrap' }}>미리보기 실패: {describeStatsApiError(previewState.error as StatsApiErrorLike, { catalogByKey, analysisPurpose: previewState.requestPurpose })}</p>;
   }
   const { counts, estimability } = previewState.result as PreviewResponse;
   if (counts.suppressed) {

@@ -104,7 +104,7 @@ export type UsePresetManagement = (args: {
   };
 }) => PresetManagementApi;
 
-/** 로컬 → 서버 마이그레이션(src/core/hooks/useMigration.js). */
+/** 로컬 → 서버 마이그레이션(src/core/hooks/useMigration.ts). */
 export interface MigrationApi {
   status: string;
   result: unknown;

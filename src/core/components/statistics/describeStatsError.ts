@@ -1,12 +1,31 @@
-// @ts-nocheck
 import { purposeLabel, describeAllowedPurposes } from './purposeLabels';
+import type { CatalogVariable } from '@wr/contracts/stats';
 
 // PR2 §9 — 서버 에러 코드별 고정 안내 문구. statsRepository.js가 던지는 Error는
 // 요청 클라이언트(src/core/api) 관례대로 `.status`/`.data`를 달고 오므로, 그 `.data.code`(와 INVALID_RECIPE의
 // `.data.errors[]`)를 해석해 사용자가 실제로 무엇이 문제인지 알 수 있는 문장으로 바꾼다.
 // 1차 구현은 error.message를 그대로 노출해(예: "Request failed (400)") 계획서 §9가 요구한
 // 코드별 안내가 빠져 있었다 — 이 함수가 그 자리를 채운다.
-const FIXED_MESSAGES = {
+
+/** 레시피 검사 항목 — 커스텀 RecipeValidationError({code,path,message})이거나 원시 zod issue({path:[], message}). */
+interface RecipeErrorEntry {
+  code?: string;
+  path?: string | Array<string | number>;
+  message?: string;
+}
+
+/** 요청 클라이언트가 던지는 오류(ApiError 모양) — 이 파일이 읽는 필드만. */
+export interface StatsApiErrorLike {
+  message?: string;
+  data?: { code?: string; error?: { code?: string }; errors?: RecipeErrorEntry[] } | null;
+}
+
+interface DescribeContext {
+  catalogByKey?: Map<string, CatalogVariable>;
+  analysisPurpose?: string | null;
+}
+
+const FIXED_MESSAGES: Record<string, string> = {
   REQUEST_CAPACITY_EXCEEDED: '동시 분석 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
   ENGINE_BUSY: '통계 엔진이 사용 중입니다. 잠시 후 다시 시도해 주세요.',
   ENGINE_DEGRADED: '통계 엔진을 일시적으로 사용할 수 없습니다.',
@@ -32,7 +51,7 @@ const FIXED_MESSAGES = {
 // 'custom' 고정이고 실제 의미는 message 필드에 실린다(예: 'SAME_VARIABLE_SELECTED_TWICE')
 // — validateRecipe(비-zod)의 {code,path,message}와 message 자리에 코드 문자열이
 // 오는 형태가 겹치므로, 같은 테이블로 둘 다 처리한다.
-const RECIPE_ERROR_MESSAGE_LABELS = {
+const RECIPE_ERROR_MESSAGE_LABELS: Record<string, string> = {
   BIVARIATE_REQUIRES_EXACTLY_TWO_VARIABLES: '이변량 분석은 변수를 정확히 2개 선택해야 합니다.',
   SAME_VARIABLE_SELECTED_TWICE: '같은 변수를 두 번 선택할 수 없습니다.',
   BIVARIATE_REQUIRES_METHOD: '이변량 분석은 방법을 선택해야 합니다.',
@@ -58,7 +77,7 @@ const RECIPE_ERROR_MESSAGE_LABELS = {
 // 삭제·개명된 변수 — 오래 열린 탭의 구 레시피가 서버에서 UNKNOWN_VARIABLE로 거부될 때
 // 원인을 사용자 문구로 안내한다. 값의 의미가 바뀐 경우(기준일 변경 등)는 자동 치환하지 않고
 // 사용자가 다시 고르게 한다.
-export const REMOVED_VARIABLES = {
+export const REMOVED_VARIABLES: Record<string, string> = {
   'knee.case.sumDailyLoadKg':
     '중량물 취급량 합계(직업력 단순합)는 삭제되었습니다. 직력 기간으로 가중평균한 "중량물 취급량(직력 기간 가중평균)" 또는 "중량물 누적 취급량"을 다시 선택하세요. 값의 의미가 달라 자동으로 바꾸지 않습니다.',
   'knee.case.sumSquattingMinutesPerDay':
@@ -70,12 +89,12 @@ export const REMOVED_VARIABLES = {
 export const UNKNOWN_VARIABLE_FALLBACK = '카탈로그가 변경되었을 수 있습니다. "카탈로그 새로 불러오기"를 눌러 변수를 다시 선택하세요.';
 
 /** 에러 응답에 UNKNOWN_VARIABLE 항목이 있으면 그 키 목록, 없으면 빈 배열. */
-export function getUnknownVariableKeys(err) {
+export function getUnknownVariableKeys(err: StatsApiErrorLike | null | undefined): string[] {
   if (err?.data?.code !== 'INVALID_RECIPE' || !Array.isArray(err.data.errors)) return [];
-  return err.data.errors.filter((e) => e?.code === 'UNKNOWN_VARIABLE' && typeof e.path === 'string').map((e) => e.path);
+  return err.data.errors.filter((e) => e?.code === 'UNKNOWN_VARIABLE' && typeof e.path === 'string').map((e) => e.path as string);
 }
 
-function describeRecipeError(entry, { catalogByKey, analysisPurpose } = {}) {
+function describeRecipeError(entry: RecipeErrorEntry | null | undefined, { catalogByKey, analysisPurpose }: DescribeContext = {}): string {
   if (entry?.code === 'PURPOSE_NOT_ALLOWED' && typeof entry.path === 'string') {
     const variable = catalogByKey?.get(entry.path);
     const name = variable?.label || entry.path;
@@ -91,11 +110,11 @@ function describeRecipeError(entry, { catalogByKey, analysisPurpose } = {}) {
   // 둘 다 올 수 있다(server/src/stats/recipe/analysisContext.ts §9) — path 형태만 다르고 필드명은 같다.
   const path = Array.isArray(entry?.path) ? entry.path.join('.') : entry?.path;
   // PR3-A — message 자체가 알려진 코드 문자열이면(위 두 경로 모두 해당 가능) 번역한다.
-  const message = RECIPE_ERROR_MESSAGE_LABELS[entry?.message] || entry?.message || '유효하지 않은 값';
+  const message = RECIPE_ERROR_MESSAGE_LABELS[entry?.message as string] || entry?.message || '유효하지 않은 값';
   return path ? `${path}: ${message}` : message;
 }
 
-export function describeStatsApiError(err, context = {}) {
+export function describeStatsApiError(err: StatsApiErrorLike | null | undefined, context: DescribeContext = {}): string {
   if (!err) return '알 수 없는 오류';
   const code = err.data?.code || err.data?.error?.code;
 
