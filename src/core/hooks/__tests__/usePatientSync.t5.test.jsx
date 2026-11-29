@@ -25,8 +25,8 @@ vi.mock('../../services/patientServerRepository', async () => {
     pullPatients: vi.fn(),
   };
 });
-vi.mock('../../utils/platform', async () => {
-  const actual = await vi.importActual('../../utils/platform');
+vi.mock('../../../platform/dialogs', async () => {
+  const actual = await vi.importActual('../../../platform/dialogs');
   return { ...actual, showAlert: vi.fn(async () => {}), showConfirm: vi.fn(async () => true) };
 });
 vi.mock('../../auth/AuthContext', () => ({

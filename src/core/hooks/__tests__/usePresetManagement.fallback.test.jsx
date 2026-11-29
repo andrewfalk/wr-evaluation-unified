@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { usePresetManagement } from '../usePresetManagement.js';
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
   showConfirm: vi.fn(async () => true),
 }));

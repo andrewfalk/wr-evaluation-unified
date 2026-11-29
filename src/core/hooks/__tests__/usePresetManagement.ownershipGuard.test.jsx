@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 import { usePresetManagement } from '../usePresetManagement.js';
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
   showConfirm: vi.fn(async () => true),
 }));
@@ -30,7 +30,7 @@ vi.mock('../../services/presetRepository', () => ({
   getPresetDescription: vi.fn(() => ''),
 }));
 
-import { showAlert } from '../../utils/platform';
+import { showAlert } from '../../../platform/dialogs';
 
 afterEach(() => {
   cleanup();

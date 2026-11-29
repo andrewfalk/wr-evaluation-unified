@@ -8,7 +8,7 @@ import { CHUNK_LOAD_FAILED_MESSAGE } from '../../components/lazyWithReload';
 
 const control = vi.hoisted(() => ({ failLoad: false, exportSingle: null }));
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
 }));
 vi.mock('../../utils/emrReport', () => ({
@@ -19,7 +19,7 @@ vi.mock('../../utils/exportService', () => {
   return { exportSingle: (...args) => control.exportSingle(...args) };
 });
 
-import { showAlert } from '../../utils/platform';
+import { showAlert } from '../../../platform/dialogs';
 import { useExportHandlers } from '../useExportHandlers.js';
 
 const active = { id: 'active', data: { shared: {} } };

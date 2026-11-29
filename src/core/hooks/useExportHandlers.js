@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { showAlert } from '../utils/platform';
+import { showAlert } from '../../platform/dialogs';
 import { useGuardedDialogs } from '../../app/useWorkspaceLifetime';
 import { resolveAssessment } from '../utils/emrReport';
 import { loadChunk } from '../utils/loadChunk';

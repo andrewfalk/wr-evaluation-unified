@@ -18,11 +18,11 @@ vi.mock('../../utils/emrReport', () => ({
   resolveAssessment: (...args) => mockResolveAssessment(...args),
 }));
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showConfirm: vi.fn(async () => true),
 }));
 
-import { showConfirm } from '../../utils/platform';
+import { showConfirm } from '../../../platform/dialogs';
 
 afterEach(cleanup);
 

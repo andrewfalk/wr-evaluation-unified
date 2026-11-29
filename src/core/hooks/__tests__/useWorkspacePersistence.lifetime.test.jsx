@@ -9,7 +9,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { useWorkspacePersistence } from '../useWorkspacePersistence.js';
 import { useLocalWorkBeforeLogin } from '../../../app/useLocalWorkBeforeLogin';
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
   showConfirm: vi.fn(async () => true),
 }));
@@ -25,7 +25,7 @@ vi.mock('../../services/workspaceRepository', () => ({
   saveWorkspaceSnapshot: vi.fn(),
 }));
 
-import { showAlert, showConfirm } from '../../utils/platform';
+import { showAlert, showConfirm } from '../../../platform/dialogs';
 import { clearAutoSavedWorkspace, loadAutoSavedWorkspace } from '../../services/workspaceRepository';
 
 const SAVED = {

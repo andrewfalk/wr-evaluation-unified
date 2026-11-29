@@ -4,7 +4,7 @@ import { migratePatientRecords } from '../services/patientRecords';
 import { patientTx } from '../state/patientStore/transitions';
 import { deletePatientOnServer, isConflictError } from '../services/patientServerRepository';
 import { getLockToken } from '../services/lockTokenStore';
-import { showAlert, showConfirm } from '../utils/platform';
+import { showAlert, showConfirm } from '../../platform/dialogs';
 import { canDeletePatient } from '../utils/patientOwnership';
 import { preserveDeletedSpineCommonFields } from '../utils/spineAssessmentMigration';
 import { isValidDiagnosisModuleId, resolveDiagnosisModule } from '../utils/diagnosisMapping';

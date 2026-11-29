@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { showAlert, showConfirm } from '../utils/platform';
+import { showAlert, showConfirm } from '../../platform/dialogs';
 import { getLegacyImportBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
 import {

@@ -15,7 +15,7 @@ vi.mock('../../services/patientServerRepository', async () => {
   const actual = await vi.importActual('../../services/patientServerRepository');
   return { ...actual, deletePatientOnServer: vi.fn() };
 });
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
   showConfirm: vi.fn(async () => true),
 }));

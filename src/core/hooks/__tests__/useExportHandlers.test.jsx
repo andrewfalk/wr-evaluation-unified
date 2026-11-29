@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
 import { useExportHandlers } from '../useExportHandlers.js';
 
-vi.mock('../../utils/platform', () => ({
+vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),
 }));
 
@@ -35,7 +35,7 @@ vi.mock('../../utils/exportService', () => ({
   exportBatchTemplate: (...args) => exportServiceMocks.exportBatchTemplate(...args),
 }));
 
-import { showAlert } from '../../utils/platform';
+import { showAlert } from '../../../platform/dialogs';
 
 const active = { id: 'active', data: { shared: {} } };
 const other = { id: 'other', data: { shared: {} } };
