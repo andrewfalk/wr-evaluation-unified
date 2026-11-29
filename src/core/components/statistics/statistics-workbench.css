@@ -29,6 +29,9 @@
   --swb-var-badge-text: #475569;
   --swb-recipe-chip-border: #bcd0fa;
   --swb-chip-remove-hover-bg: #d93025;
+  /* "민감" 배지 — 다크에서는 지금처럼 변수 배지와 같은 회색이다(옛 [data-theme="dark"] .swb-var-badge 규칙이 이기던 값) */
+  --swb-sensitive-badge-bg: var(--swb-warn-soft);
+  --swb-sensitive-badge-text: var(--swb-warn);
 
   display: flex;
   flex-direction: column;
@@ -56,7 +59,11 @@
   --swb-accent-soft: #1e2a44;
   --swb-ok-soft: #14291d;
   --swb-warn-soft: #2a2213;
-  background: #0f172a;
+  --swb-root-bg: #0f172a;
+  --swb-var-badge-bg: #334155;
+  --swb-var-badge-text: #cbd5e1;
+  --swb-sensitive-badge-bg: #334155;
+  --swb-sensitive-badge-text: #cbd5e1;
 }
 
 .swb-header {
@@ -229,9 +236,7 @@
   border-radius: 4px;
   padding: 1px 5px;
 }
-[data-theme="dark"] .swb-var-badge { background: #334155; color: #cbd5e1; }
-
-.swb-var-badge--sensitive { background: var(--swb-warn-soft); color: var(--swb-warn); }
+.swb-var-badge--sensitive { background: var(--swb-sensitive-badge-bg); color: var(--swb-sensitive-badge-text); }
 
 .swb-section-label {
   font-size: 12.5px;
