@@ -112,7 +112,7 @@ Patient = { id, phase, data: {
 - **웹**: `fetch('/api/analyze')` → Vercel 서버리스 → Gemini(기본)/Claude API (서버 환경변수 `GEMINI_API_KEY`/`CLAUDE_API_KEY`)
 - **독립형 Electron**: `src/platform/bridge.ts` → IPC → main process → 직접 Gemini/Claude API (사용자 입력 키)
 - **인트라넷**: `/api/ai/analyze` → 서버가 내부 LLM 또는 승인된 외부 벤더로 프록시
-- 분기 로직: `src/core/services/analysisClient.js` (`src/core/hooks/useAIAnalysis.ts`가 호출)
+- 분기 로직: `src/core/services/analysisClient.ts` (`src/core/hooks/useAIAnalysis.ts`가 호출)
 
 ## 코드 탐색 · 수정 원칙 (토큰 절약)
 

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { ChartContainer, CHART_VIEW_WIDTH } from './ChartContainer';
 import { createLinearScale, computeNiceTicks } from './scales';
 import { STATUS_COLORS } from './palette';
@@ -6,6 +5,7 @@ import { formatNumber } from './numberFormat';
 import { DataTableView } from './DataTableView';
 import { SuppressionNotice } from './SuppressionNotice';
 import { ChartTooltip, chooseTooltipPlacement } from './ChartTooltip';
+import type { AnalyzeBoxplot } from '@wr/contracts/stats';
 
 const HEIGHT = 200;
 const MARGIN = { top: 16, right: 24, bottom: 12, left: 52 };
@@ -16,7 +16,7 @@ const WHISKER_CAP_HALF = 16;
 // 있으면 항상 값이 있다. outlierCount/outlierValues는 별개의 독립 게이트를 통과
 // 해야만 존재(§1) — outlierValues는 limited_row 권한이 있을 때만 응답시점에
 // 추가로 붙는다(§9). 셋 다 없을 수 있고, 그 경우 "(비공개)"로 표기한다.
-export function BoxPlot({ boxplot }) {
+export function BoxPlot({ boxplot }: { boxplot?: AnalyzeBoxplot | null }) {
   if (!boxplot) return <SuppressionNotice />;
   const { q1, median, q3, lowerWhisker, upperWhisker, outlierCount, outlierValues } = boxplot;
 

@@ -34,7 +34,7 @@
       "count": 1
     }
   },
-  "src/core/components/charts/RegressionDiagnosticsPanel.jsx": {
+  "src/core/components/charts/RegressionDiagnosticsPanel.tsx": {
     "react/no-unescaped-entities": {
       "count": 2
     }

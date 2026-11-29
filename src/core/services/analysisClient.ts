@@ -1,5 +1,6 @@
-// @ts-nocheck
 import { requestEnvelope, requestJson } from '../api/client';
+import type { ResponseEnvelope, SessionLike } from '../api/apiClient';
+import type { SettingsLike } from '../../platform/dataMode';
 
 import { hasIntranetSession, resolveApiBaseUrl } from '../../platform/dataMode';
 import { getAiBridge } from '../../platform/bridge';
@@ -9,24 +10,40 @@ function loadAISettings() {
   return readStoredSettings() ?? {};
 }
 
-function buildAnalyzeUrl(settings, session) {
+/** AI 분석 응답 — 세 경로 모두 HTTP 오류를 던지지 않고 이 모양으로 돌려준다. */
+export interface AIAnalyzeResult {
+  ok: boolean;
+  status: number;
+  data: unknown;
+}
+
+export interface AnalyzeAIRequestArgs {
+  input: unknown;
+  inputError?: string | null;
+  fullReport?: string | null;
+  model?: string | null;
+  session: SessionLike;
+  settings?: SettingsLike | null;
+}
+
+function buildAnalyzeUrl(settings: SettingsLike | null | undefined, session: SessionLike) {
   const resolvedSettings = settings || loadAISettings();
   // session → settings 순서(P2-12에서 다른 곳과 통일 — flagged, 웹 로컬 정상 상태에서는 useAppSettings가 settings URL을
   // session에 동기화해 두 값이 같다).
-  const baseUrl = resolveApiBaseUrl({ session, settings: resolvedSettings });
+  const baseUrl = resolveApiBaseUrl({ session, settings: resolvedSettings as SettingsLike });
   return baseUrl ? `${baseUrl}/api/analyze` : '/api/analyze';
 }
 
 // 웹 클라이언트 토큰(Vercel 빌드 환경변수 VITE_WEB_AI_TOKEN). 번들에 들어가므로 비밀이 아니다 — 서버(api/analyze.js)가
 // 봇·스캐너를 걸러 내는 필터로만 쓴다. 실질적인 보호는 Origin 허용 목록 + 속도 제한 + 일일 예산이다.
-function webClientHeaders() {
+function webClientHeaders(): Record<string, string> {
   const token = import.meta.env.VITE_WEB_AI_TOKEN;
   return token ? { 'X-WR-Client': token } : {};
 }
 
 // 웹(Vercel) 분석 엔드포인트 — 외부 origin일 수 있어 credentials를 싣지 않는다(브라우저 기본 same-origin, 예전 raw fetch와 같음).
 // HTTP 오류는 던지지 않고 {ok, status, data}로 돌려준다(호출부가 404/405/501이면 상대 경로로 다시 시도).
-function fetchAnalyze(url, payload, session) {
+function fetchAnalyze(url: string, payload: unknown, session: SessionLike): Promise<ResponseEnvelope> {
   return requestEnvelope(url, {
     method: 'POST',
     credentials: null,
@@ -43,7 +60,7 @@ const INPUT_ERROR_FALLBACK = 'AI 분석 입력을 만들 수 없습니다. 입�
 // inputError: 입력을 만들지 못한 사유(buildAiInputResult) — 사용자에게 그대로 보인다.
 // fullReport: 보고서 전문 — 서버가 병원 내부 LLM일 때(aiFullReportAllowed)만 호출부가 넘기고, 인트라넷 경로에서만 보낸다.
 // model: 웹·Electron에서 사용자가 고른 모델(허용 목록은 받는 쪽이 검증). 인트라넷은 서버가 승인된 모델을 쓴다.
-export async function analyzeAIRequest({ input, inputError, fullReport, model, session, settings }) {
+export async function analyzeAIRequest({ input, inputError, fullReport, model, session, settings }: AnalyzeAIRequestArgs): Promise<AIAnalyzeResult> {
   if (!input) {
     return { ok: false, status: 400, data: { error: { message: inputError || INPUT_ERROR_FALLBACK } } };
   }
@@ -62,8 +79,8 @@ export async function analyzeAIRequest({ input, inputError, fullReport, model, s
     } catch (err) {
       return {
         ok: false,
-        status: err.status || 500,
-        data: { error: { message: err.message || 'AI 분석 요청 실패' } },
+        status: (err as { status?: number }).status || 500,
+        data: { error: { message: (err as Error).message || 'AI 분석 요청 실패' } },
       };
     }
   }
@@ -76,7 +93,7 @@ export async function analyzeAIRequest({ input, inputError, fullReport, model, s
     const apiKey = isGemini
       ? (aiSettings.geminiApiKey || '')
       : (aiSettings.claudeApiKey || '');
-    const data = await directAi.analyzeAI({ input, model, apiKey });
+    const data = (await directAi.analyzeAI({ input, model, apiKey })) as { error?: unknown } | null | undefined;
     return { ok: !data?.error, status: data?.error ? 400 : 200, data };
   }
 
