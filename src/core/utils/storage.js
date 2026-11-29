@@ -4,6 +4,7 @@ import { isIntranetContext } from '../../platform/dataMode';
 import { getFsBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
 import { readStoredSettings, writeStoredSettings } from '../storage/settingsStore';
+import { removeManagedItem, setManagedItem } from '../storage/localDataGate';
 
 const SAVED_ITEMS_KEY = STORAGE_KEYS.savedItems;
 const AUTO_SAVE_KEY = STORAGE_KEYS.autoSave;
@@ -12,7 +13,7 @@ const DEVICE_ID_KEY = STORAGE_KEYS.deviceId;
 
 function safeSetItem(key, value) {
   try {
-    localStorage.setItem(key, value);
+    setManagedItem(key, value);
   } catch (e) {
     if (e.name === 'QuotaExceededError') {
       throw new Error('저장 공간이 부족합니다. 기존 저장 데이터를 삭제해주세요.');
@@ -44,7 +45,7 @@ export const loadSavedItems = async () => {
         patients: item.patients ? migratePatients(item.patients) : []
       }));
     }
-    catch { localStorage.removeItem(SAVED_ITEMS_KEY); }
+    catch { removeManagedItem(SAVED_ITEMS_KEY); }
   }
   return [];
 };
@@ -80,7 +81,7 @@ export const savePatientsData = async (saveName, patients, savedItems) => {
     await fs.fsClearAutoSave();
   } else {
     safeSetItem(SAVED_ITEMS_KEY, JSON.stringify(items));
-    localStorage.removeItem(AUTO_SAVE_KEY);
+    removeManagedItem(AUTO_SAVE_KEY);
   }
   return items;
 };
@@ -125,7 +126,7 @@ export const loadAutoSave = async () => {
       if (data.patients) data.patients = migratePatients(data.patients);
       return data;
     }
-    catch { localStorage.removeItem(AUTO_SAVE_KEY); }
+    catch { removeManagedItem(AUTO_SAVE_KEY); }
   }
   return null;
 };
@@ -135,7 +136,7 @@ export const clearAutoSave = async () => {
   if (fs) {
     await fs.fsClearAutoSave();
   } else {
-    localStorage.removeItem(AUTO_SAVE_KEY);
+    removeManagedItem(AUTO_SAVE_KEY);
   }
 };
 

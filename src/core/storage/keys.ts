@@ -22,6 +22,12 @@ export const STORAGE_KEYS = {
   lockClientInstanceId: 'wrEvalUnified.lockClientInstanceId',
   /** 구형 앱(wr-evaluation)의 저장 목록 — 같은 도메인일 때 읽기만. */
   legacySavedItems: 'wrEvaluationSavedItems',
+  /** 이 브라우저의 데이터 삭제 세대 `{ id, clearedAt }` — 없으면 삭제한 적 없음. 쓰는 곳은 삭제 절차 하나(게이트 D P2-98). */
+  localDataEpoch: 'wrEvalUnifiedLocalDataEpoch',
+  /** 삭제 중인 세대 id(미완료 표식) — 삭제 절차가 맨 먼저 쓰고 맨 끝에 지운다(게이트 D P2-98). */
+  localDataPending: 'wrEvalUnifiedLocalDataPending',
+  /** sessionStorage: 다른 탭의 삭제를 알고 스스로 새로고침한 횟수(되풀이 방지 — 게이트 D P2-98). */
+  localDataReloadCount: 'wrEvalUnified.localDataReloadCount',
 } as const;
 
 /** 탭 간 인증 refresh 조정 프로토콜(authChannel) — 이름이 프로토콜의 일부다. */
@@ -34,6 +40,14 @@ export const AUTH_PROTOCOL = {
   refreshSignalKey: 'wr-auth-refresh-sig',
   /** BroadcastChannel 이름. */
   channelName: 'wr-auth',
+} as const;
+
+/** 이 브라우저의 데이터 삭제를 탭 사이에 맞추는 이름(게이트 D P2-98) — AUTH_PROTOCOL과 따로 둔다(다른 기능의 잠금·채널). */
+export const LOCAL_DATA_PROTOCOL = {
+  /** navigator.locks 잠금 이름(삭제·마무리·정리는 배타, 관리 키 쓰기는 공유). */
+  lockName: 'wr-local-data-lock',
+  /** BroadcastChannel 이름(삭제를 알린다). */
+  channelName: 'wr-local-data',
 } as const;
 
 export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
