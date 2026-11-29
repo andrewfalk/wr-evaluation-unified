@@ -26,7 +26,6 @@
   .saved-item { align-items: flex-start; }
   .form-row { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
   .tab { padding: 8px 12px; font-size: 0.8rem; }
-  .result-value { font-size: 1.5rem; }
   .result-summary-grid { grid-template-columns: 1fr; }
   .posture-option-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
   .wizard-steps-full { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; -ms-overflow-style: none; }
@@ -68,9 +67,6 @@
   .patient-item { padding: 14px; }
   .diagnosis-card, .job-card { padding: 12px; }
   .diagnosis-card-header, .job-card-header { flex-direction: column; align-items: flex-start; }
-  .result-card { padding: 12px; }
-  .result-value { font-size: 1.3rem; }
-  .assessment-row { flex-direction: column; align-items: flex-start; gap: 6px; }
   .assessment-card { padding: 10px; margin-bottom: 10px; }
   .assessment-card-header { margin: -10px -10px 10px -10px; padding: 10px 12px; }
   .assessment-card-header-top { flex-direction: column; align-items: flex-start; gap: 6px; }

@@ -6,7 +6,6 @@
 .header-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: flex-start; }
 .action-bar { justify-content: space-between; }
 .action-group { display: flex; gap: 8px; flex-wrap: wrap; }
-.action-group-emphasis { margin-left: auto; justify-content: flex-end; }
 .action-menu { position: relative; display: inline-block; }
 .action-menu .btn { width: 100%; }
 .integration-status { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--card-border); background: var(--card-bg); }

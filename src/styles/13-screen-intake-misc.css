@@ -4,7 +4,6 @@
 .intake-issues-note { font-weight: 400; font-size: 0.78rem; color: var(--text-muted); }
 .intake-issues-list { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
 .intake-issue-link { background: none; border: 0; padding: 2px 0; cursor: pointer; font: inherit; color: #c92a2a; text-align: left; text-decoration: underline; }
-.preset-info { font-size: 0.7rem; color: var(--text-muted); margin-top: 3px; font-style: italic; }
 .preset-meta { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 12px; padding: 8px; background: var(--card-bg); border-radius: 8px; }
 .form-meta-card {
   border: 1px solid rgba(148, 163, 184, 0.14);

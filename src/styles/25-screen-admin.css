@@ -60,7 +60,6 @@
   font-size: 0.85rem;
 }
 .admin-filter-row input { flex: 1; min-width: 140px; }
-.admin-filter-label { font-size: 0.85rem; color: var(--text-muted); flex: 1; }
 
 /* Table */
 .admin-table-wrap { overflow-x: auto; flex: 1; min-height: 0; }

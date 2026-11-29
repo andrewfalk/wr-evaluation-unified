@@ -55,9 +55,4 @@
   margin-bottom: 12px;
   line-height: 1.45;
 }
-.dashboard-banner-warning {
-  background: var(--warning-light, #fff3cd);
-  color: var(--warning-dark, #856404);
-  border: 1px solid var(--warning, #ffc107);
-}
 
