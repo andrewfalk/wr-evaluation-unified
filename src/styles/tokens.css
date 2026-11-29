@@ -96,6 +96,7 @@
   --preset-shared: #2563eb;
   /* 위자드 완료 단계 · 추천 모듈 */
   --wizard-done-text: #2b8a3e;
+  --wizard-done-step-bg: rgba(81,207,102,0.15);
   --wizard-done-bg: #28a745;
   --module-suggested: #28a745;
   /* 대시보드 차트 */
@@ -142,5 +143,10 @@
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.2);
   --shadow-md: 0 1px 3px rgba(0,0,0,0.3), 0 1px 2px rgba(0,0,0,0.2);
   --shadow-lg: 0 4px 12px rgba(0,0,0,0.3);
+
+  /* 역할 토큰의 다크 값(C10 구간 B) — 옛 [data-theme="dark"] 후손 규칙이 다크에서 그리던 값 그대로 */
+  --klg-label-text: #ffb74d;
+  --wizard-done-text: #51cf66;
+  --wizard-done-step-bg: rgba(81,207,102,0.12);
 }
 

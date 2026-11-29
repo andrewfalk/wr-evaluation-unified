@@ -43,13 +43,9 @@
   font-weight: 600;
 }
 .wizard-step-compact.done {
-  background: rgba(81,207,102,0.15);
+  background: var(--wizard-done-step-bg);
   color: var(--wizard-done-text);
   cursor: pointer;
-}
-[data-theme="dark"] .wizard-step-compact.done {
-  background: rgba(81,207,102,0.12);
-  color: #51cf66;
 }
 .wizard-step-compact .wizard-step-num {
   width: 20px;
