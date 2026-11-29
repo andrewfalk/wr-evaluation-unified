@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderHook } from '@testing-library/react';
-import { useConflictResolution } from '../useConflictResolution.js';
+import { useConflictResolution } from '../useConflictResolution';
 
 vi.mock('../../../platform/dialogs', () => ({
   showAlert: vi.fn(async () => {}),

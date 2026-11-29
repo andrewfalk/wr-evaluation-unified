@@ -253,7 +253,7 @@ export type UseElectronMenuEvents = (refs: {
 
 export type UsePatientList = (patients: PatientRecord[], filters: unknown) => PatientRecord[];
 
-/** 충돌 해결(src/core/hooks/useConflictResolution.js). */
+/** 충돌 해결(src/core/hooks/useConflictResolution.ts). */
 export interface ConflictResolutionApi {
   markRemoteDeleteConflict: ForwardedHandler;
   handleResolveConflict: (choice: string, payload?: unknown) => unknown;

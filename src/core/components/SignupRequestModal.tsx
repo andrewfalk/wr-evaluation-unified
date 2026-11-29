@@ -1,10 +1,18 @@
-// @ts-nocheck
 import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { requestJson } from '../api/client';
 
-const ROLE_LABELS = { doctor: '의사', nurse: '간호사', staff: '직원' };
+const ROLE_LABELS: Record<string, string> = { doctor: '의사', nurse: '간호사', staff: '직원' };
 
-export function SignupRequestModal({ apiBaseUrl = '', onClose }) {
+/** 요청 클라이언트가 던지는 오류(ApiError 모양) — 이 창이 읽는 필드만. */
+type RequestErrorLike = { status?: number; message?: string } | null | undefined;
+
+export interface SignupRequestModalProps {
+  apiBaseUrl?: string;
+  onClose?: () => void;
+}
+
+export function SignupRequestModal({ apiBaseUrl = '', onClose }: SignupRequestModalProps) {
   const [loginId, setLoginId]           = useState('');
   const [name, setName]                 = useState('');
   const [requestedRole, setRequestedRole] = useState('doctor');
@@ -13,7 +21,7 @@ export function SignupRequestModal({ apiBaseUrl = '', onClose }) {
   const [error, setError]               = useState('');
   const [done, setDone]                 = useState(false);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
@@ -33,11 +41,11 @@ export function SignupRequestModal({ apiBaseUrl = '', onClose }) {
     } catch (err) {
       // 서버는 형식이 맞으면 중복·기존 아이디도 항상 202로 답한다(SEC-B L4) — 여기 오는 것은 형식 오류(400),
       // 신청 횟수 제한(429), 네트워크·서버 오류뿐이다.
-      setError(err?.status === 429
+      setError((err as RequestErrorLike)?.status === 429
         ? '신청이 너무 많습니다. 잠시 후 다시 시도하세요.'
-        : err?.status === 400
+        : (err as RequestErrorLike)?.status === 400
           ? '입력 내용을 확인하세요.'
-          : err?.message || '요청에 실패했습니다.');
+          : (err as RequestErrorLike)?.message || '요청에 실패했습니다.');
     } finally {
       setLoading(false);
     }

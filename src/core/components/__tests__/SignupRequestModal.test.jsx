@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { SignupRequestModal } from '../SignupRequestModal.jsx';
+import { SignupRequestModal } from '../SignupRequestModal';
 
 vi.mock('../../api/client', async () => {
   const actual = await vi.importActual('../../api/client');
