@@ -26,18 +26,18 @@
   gap: 8px;
   padding: 5px 14px;
   background: var(--accent-subtle, rgba(37, 99, 235, 0.1));
-  border: 1px solid var(--accent, #2563eb);
+  border: 1px solid var(--accent);
   border-radius: 999px;
   font-size: 0.9rem;
 }
 .dashboard-user-name {
   font-weight: 600;
-  color: var(--accent, #2563eb);
+  color: var(--accent);
 }
 .dashboard-user-role {
   font-size: 0.72rem;
   padding: 2px 8px;
-  background: var(--accent, #2563eb);
+  background: var(--accent);
   color: #fff;
   border-radius: 999px;
 }
