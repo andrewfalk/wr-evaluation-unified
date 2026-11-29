@@ -29,22 +29,22 @@
 }
 .cervical-flag-pill.tone-positive {
   background: rgba(16, 185, 129, 0.14);
-  color: #047857;
+  color: var(--tone-positive-text);
   border-color: rgba(16, 185, 129, 0.24);
 }
 .cervical-flag-pill.tone-info {
   background: rgba(59, 130, 246, 0.12);
-  color: #1d4ed8;
+  color: var(--tone-info-text);
   border-color: rgba(59, 130, 246, 0.2);
 }
 .cervical-flag-pill.tone-warning {
   background: rgba(245, 158, 11, 0.14);
-  color: #b45309;
+  color: var(--tone-warning-text);
   border-color: rgba(245, 158, 11, 0.22);
 }
 .cervical-flag-pill.tone-neutral {
   background: rgba(148, 163, 184, 0.14);
-  color: #475569;
+  color: var(--tone-neutral-text);
   border-color: rgba(148, 163, 184, 0.24);
 }
 .cervical-summary-panel { margin-top: 16px; }

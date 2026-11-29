@@ -38,7 +38,7 @@
   font-size: 0.72rem;
   padding: 2px 8px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-radius: 999px;
 }
 @media (max-width: 720px) {

@@ -25,10 +25,10 @@
 .btn-primary:hover { background: var(--accent-dark); }
 .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn-secondary { background: var(--btn-secondary-bg); color: var(--btn-secondary-color); border: 1px solid var(--btn-secondary-border); }
-.btn-danger { background: #ff6b6b; color: white; }
-.btn-success { background: #51cf66; color: white; }
-.btn-info { background: #339af0; color: white; }
-.btn-warning { background: #f59f00; color: white; }
+.btn-danger { background: var(--btn-danger-bg); color: white; }
+.btn-success { background: var(--btn-success-bg); color: white; }
+.btn-info { background: var(--btn-info-bg); color: white; }
+.btn-warning { background: var(--btn-warning-bg); color: white; }
 .btn-sm { padding: 4px 8px; font-size: 0.75rem; }
 .btn-xs { padding: 3px 6px; font-size: 0.7rem; }
 
@@ -41,10 +41,10 @@
 .card-title-stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 
 .job-badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 0.7rem; font-weight: 600; }
-.badge-high { background: #ffe0e0; color: #c92a2a; }
-.badge-medium-high { background: #fff3bf; color: #e67700; }
-.badge-medium-low { background: #d3f9d8; color: #2b8a3e; }
-.badge-low { background: #e7f5ff; color: #1971c2; }
+.badge-high { background: var(--risk-high-bg); color: var(--risk-high-text); }
+.badge-medium-high { background: var(--risk-medium-high-bg); color: var(--risk-medium-high-text); }
+.badge-medium-low { background: var(--risk-medium-low-bg); color: var(--risk-medium-low-text); }
+.badge-low { background: var(--risk-low-bg); color: var(--risk-low-text); }
 
 /* 직력 카드의 "신체부담평가 포함/미포함" 라디오. 구형 Chrome(Win7) 호환: flex gap 대신 margin, :has() 미사용. */
 .form-row.job-name-row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }

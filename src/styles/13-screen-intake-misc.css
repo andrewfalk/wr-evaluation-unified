@@ -1,9 +1,9 @@
 /* 신규 환자 등록 마법사: 안내만 하고 이동은 막지 않는 필수값 요약(IntakeWizard) */
-.intake-issues { margin: 0 0 16px; padding: 10px 14px; border: 1px solid #f0ad4e; border-radius: 10px; background: rgba(240, 173, 78, 0.10); font-size: 0.85rem; }
+.intake-issues { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--intake-issues-border); border-radius: 10px; background: rgba(240, 173, 78, 0.10); font-size: 0.85rem; }
 .intake-issues-title { font-weight: 600; color: var(--text-primary); }
 .intake-issues-note { font-weight: 400; font-size: 0.78rem; color: var(--text-muted); }
 .intake-issues-list { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
-.intake-issue-link { background: none; border: 0; padding: 2px 0; cursor: pointer; font: inherit; color: #c92a2a; text-align: left; text-decoration: underline; }
+.intake-issue-link { background: none; border: 0; padding: 2px 0; cursor: pointer; font: inherit; color: var(--error-text); text-align: left; text-decoration: underline; }
 .preset-meta { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 12px; padding: 8px; background: var(--card-bg); border-radius: 8px; }
 .form-meta-card {
   border: 1px solid rgba(148, 163, 184, 0.14);
@@ -14,7 +14,7 @@
 .form-meta-warning {
   display: inline-block;
   margin-left: 10px;
-  color: #e67700;
+  color: var(--form-warning-text);
 }
 .form-group-wide { grid-column: span 2; }
 .work-period-editor {
@@ -39,7 +39,7 @@
   text-align: center;
 }
 .work-period-input.is-overridden {
-  border-color: #667eea;
+  border-color: var(--input-overridden-border);
   background: var(--card-bg);
 }
 

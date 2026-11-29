@@ -44,7 +44,7 @@
 }
 .wizard-step-compact.done {
   background: rgba(81,207,102,0.15);
-  color: #2b8a3e;
+  color: var(--wizard-done-text);
   cursor: pointer;
 }
 [data-theme="dark"] .wizard-step-compact.done {
@@ -109,7 +109,7 @@
   font-weight: 600;
 }
 .wizard-step.done {
-  background: #28a745;
+  background: var(--wizard-done-bg);
   color: white;
   cursor: pointer;
 }
