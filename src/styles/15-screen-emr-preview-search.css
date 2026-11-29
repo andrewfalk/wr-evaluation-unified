@@ -1,0 +1,62 @@
+/* === EMR 종합소견 미리보기 탭 + byte 게이지 === */
+.preview-tabs { display: flex; gap: 4px; padding: 10px 16px 0; }
+.preview-tabs button {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 6px 4px 10px;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  font-family: inherit;
+}
+.preview-tabs button.active { color: var(--accent-dark); border-bottom-color: var(--accent); }
+.preview-tabs button:not(.active):hover { color: var(--text-secondary); }
+
+.emr-gauge { padding: 10px 16px 0; }
+.emr-gauge-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.emr-gauge-label { font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); }
+.emr-gauge-value { font-size: 0.84rem; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.emr-gauge-status { font-size: 0.68rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-left: 8px; }
+.emr-gauge-status-ok { background: var(--color-safe-bg); color: var(--color-safe); }
+.emr-gauge-status-warn { background: var(--color-warning-bg); color: var(--color-warning); }
+.emr-gauge-status-danger { background: var(--color-danger-bg); color: var(--color-danger); }
+.emr-gauge-bar { position: relative; height: 8px; border-radius: 999px; background: var(--card-bg); border: 1px solid var(--card-border); overflow: hidden; }
+.emr-gauge-fill { height: 100%; border-radius: 999px; transition: width 0.2s ease; }
+.emr-gauge-fill-ok { background: var(--color-safe); }
+.emr-gauge-fill-warn { background: var(--color-warning); }
+.emr-gauge-fill-danger { background: var(--color-danger); }
+
+.search-container { position: relative; }
+.preset-search-input { width: 100%; }
+.search-results {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: var(--modal-bg);
+  border: 1px solid rgba(96, 165, 250, 0.24);
+  border-radius: 12px;
+  max-height: 220px;
+  overflow-y: auto;
+  z-index: 100;
+  box-shadow: var(--shadow-lg);
+  padding: 6px;
+}
+.search-item {
+  padding: 9px 10px;
+  cursor: pointer;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+}
+.search-item + .search-item { margin-top: 4px; }
+.search-item:hover { background: var(--hover-bg); }
+.search-item.is-active {
+  background: var(--hover-bg);
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.3);
+}
+.search-item-name { font-weight: 500; display: flex; align-items: center; gap: 6px; }
+.search-item-info { font-size: 0.75rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+

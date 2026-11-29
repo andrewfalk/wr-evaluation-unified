@@ -1,0 +1,141 @@
+/* === 위자드 전체 흐름 스텝 인디케이터 === */
+.wizard-steps-full {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 10px 16px;
+  background: var(--bg-panel);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.wizard-group-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-light);
+  border-radius: 12px;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.wizard-step-compact {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 16px;
+  background: var(--card-bg);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+.wizard-step-compact:hover { background: var(--hover-bg); }
+.wizard-step-compact.active {
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+}
+.wizard-step-compact.done {
+  background: rgba(81,207,102,0.15);
+  color: #2b8a3e;
+  cursor: pointer;
+}
+[data-theme="dark"] .wizard-step-compact.done {
+  background: rgba(81,207,102,0.12);
+  color: #51cf66;
+}
+.wizard-step-compact .wizard-step-num {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--card-border);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.wizard-step-compact.active .wizard-step-num {
+  background: rgba(255,255,255,0.3);
+}
+.wizard-step-compact.done .wizard-step-num {
+  background: rgba(81,207,102,0.3);
+}
+
+/* === 위자드 하단 네비게이션 === */
+.wizard-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  padding: 12px 20px;
+  background: var(--bg-panel);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.wizard-nav-count {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+/* === 위자드 스텝 인디케이터 === */
+.wizard-steps {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.wizard-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 20px;
+  background: var(--card-bg);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  transition: all 0.2s;
+}
+.wizard-step.active {
+  background: var(--accent);
+  color: white;
+  font-weight: 600;
+}
+.wizard-step.done {
+  background: #28a745;
+  color: white;
+  cursor: pointer;
+}
+.wizard-step-num {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--card-border);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.wizard-step.active .wizard-step-num,
+.wizard-step.done .wizard-step-num {
+  background: rgba(255,255,255,0.3);
+}
+.wizard-step-label { font-weight: 500; }
+
+/* === 위자드 액션 버튼 === */
+.wizard-actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--card-border);
+}
+

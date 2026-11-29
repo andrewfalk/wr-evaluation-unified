@@ -1,0 +1,96 @@
+.preview-caption { margin: -4px 0 16px; font-size: 0.82rem; color: var(--text-muted); }
+.assessment-step-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 15px;
+  width: 100%;
+  min-width: 0;
+  align-items: stretch;
+}
+.assessment-panel,
+.assessment-preview-panel {
+  min-width: 0;
+}
+.assessment-preview-panel { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.report-preview {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 14px;
+  overflow: hidden;
+  height: 100%;
+  max-height: none;
+  background:
+    linear-gradient(180deg, rgba(59,130,246,0.05), rgba(255,255,255,0) 28%),
+    var(--card-bg);
+}
+.report-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(59,130,246,0.06);
+}
+.report-preview-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--accent-dark);
+}
+.report-preview-hint { font-size: 0.76rem; color: var(--text-muted); }
+
+/* ── 종합소견 직접 편집(오버라이드) ──────────────────────────────────────── */
+.report-preview-format-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  border-radius: 999px;
+  background: var(--accent-light);
+  color: var(--accent-dark);
+  vertical-align: middle;
+}
+.assessment-override-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 10px 16px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  background: var(--warning-light, #fff3cd);
+  color: var(--warning-dark, #856404);
+  border: 1px solid var(--warning, #ffc107);
+}
+.assessment-override-banner-danger {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+.assessment-edit-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.preview-textarea {
+  flex: 1 1 auto;
+  min-height: 300px;
+  padding: 20px 22px;
+  border: none;
+  outline: none;
+  resize: vertical;
+  font-family: inherit;
+  font-size: 0.85rem;
+  line-height: 1.75;
+  background: transparent;
+  color: var(--text-primary);
+}
+.preview-textarea:focus { background: var(--input-bg); }
+.preview-textarea[readonly] { color: var(--text-muted); cursor: not-allowed; }
+.assessment-override-hint { margin: 0 16px 12px; }
+
