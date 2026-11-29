@@ -30,6 +30,7 @@ src/app/                  # 앱 셸(App.tsx)·화면·라우터·모달
 src/core/                 # 공유 프레임워크 — src/modules를 import하지 않는다
 src/modules/<id>/         # 평가 모듈 6개, 등록 순서는 src/modules/index.ts
 src/platform/             # 웹/Electron 분기(bridge.ts) — window.electron은 여기서만
+src/styles/               # 전역 스타일 조각(tokens.css + base·screen·override) — 진입점 src/index.css
 packages/analytics-core/  # @wr/analytics-core — 모듈 계산·변수 카탈로그(클라이언트·서버 공유)
 shared/contracts/         # @wr/contracts — 클라이언트·서버 공유 zod 스키마
 server/src/routes/        # 인트라넷 서버 라우터 (통계는 server/src/stats/)
@@ -99,6 +100,8 @@ Patient = { id, phase, data: {
 - **구조 래칫** (`scripts/arch-baseline.json` ↔ `src/__tests__/architecture.ratchet.test.js`): 값은 줄어들기만 한다. 올리지 말고, 줄였으면 `node scripts/arch-metrics.mjs --lower`. core→modules import·`window.electron` 직접 참조·raw `fetch`는 0이다.
 - **TS 점진 전환**(로드맵 D3): 새 파일과 분할·수정하는 파일은 `.ts`/`.tsx`로. 새 `@ts-nocheck`는 `scripts/ts-ratchet.mjs`가 막는다.
 - **마이그레이션**: 머지된 `server/migrations/*.sql`은 고치지 않고 다음 번호로 추가한다(`verify:migrations-immutable`).
+- **스타일 조각 순서**: 전역 스타일은 `src/styles/`의 조각이고 순서는 `src/index.css`의 `@import` 목록이 정한다. 순서가 결과를 정하는 곳(반응형 블록 뒤의 기본 정의, 두 번 정의된 선택자)이 있으니 조각 순서를 바꾸거나 규칙을 다른 조각으로 옮기지 않는다(`verify:css-rules`). 화면 앞뒤 비교는 `npm run capture:ui`.
+- **색은 토큰으로**: 전역 색 토큰 정의는 `src/styles/tokens.css`에만 두고 CSS에는 `var(--역할)`로 쓴다. 직접 쓴 hex·`var()` fallback·`[data-theme]` 후손 규칙·정의 없는 변수는 래칫(`cssRawHex`·`cssVarFallbacks`·`cssThemeScopedRules`·`cssUndefinedVars`)이 늘지 못하게 막는다.
 - **공유 패키지**(`@wr/contracts`·`@wr/analytics-core`)를 바꾸면 테스트만으로 끝내지 말고 `npm run check`까지 돌린다(서버 tsc·Vite 빌드는 dist로 해석).
 - localStorage 키 접두사 `wrEvalUnified`(`src/core/storage/keys.ts`), 자세 이미지 `public/images/`(G1-G11), 직업 프리셋 `public/job-presets.json`, `index.html`은 프로젝트 루트(Vite 요구사항).
 
