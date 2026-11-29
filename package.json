@@ -23,6 +23,7 @@
     "prebuild:electron": "node scripts/prebuild-shared.mjs && node scripts/prebuild-analytics-core.mjs",
     "build:electron": "vite build --outDir dist/electron",
     "preview": "vite preview",
+    "capture:ui": "node scripts/ui-capture/capture.mjs",
     "preelectron:dev": "node scripts/prebuild-shared.mjs && node scripts/prebuild-analytics-core.mjs && node scripts/set-build-target.mjs standalone",
     "electron:dev": "npm run build:emr-helper && vite build --outDir dist/electron && electron .",
     "preelectron:dev:intranet": "node scripts/prebuild-shared.mjs && node scripts/prebuild-analytics-core.mjs && node scripts/set-build-target.mjs intranet",
