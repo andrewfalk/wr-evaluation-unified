@@ -60,8 +60,8 @@ const VIBRATION_OPTIONS = [
 ];
 
 export function DiseaseSpecificFields({ diagnosisId, selectedBkType, evaluation, onChange, onToggleMultiValue }) {
-  const branchRadioGroupClass = 'elbow-branch-radio-grid';
-  const branchRadioLabelClass = 'elbow-branch-radio-label';
+  const branchRadioGroupClass = 'ul-branch-radio-grid';
+  const branchRadioLabelClass = 'ul-branch-radio-label';
   const showBk2105PressureSource = evaluation.direct_pressure_level && evaluation.direct_pressure_level !== 'none';
   const showBk2103VibrationDetails = evaluation.vibration_exposure === 'present';
   const showBk2106PressureSource = evaluation.direct_pressure_level && evaluation.direct_pressure_level !== 'none';
@@ -159,9 +159,9 @@ export function DiseaseSpecificFields({ diagnosisId, selectedBkType, evaluation,
               onToggle={value => onToggleMultiValue('bk2103_vibration_tool_type', value)}
             />
             <div className="form-row">
-              <div className="form-group elbow-short-number-field">
+              <div className="form-group ul-short-number-field">
                 <label>진동 공구 1일 사용 시간</label>
-                <div className="elbow-input-with-unit">
+                <div className="ul-input-with-unit">
                   <input
                     type="number"
                     min="0"
@@ -169,7 +169,7 @@ export function DiseaseSpecificFields({ diagnosisId, selectedBkType, evaluation,
                     value={evaluation.bk2103_daily_vibration_hours}
                     onChange={e => onChange('bk2103_daily_vibration_hours', e.target.value)}
                   />
-                  <span className="elbow-input-unit">시간</span>
+                  <span className="ul-input-unit">시간</span>
                 </div>
               </div>
             </div>

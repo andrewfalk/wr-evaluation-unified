@@ -16,7 +16,6 @@ import {
 import { DiseaseSpecificFields } from './DiseaseSpecificFields';
 
 const ELBOW_EXPOSURE_FORM_CONFIG: UpperLimbExposureFormConfig = {
-  classPrefix: 'elbow',
   emptyDiagnosisName: '팔꿈치 상병',
   labels: {
     directLink: '병변 부위와 직접 연결되는 핵심 동작/자세가 있는가',

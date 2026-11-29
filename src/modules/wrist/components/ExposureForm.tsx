@@ -16,7 +16,6 @@ import {
 import { DiseaseSpecificFields } from './DiseaseSpecificFields';
 
 const WRIST_EXPOSURE_FORM_CONFIG: UpperLimbExposureFormConfig = {
-  classPrefix: 'wrist',
   emptyDiagnosisName: '손목 상병',
   labels: {
     directLink: '병변 부위와 직접 연결되는 핵심 작업/자세가 있는가',

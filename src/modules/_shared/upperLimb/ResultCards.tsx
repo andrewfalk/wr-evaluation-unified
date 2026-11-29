@@ -33,7 +33,6 @@ export interface UpperLimbResultSummary {
 }
 
 export interface UpperLimbResultCardConfig<S extends UpperLimbResultSummary> {
-  classPrefix: string;
   /** 상병 이름이 비었을 때(`팔꿈치 상병`·`손목 상병`). */
   emptyDiagnosisName: string;
   labels: {
@@ -50,28 +49,27 @@ export interface UpperLimbResultCardConfig<S extends UpperLimbResultSummary> {
   mergeGroups(summaries: S[]): S;
 }
 
-export function FlagPill({ flag, classPrefix }: { flag: UpperLimbFlagLike; classPrefix: string }) {
+export function FlagPill({ flag }: { flag: UpperLimbFlagLike }) {
   return (
-    <span className={`${classPrefix}-flag-pill tone-${flag.tone || 'neutral'}`} title={flag.description || ''}>
-      <span className={`${classPrefix}-flag-icon`}>{flag.icon}</span>
+    <span className={`ul-flag-pill tone-${flag.tone || 'neutral'}`} title={flag.description || ''}>
+      <span className={`ul-flag-icon`}>{flag.icon}</span>
       <span>{flag.label}</span>
     </span>
   );
 }
 
-export function MissingList({ title, items, classPrefix }: { title: string; items: string[] | undefined; classPrefix: string }) {
+export function MissingList({ title, items }: { title: string; items: string[] | undefined }) {
   if (!items || items.length === 0) return null;
 
   return (
     <div className="result-note">
       <strong>{title}</strong>
-      <div className={`${classPrefix}-note-list`}>{items.join(', ')}</div>
+      <div className={`ul-note-list`}>{items.join(', ')}</div>
     </div>
   );
 }
 
 export function SummaryCard<S extends UpperLimbResultSummary>({ summary, config }: { summary: S; config: UpperLimbResultCardConfig<S> }) {
-  const p = config.classPrefix;
   const diag: NonNullable<UpperLimbResultSummary['diagnosis']> = summary.diagnosis || {};
   const entry = (summary.entry || {}) as NonNullable<S['entry']>;
   const exposureTypes = config.formatExposureTypes(entry);
@@ -80,7 +78,7 @@ export function SummaryCard<S extends UpperLimbResultSummary>({ summary, config 
     : '확인된 위험 요인 없음';
 
   return (
-    <div className={`result-detail-card ${p}-summary-card`}>
+    <div className={`result-detail-card ul-summary-card`}>
       <div className="result-card-title">{diag.code || '-'} {diag.name || config.emptyDiagnosisName}</div>
       <div className="result-card-meta">
         {jobNameOrEmpty(summary.jobName)}
@@ -99,22 +97,22 @@ export function SummaryCard<S extends UpperLimbResultSummary>({ summary, config 
         <div className="result-metric-row"><span>{config.labels.shiftShare}</span><strong>{entry.shift_share_percent || '-'}%</strong></div>
       </div>
 
-      <div className={`${p}-flag-list`}>
+      <div className={`ul-flag-list`}>
         {summary.flagItems.length > 0
-          ? summary.flagItems.map(flag => <FlagPill key={flag.key} flag={flag} classPrefix={p} />)
+          ? summary.flagItems.map(flag => <FlagPill key={flag.key} flag={flag} />)
           : <span className="result-card-meta">표시할 신호 없음</span>}
       </div>
 
-      <MissingList title="입력 누락" items={summary.missingFields} classPrefix={p} />
+      <MissingList title="입력 누락" items={summary.missingFields} />
 
-      <div className={`report-preview ai-result-panel ${p}-summary-panel`}>
+      <div className={`report-preview ai-result-panel ul-summary-panel`}>
         <div className="report-preview-toolbar">
           <span className="report-preview-label">분석 정리</span>
         </div>
-        <div className={`preview-section ${p}-summary-copy`}>
+        <div className={`preview-section ul-summary-copy`}>
           <div>{summary.narrative}</div>
           <div><strong>{config.labels.riskFactors}</strong> {riskFactorSummary}</div>
-          <div className={`${p}-summary-conclusion`}><strong>종합평가</strong> {summary.riskFactorSentence}</div>
+          <div className={`ul-summary-conclusion`}><strong>종합평가</strong> {summary.riskFactorSentence}</div>
         </div>
       </div>
     </div>
@@ -122,7 +120,6 @@ export function SummaryCard<S extends UpperLimbResultSummary>({ summary, config 
 }
 
 export function BkGroupSummaryCard<S extends UpperLimbResultSummary>({ group, config }: { group: { bkType: string; summaries: S[] }; config: UpperLimbResultCardConfig<S> }) {
-  const p = config.classPrefix;
   const merged = config.mergeGroups(group.summaries);
   const representativeEntry = (merged.entry || {}) as NonNullable<S['entry']>;
   const exposureTypes = config.formatExposureTypes(representativeEntry);
@@ -137,7 +134,7 @@ export function BkGroupSummaryCard<S extends UpperLimbResultSummary>({ group, co
     .join(' / ');
 
   return (
-    <div className={`result-detail-card ${p}-summary-card`}>
+    <div className={`result-detail-card ul-summary-card`}>
       <div className="result-card-title">{config.bkLabels[group.bkType] || group.bkType}</div>
       <div className="result-card-meta">{diagSubtitle}</div>
 
@@ -148,22 +145,22 @@ export function BkGroupSummaryCard<S extends UpperLimbResultSummary>({ group, co
         <div className="result-metric-row"><span>{config.labels.shiftShare}</span><strong>{representativeEntry.shift_share_percent || '-'}%</strong></div>
       </div>
 
-      <div className={`${p}-flag-list`}>
+      <div className={`ul-flag-list`}>
         {merged.flagItems?.length > 0
-          ? merged.flagItems.map(flag => <FlagPill key={flag.key} flag={flag} classPrefix={p} />)
+          ? merged.flagItems.map(flag => <FlagPill key={flag.key} flag={flag} />)
           : <span className="result-card-meta">표시할 신호 없음</span>}
       </div>
 
-      <MissingList title="입력 누락" items={merged.missingFields} classPrefix={p} />
+      <MissingList title="입력 누락" items={merged.missingFields} />
 
-      <div className={`report-preview ai-result-panel ${p}-summary-panel`}>
+      <div className={`report-preview ai-result-panel ul-summary-panel`}>
         <div className="report-preview-toolbar">
           <span className="report-preview-label">분석 정리</span>
         </div>
-        <div className={`preview-section ${p}-summary-copy`}>
+        <div className={`preview-section ul-summary-copy`}>
           <div>{merged.narrative}</div>
           <div><strong>{config.labels.riskFactors}</strong> {riskFactorSummary}</div>
-          <div className={`${p}-summary-conclusion`}><strong>종합평가</strong> {merged.riskFactorSentence}</div>
+          <div className={`ul-summary-conclusion`}><strong>종합평가</strong> {merged.riskFactorSentence}</div>
         </div>
       </div>
     </div>
