@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 히스토그램 가로축 경계 라벨 배치 — 순수 함수. 라벨 "개수"가 아니라 각 라벨이 실제로 차지하는
 // 좌우 범위로 겹침을 판정한다(긴 라벨 12개는 실제 Chromium에서도 겹쳤다).
 //
@@ -12,6 +11,18 @@
 const DEFAULT_CHAR_WIDTH = 6.5; // 10px 축 라벨의 숫자·쉼표·점을 넉넉히 덮는 평균 폭(px)
 const DEFAULT_GAP = 8;
 
+export type EdgeLabelAnchor = 'start' | 'middle' | 'end';
+export interface EdgeLabelChoice { index: number; anchor: EdgeLabelAnchor }
+export interface EdgeLabelParams {
+  positions: number[];
+  labels: string[];
+  innerWidth: number;
+  marginLeft: number;
+  marginRight: number;
+  charWidth?: number;
+  gap?: number;
+}
+
 /**
  * @param {object} params
  * @param {number[]} params.positions  경계별 x 좌표(px, 플롯 안쪽 기준 — 첫 경계가 0)
@@ -23,28 +34,28 @@ const DEFAULT_GAP = 8;
  */
 export function chooseEdgeLabels({
   positions, labels, innerWidth, marginLeft, marginRight, charWidth = DEFAULT_CHAR_WIDTH, gap = DEFAULT_GAP,
-}) {
+}: EdgeLabelParams): EdgeLabelChoice[] {
   const n = labels.length;
   if (n === 0) return [];
   const last = n - 1;
 
-  const widthOf = (i) => labels[i].length * charWidth;
-  const anchorOf = (i) => {
+  const widthOf = (i: number) => labels[i].length * charWidth;
+  const anchorOf = (i: number): EdgeLabelAnchor => {
     const x = positions[i];
     const w = widthOf(i);
     if (x + w / 2 > innerWidth + marginRight) return 'end';
     if (x - w / 2 < -marginLeft) return 'start';
     return 'middle';
   };
-  const rangeOf = ({ index, anchor }) => {
+  const rangeOf = ({ index, anchor }: EdgeLabelChoice): [number, number] => {
     const x = positions[index];
     const w = widthOf(index);
     if (anchor === 'end') return [x - w, x];
     if (anchor === 'start') return [x, x + w];
     return [x - w / 2, x + w / 2];
   };
-  const conflict = (a, b) => rangeOf(b)[0] - rangeOf(a)[1] < gap;
-  const allClear = (sel) => {
+  const conflict = (a: EdgeLabelChoice, b: EdgeLabelChoice) => rangeOf(b)[0] - rangeOf(a)[1] < gap;
+  const allClear = (sel: EdgeLabelChoice[]) => {
     for (let j = 1; j < sel.length; j += 1) if (conflict(sel[j - 1], sel[j])) return false;
     return true;
   };
@@ -52,7 +63,7 @@ export function chooseEdgeLabels({
   if (n === 1) return [{ index: 0, anchor: anchorOf(0) }];
 
   for (let stride = 1; stride <= last; stride += 1) {
-    const indices = [];
+    const indices: number[] = [];
     for (let i = 0; i <= last; i += stride) indices.push(i);
     if (indices[indices.length - 1] !== last) indices.push(last);
     const selected = indices.map((index) => ({ index, anchor: anchorOf(index) }));

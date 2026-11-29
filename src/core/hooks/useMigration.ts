@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { useCallback, useState } from 'react';
 import {
   migrateToServer,
@@ -12,9 +11,20 @@ import { useWorkspaceLifetime } from '../../app/useWorkspaceLifetime';
 //
 // status: 'idle' | 'running' | 'done' | 'error'
 // result: null | { migrated, failed, alreadySynced } | { error }
-export function useMigration({ session, settings } = {}) {
-  const [status, setStatus] = useState('idle');
-  const [result, setResult] = useState(null);
+export type MigrationStatus = 'idle' | 'running' | 'done' | 'error';
+
+/** 이관 결과(localToServerMigrator.js — 타입 검사 꺼진 JS). 이 훅이 읽고 합치는 필드만 적는다. */
+export interface MigrationResult {
+  migrated?: unknown[];
+  alreadySynced?: unknown[];
+  failed?: unknown[];
+  presetResult?: unknown;
+  error?: unknown;
+}
+
+export function useMigration({ session, settings }: { session?: unknown; settings?: unknown } = {}) {
+  const [status, setStatus] = useState<MigrationStatus>('idle');
+  const [result, setResult] = useState<MigrationResult | null>(null);
   // 화면 수명(계정 전환 수정 AS-4) — 확인창을 기다리는 사이 화면이 내려갔으면 이관을 서버로 보내지 않는다.
   const { isAlive } = useWorkspaceLifetime();
 
@@ -41,7 +51,7 @@ export function useMigration({ session, settings } = {}) {
 
   // Retry only the previously-failed patients without re-collecting from storage.
   // Merges new successes into the existing result so the total counts stay accurate.
-  const retry = useCallback(async (failedPatients) => {
+  const retry = useCallback(async (failedPatients: unknown[]) => {
     if (status === 'running') return;
     setStatus('running');
     try {

@@ -1,4 +1,3 @@
-// @ts-nocheck
 // 범주형 기술통계 표시용 가공 — 요약 탭 표와 분포 탭 차트가 같은 선택값을 쓰도록 한 곳에서
 // 만든다(계획서 §6). 서버 결과는 세 가지 모양이다.
 //   - levels: 10명 이상 범주만(공개)
@@ -7,6 +6,26 @@
 //   - rawLevels: stats.export_limited_rows 권한자에게만 오는 원본(소수 범주 포함). 있으면 이걸
 //     쓰고 other는 무시한다 — rawLevels에는 "기타"로 합쳐진 범주가 이미 다 들어 있어서 둘을
 //     함께 더하면 중복 집계된다.
+import type { AnalyzeDiscreteLevel } from '@wr/contracts/stats';
+
+type LevelEntry = Pick<AnalyzeDiscreteLevel, 'level' | 'count' | 'proportion'>;
+interface OtherEntry { count: number; proportion: number }
+
+export interface DiscreteDisplayRow { key: string; label: string; count: number; proportion: number; merged: boolean }
+export interface DiscreteDisplayInput {
+  levels?: LevelEntry[] | null;
+  other?: OtherEntry | null;
+  rawLevels?: LevelEntry[] | null;
+  isOrdinal?: boolean;
+}
+export interface DiscreteDisplay {
+  isRaw: boolean;
+  hasOther: boolean;
+  tableRows: DiscreteDisplayRow[];
+  chartRows: DiscreteDisplayRow[];
+  /** 원본(rawLevels)일 때만 값이 있다 — 공개 결과는 서버가 계산한 row.mode를 쓴다. */
+  rawMode: AnalyzeDiscreteLevel['level'] | null | undefined;
+}
 
 export const TOP_LEVELS_IN_CHART = 20;
 // "기타"는 10명 미만 범주뿐 아니라, 합친 값을 10명 이상으로 맞추려고 서버가 함께 끌어온 공개
@@ -15,7 +34,7 @@ export const TOP_LEVELS_IN_CHART = 20;
 export const OTHER_LEVEL_LABEL = '기타 (공개 기준에 따라 병합한 범주 합계)';
 export const OTHER_LEVEL_CHART_LABEL = '기타(병합한 범주 합계)';
 
-function sumProportion(list) {
+function sumProportion(list: LevelEntry[]): number {
   return list.reduce((s, l) => s + l.proportion, 0);
 }
 
@@ -26,7 +45,7 @@ function sumProportion(list) {
 // row.mode는 "기타"로 합쳐진 공개 범주 기준이라 원본과 다를 수 있다(예: 한 사람이 반복 기록해
 // 소수 범주의 건수가 공개 범주보다 큰 경우). 순서형 rawLevels는 서버가 이미 심각도 순으로
 // 정렬해 보내므로 동점이면 첫 항목이 가장 낮은 등급이다.
-export function pickModeFromLevels(levels, isOrdinal) {
+export function pickModeFromLevels(levels: LevelEntry[] | null | undefined, isOrdinal?: boolean): AnalyzeDiscreteLevel['level'] | null {
   if (!levels || levels.length === 0) return null;
   const maxCount = Math.max(...levels.map((l) => l.count));
   const tied = levels.filter((l) => l.count === maxCount);
@@ -38,20 +57,12 @@ export function pickModeFromLevels(levels, isOrdinal) {
   })[0].level;
 }
 
-/**
- * @returns {{
- *   isRaw: boolean,
- *   hasOther: boolean,
- *   tableRows: Array<{ key: string, label: string, count: number, proportion: number, merged: boolean }>,
- *   chartRows: Array<{ key: string, label: string, count: number, proportion: number, merged: boolean }>,
- * }}
- */
-export function buildDiscreteDisplay({ levels, other, rawLevels, isOrdinal }) {
+export function buildDiscreteDisplay({ levels, other, rawLevels, isOrdinal }: DiscreteDisplayInput): DiscreteDisplay {
   const isRaw = Array.isArray(rawLevels);
   const shown = isRaw ? rawLevels : (levels ?? []);
   const effectiveOther = isRaw ? null : (other ?? null);
 
-  const toRow = (l, i) => ({
+  const toRow = (l: LevelEntry, i: number): DiscreteDisplayRow => ({
     key: `level-${i}`,
     label: String(l.level),
     count: l.count,
