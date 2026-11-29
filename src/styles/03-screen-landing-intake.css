@@ -1,0 +1,81 @@
+.landing-layout {
+  justify-content: center;
+  align-items: flex-start;
+  min-height: 100dvh;
+  height: auto;
+  overflow: visible;
+}
+.landing-panel,
+.intake-panel {
+  width: 100%;
+  max-width: 1400px;
+}
+.landing-panel {
+  flex: 1;
+  min-height: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+.intake-panel { max-width: 900px; }
+.landing-hero {
+  display: flex;
+  justify-content: center;
+  text-align: center;
+  margin-bottom: 20px;
+}
+.landing-hero-copy { align-items: center; max-width: 56rem; }
+.landing-title {
+  font-size: 1.5rem;
+  color: var(--text-primary);
+  margin: 0;
+}
+.landing-description {
+  color: var(--text-muted);
+  margin: 0;
+  font-size: 0.9rem;
+}
+.landing-user-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: var(--accent-subtle, rgba(37, 99, 235, 0.1));
+  border: 1px solid var(--accent, #2563eb);
+  border-radius: 999px;
+  font-size: 0.95rem;
+  margin-bottom: 12px;
+  align-self: center;
+}
+.landing-user-name {
+  font-weight: 600;
+  color: var(--accent, #2563eb);
+}
+.landing-user-role {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  background: var(--accent, #2563eb);
+  color: #fff;
+  border-radius: 999px;
+}
+.landing-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  margin-bottom: 20px;
+}
+.landing-action-btn {
+  padding: 12px 24px;
+  font-size: 1rem;
+}
+.intake-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.intake-title { font-size: 1.3rem; }
+.intake-description { font-size: 0.85rem; }

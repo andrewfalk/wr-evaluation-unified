@@ -1,0 +1,45 @@
+/* job-card 액션 버튼 */
+.job-card-actions { display: flex; gap: 6px; align-items: center; }
+.btn-outline { background: transparent; border: 1px solid var(--accent); color: var(--accent); }
+.btn-outline:hover { background: var(--accent-bg, rgba(59,130,246,0.1)); }
+.contents-wrapper { display: contents; }
+.dropdown-divider-top { border-top: 1px solid var(--border-color) !important; }
+
+.settings-modal { max-width: 720px; display: flex; flex-direction: column; gap: 16px; }
+.settings-section { margin-bottom: 0; }
+.settings-section-title { font-size: 0.9rem; font-weight: 700; color: var(--text-primary); margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--card-border); }
+.settings-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.settings-row label { font-size: 0.85rem; color: var(--text-secondary); min-width: 100px; }
+.settings-row input[type="text"], .settings-row input[type="password"] { flex: 1; padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.85rem; background: var(--input-bg); color: var(--text-primary); font-family: inherit; }
+.settings-row input[type="text"]:focus, .settings-row input[type="password"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,0.1); }
+.settings-row select { padding: 6px 10px; border: 1px solid var(--border-color); border-radius: 6px; font-size: 0.85rem; background: var(--input-bg); color: var(--text-primary); font-family: inherit; }
+.settings-row select:focus { outline: none; border-color: var(--accent); }
+.settings-help-text { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; }
+.settings-inline-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.settings-inline-hint { font-size: 0.75rem; color: var(--text-muted); }
+.settings-diagnostic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 12px; }
+.settings-diagnostic-item { padding: 10px 12px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--card-bg); }
+.settings-diagnostic-label { font-size: 0.72rem; color: var(--text-muted); margin-bottom: 4px; }
+.settings-diagnostic-value { font-size: 0.85rem; color: var(--text-primary); word-break: break-word; }
+.settings-diagnostic-card { margin-top: 12px; padding: 12px; border: 1px solid var(--card-border); border-radius: 12px; background: var(--card-bg); }
+.settings-diagnostic-card-title { font-size: 0.8rem; font-weight: 700; color: var(--text-primary); margin-bottom: 8px; }
+.settings-diagnostic-error { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--color-danger-bg); color: var(--color-danger); font-size: 0.8rem; }
+.ai-panel-shell { gap: 16px; }
+.ai-toolbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.ai-model-group { display: flex; flex-direction: column; gap: 6px; min-width: min(100%, 320px); }
+.ai-toolbar-label { font-size: 0.76rem; font-weight: 700; color: var(--text-secondary); letter-spacing: 0.02em; }
+.ai-model-select {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+.ai-status-card { text-align: center; padding: 20px 16px; background: var(--card-bg); border-radius: 12px; border: 1px solid var(--card-border); }
+.ai-status-text { color: var(--text-muted); }
+.ai-result-panel { max-height: 520px; }
+.ai-result-content { max-height: 460px; white-space: pre-wrap; }
+
+.module-check-copy { font-size: 0.8rem; color: var(--text-muted); }
+

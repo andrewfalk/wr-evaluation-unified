@@ -1,0 +1,32 @@
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+button, a, label, input, select, textarea { touch-action: manipulation; }
+body { font-family: 'Pretendard', 'Noto Sans KR', sans-serif; font-weight: 500; background: var(--bg-primary); min-height: 100vh; }
+
+.pattern-surface {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0) 30%),
+    var(--bg-panel);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: var(--shadow-md);
+}
+
+.pattern-surface-hero {
+  background:
+    radial-gradient(circle at top right, rgba(59,130,246,0.16), transparent 32%),
+    linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0) 30%),
+    var(--bg-panel);
+}
+
+.app-layout { display: flex; align-items: flex-start; max-width: 1800px; min-height: 100dvh; margin: 0 auto; padding: 20px; gap: 20px; }
+.app-boot-overlay {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100dvh;
+  background: var(--bg-primary);
+}
+.app-boot-box {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+

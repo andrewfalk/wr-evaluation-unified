@@ -1,0 +1,94 @@
+.main-area { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.header { background: var(--bg-panel); border-radius: 12px; padding: 15px 25px; margin-bottom: 15px; box-shadow: var(--shadow-md); }
+.header-title-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.header h1 { font-size: 1.3rem; color: var(--text-primary); }
+.header-meta { font-size: 0.75rem; color: var(--text-muted); font-weight: 500; }
+.header-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: flex-start; }
+.action-bar { justify-content: space-between; }
+.action-group { display: flex; gap: 8px; flex-wrap: wrap; }
+.action-group-emphasis { margin-left: auto; justify-content: flex-end; }
+.action-menu { position: relative; display: inline-block; }
+.action-menu .btn { width: 100%; }
+.integration-status { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--card-border); background: var(--card-bg); }
+.integration-status-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.integration-status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+.integration-status-time { font-size: 0.72rem; color: var(--text-muted); }
+.integration-status-detail { font-size: 0.78rem; color: var(--text-secondary); }
+.integration-status-local .integration-status-pill { background: var(--accent-light); color: var(--accent-dark); }
+.integration-status-checking .integration-status-pill { background: rgba(230, 119, 0, 0.12); color: var(--color-warning); }
+.integration-status-connected .integration-status-pill { background: var(--color-safe-bg); color: var(--color-safe); }
+.integration-status-mock .integration-status-pill { background: rgba(59,130,246,0.12); color: var(--accent-dark); }
+.integration-status-fallback { border-color: rgba(201, 42, 42, 0.2); background: var(--color-danger-bg); }
+.integration-status-fallback .integration-status-pill { background: rgba(201, 42, 42, 0.12); color: var(--color-danger); }
+.export-dropdown { position: absolute; top: 100%; right: 0; z-index: 100; background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); min-width: 130px; overflow: hidden; margin-top: 6px; }
+.export-dropdown button { display: block; width: 100%; padding: 8px 14px; border: none; background: none; text-align: left; font-size: 0.85rem; cursor: pointer; color: var(--text-primary); }
+.export-dropdown button:hover { background: var(--bg-hover); }
+.emr-progress-bar { position: relative; height: 32px; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; margin: 8px 0; }
+.emr-progress-inner { position: absolute; left: 0; top: 0; height: 100%; background: var(--accent-color); opacity: 0.18; transition: width 0.3s ease; }
+.emr-progress-text { position: relative; z-index: 1; display: flex; align-items: center; height: 100%; padding: 0 12px; font-size: 0.82rem; font-weight: 600; color: var(--text-primary); }
+.emr-progress-close { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; font-size: 1.1rem; cursor: pointer; color: var(--text-muted); z-index: 2; padding: 2px 6px; }
+.emr-progress-close:hover { color: var(--text-primary); }
+.main-content { flex: 1; min-height: 0; overflow: visible; width: 100%; }
+.main-content.main-content-dual { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.main-content.main-content-dual > .step-content-shell > * { min-width: 0; }
+.main-content.main-content-single { display: flex; }
+.main-content.main-content-single > .step-content-shell > .panel { width: 50%; }
+
+@media (max-width: 900px) {
+  .main-content.main-content-dual { grid-template-columns: 1fr; }
+  .main-content.main-content-single > .step-content-shell > .panel { width: 100%; }
+}
+@media (max-width: 900px) { .app-layout { flex-direction: column; } .sidebar { width: 100%; height: auto; flex-direction: row; flex-wrap: wrap; } .patient-list { flex-basis: 100%; max-height: 150px; } }
+
+.sidebar-toggle { display: none; }
+.sidebar-overlay { display: none; }
+
+.panel { background: var(--bg-panel); border-radius: 12px; padding: 24px; box-shadow: var(--shadow-md); color: var(--text-primary); min-width: 0; }
+.section { margin-bottom: 20px; color: var(--text-primary); }
+.section-title { font-size: 1rem; font-weight: 600; color: var(--text-primary); padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; gap: 8px; }
+.section-icon { width: 22px; height: 22px; background: var(--accent); border-radius: 6px; display: flex; align-items: center; justify-content: center; color: white; font-size: 11px; }
+.section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.section-title-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.section-title-row .section-title { margin-bottom: 0; }
+.spine-formula-badge {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  border-radius: 10px;
+  border: 1px solid;
+  cursor: help;
+  white-space: nowrap;
+}
+.spine-formula-badge.is-v513 {
+  background: rgba(34, 197, 94, 0.10);
+  border-color: rgba(34, 197, 94, 0.40);
+  color: rgb(21, 128, 61);
+}
+.spine-formula-badge.is-legacy {
+  background: rgba(234, 179, 8, 0.12);
+  border-color: rgba(234, 179, 8, 0.45);
+  color: rgb(133, 77, 14);
+}
+.section-description {
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+  margin: 0;
+}
+.section-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.form-section {
+  padding: 18px;
+  border-radius: 14px;
+}
+.form-section .section-title {
+  padding-bottom: 0;
+  border-bottom: none;
+}

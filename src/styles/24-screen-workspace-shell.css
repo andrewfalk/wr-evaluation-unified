@@ -1,0 +1,124 @@
+/* ── 스텝 콘텐츠 래퍼(StepContent.jsx) ───────────────────────────────────── */
+/* readOnly 여부와 무관하게 항상 같은 래퍼 요소를 렌더한다 — 잠금 상실 등으로 readOnly가
+   바뀔 때 루트 요소 구조가 달라지면 자식(AssessmentStep 등)이 재마운트되어 편집 중이던
+   draft가 통째로 사라진다. display: contents로 부모(.main-content 등)의 grid/flex 자식
+   자리는 차지하지 않으므로 두 상태의 레이아웃은 동일하다. */
+.step-content-shell {
+  display: contents;
+}
+
+/* ── Read-only mode (담당 아닌 환자 조회 시) ─────────────────────────────── */
+/* read-only-content는 .step-content-shell에 추가로 붙는 수식 클래스 — display:contents는
+   위에서 이미 상시 적용되므로 여기서는 시각 신호(약화·not-allowed)만 담당.
+   상호작용 차단은 StepContent.jsx의 capture-phase 이벤트 핸들러(click/keydown/input 등)가
+   담당한다 — 이전에는 HTML inert 속성을 썼으나 inert는 텍스트 선택(복사)과 스크롤까지
+   막아버려 제거함. 여기서는 시각적 약화 + 복사 허용만 담당. */
+.read-only-content {
+  display: contents;
+}
+.read-only-content > * {
+  opacity: 0.85;
+  user-select: text; /* 텍스트 복사는 허용 */
+}
+/* 어포던스(시각 신호)만 — pointer-events는 걸지 않는다: 텍스트 선택을 방해하지 않기 위함.
+   실제 차단은 StepContent.jsx의 capture 핸들러가 담당. */
+.read-only-content button,
+.read-only-content select,
+.read-only-content input[type="checkbox"],
+.read-only-content input[type="radio"] {
+  cursor: not-allowed;
+}
+/* data-readonly-allow 통로로 실제 클릭이 허용되는 조회 전용 버튼은 커서도 정상 표시 —
+   StepContent.jsx의 blockInteraction 예외 규칙과 짝을 이룬다. :not(:disabled) 예외 —
+   골격 검수 회수(disabled={ov.closed}) 등 그 자체로 비활성인 버튼은 not-allowed를 유지. */
+.read-only-content button[data-readonly-allow]:not(:disabled) {
+  cursor: pointer;
+}
+/* range는 드래그로 시각적 값 이동이 가능해 keydown/change 차단만으로 부족 — pointer-events로 차단 */
+.read-only-content input[type="range"] {
+  pointer-events: none;
+}
+.read-only-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  margin: 0 0 8px;
+  background: var(--warning-light, #fff3cd);
+  color: var(--warning-dark, #856404);
+  border: 1px solid var(--warning, #ffc107);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+/* ── Patient scope select ─────────────────────────────────────────────────── */
+.patient-scope-select {
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  background: var(--bg-secondary, #f5f5f5);
+  color: var(--text-primary, #333);
+  border: 1px solid var(--border-color, #ddd);
+  border-radius: 6px;
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+.patient-scope-select--sidebar {
+  width: 100%;
+  display: block;
+}
+.patient-others-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: var(--warning-light, #fff3cd);
+  color: var(--warning-dark, #856404);
+  border: 1px solid var(--warning, #ffc107);
+  white-space: nowrap;
+}
+.patient-unassigned-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: var(--bg-secondary, #f5f5f5);
+  color: var(--text-muted, #999);
+  border: 1px solid var(--border-color, #ddd);
+  white-space: nowrap;
+}
+.patient-unassigned-badge--warning {
+  background: var(--warning-light, #fff3cd);
+  color: var(--warning-dark, #856404);
+  border-color: var(--warning, #ffc107);
+}
+.patient-assignment-banner {
+  margin: 4px 8px 0;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  background: var(--warning-light, #fff3cd);
+  color: var(--warning-dark, #856404);
+  border: 1px solid var(--warning, #ffc107);
+  line-height: 1.4;
+}
+
+/* ── Account menu ─────────────────────────────────────────────────────────── */
+.account-menu { position: relative; }
+.account-menu-trigger { display: flex; align-items: center; gap: 6px; }
+.account-role-chip {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--accent-light);
+  color: var(--accent-dark);
+  line-height: 1.5;
+}
+.account-dropdown { min-width: 150px; }
+.account-dropdown button { white-space: nowrap; }
+
