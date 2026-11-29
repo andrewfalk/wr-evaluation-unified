@@ -166,5 +166,23 @@
   --login-accent: #60a5fa;
   --bg-secondary: #0f172a;
   --boot-box-bg: #1e293b;
+
+  /* 다크의 밝은 판 고치기(C10 P2-93c) — 기존 다크 관례(--color-*-bg처럼 옅은 반투명 면 + 밝은 글자), 판과 글자를 함께 */
+  --notice-warning-bg: rgba(255,192,120,0.1);
+  --notice-warning-text: #ffc078;
+  --notice-warning-border: #ffc078;
+  --error-panel-bg: rgba(255,107,107,0.1);
+  --error-text: #ff6b6b;
+  --risk-high-bg: rgba(255,107,107,0.1);
+  --risk-high-text: #ff6b6b;
+  --risk-medium-high-bg: rgba(255,192,120,0.1);
+  --risk-medium-high-text: #ffc078;
+  --risk-medium-low-bg: rgba(81,207,102,0.1);
+  --risk-medium-low-text: #51cf66;
+  --risk-low-bg: rgba(59,130,246,0.12);
+  --risk-low-text: #74b9ff;
+  --status-incomplete: #ff6b6b;
+  --status-incomplete-bg: rgba(255,107,107,0.1);
+  --status-complete-bg: rgba(81,207,102,0.1);
 }
 
