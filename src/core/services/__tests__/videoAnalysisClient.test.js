@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../httpClient', () => ({ requestJson: vi.fn(), requestBlob: vi.fn() }));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return { ...actual, requestJson: vi.fn(), requestBlob: vi.fn() };
+});
 
-import { requestJson, requestBlob } from '../httpClient';
+import { requestJson, requestBlob } from '../../api/client';
 import {
   createClip,
   createJob,

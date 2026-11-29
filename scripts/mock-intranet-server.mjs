@@ -345,7 +345,7 @@ async function handleAuthCsrf(req, res) {
     sendJson(res, 401, { code: 'NO_REFRESH_TOKEN', error: 'Refresh token cookie missing' });
     return;
   }
-  // Reissue wr_csrf so httpClient can read it for subsequent mutating requests.
+  // Reissue wr_csrf so the request client (src/core/api) can read it for subsequent mutating requests.
   sendJson(res, 200,
     { accessToken: MOCK_ACCESS_TOKEN, accessExpiresAt: MOCK_ACCESS_EXPIRES() },
     { 'Set-Cookie': setAuthCookies() },
@@ -354,7 +354,7 @@ async function handleAuthCsrf(req, res) {
 
 async function handleAuthLogin(_req, res) {
   // Accept any credentials — dev only.
-  // Planting wr_csrf here is essential: httpClient reads it as X-CSRF-Token header.
+  // Planting wr_csrf here is essential: the request client reads it as X-CSRF-Token header.
   sendJson(res, 200,
     { user: MOCK_USER, accessToken: MOCK_ACCESS_TOKEN, accessExpiresAt: MOCK_ACCESS_EXPIRES() },
     { 'Set-Cookie': setAuthCookies() },

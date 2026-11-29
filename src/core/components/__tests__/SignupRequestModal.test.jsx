@@ -7,11 +7,15 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SignupRequestModal } from '../SignupRequestModal.jsx';
 
-vi.mock('../../services/httpClient', () => ({
-  requestJson: vi.fn(),
-}));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return {
+    ...actual,
+    requestJson: vi.fn(),
+  };
+});
 
-import { requestJson } from '../../services/httpClient';
+import { requestJson } from '../../api/client';
 
 afterEach(() => { cleanup(); vi.mocked(requestJson).mockReset(); });
 

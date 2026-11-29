@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useEffect, useRef } from 'react';
-import { configureHttpClient } from '../services/httpClient';
+import { configureApiClient } from '../api/client';
 import { getCsrfToken } from '../utils/csrfCookie';
 import { normalizeSession } from '../auth/session';
 import { runRefreshWithBroadcast, onAuthBroadcast, broadcastLogout, authServerKeyOf } from '../auth/authChannel';
@@ -28,9 +28,9 @@ export function useAuthSync({ session, setSession, resetToLocalSession, getAuthE
   const sessionRef = useRef(session);
   useEffect(() => { sessionRef.current = session; }, [session]);
 
-  // Wire up httpClient's 401-refresh interceptor once at mount.
+  // Wire up the request client's 401-refresh interceptor once at mount.
   useEffect(() => {
-    configureHttpClient({
+    configureApiClient({
       // baseUrl comes from the original failed request so we always hit the
       // same server, even if session.apiBaseUrl is momentarily out of sync.
       onRefresh: ({ baseUrl: requestBaseUrl, forceCsrf = false } = {}) => {

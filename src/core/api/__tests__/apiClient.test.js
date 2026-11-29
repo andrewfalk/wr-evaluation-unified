@@ -1,4 +1,4 @@
-// src/core/api — 파이프라인 단위 테스트(REFACTORING_ROADMAP Phase 2 P2-16). 함수별 동작은 httpClient.test.js·T6이 덮는다.
+// src/core/api — 파이프라인 단위 테스트(REFACTORING_ROADMAP Phase 2 P2-16). 함수별 동작은 client.test.js·T6이 덮는다.
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../apiClient';
 import { ApiError, errorCodeOf, errorMessageOf } from '../errors';

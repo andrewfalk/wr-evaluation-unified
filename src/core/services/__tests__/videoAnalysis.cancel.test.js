@@ -2,9 +2,12 @@
 // 서버 요청을 이어 가지 않는다. shouldContinue를 주지 않으면 예전과 같다.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../httpClient', () => ({ requestJson: vi.fn(), requestBlob: vi.fn() }));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return { ...actual, requestJson: vi.fn(), requestBlob: vi.fn() };
+});
 
-import { requestJson } from '../httpClient';
+import { requestJson } from '../../api/client';
 import { pollJob } from '../videoAnalysisClient.js';
 import { runServerAnalysis } from '../videoAnalysisRun';
 

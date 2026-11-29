@@ -4,9 +4,12 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-vi.mock('../../services/httpClient', () => ({ requestJson: vi.fn() }));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return { ...actual, requestJson: vi.fn() };
+});
 
-import { requestJson } from '../../services/httpClient';
+import { requestJson } from '../../api/client';
 import { useOpsStatus } from '../useOpsStatus';
 
 const SESSION = { mode: 'intranet', apiBaseUrl: 'https://srv.test/' };

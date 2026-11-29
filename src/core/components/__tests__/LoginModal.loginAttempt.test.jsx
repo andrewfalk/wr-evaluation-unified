@@ -8,14 +8,18 @@ import { act, cleanup, render, screen, fireEvent, waitFor } from '@testing-libra
 
 await vi.hoisted(async () => (await import('../../../testing/fakeBroadcastChannel.js')).installFakeBroadcastChannel());
 
-vi.mock('../../services/httpClient', () => ({
-  requestJson: vi.fn(),
-  configureHttpClient: vi.fn(),
-}));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return {
+    ...actual,
+    requestJson: vi.fn(),
+    configureApiClient: vi.fn(),
+  };
+});
 
 import { AuthProvider, useAuth } from '../../auth/AuthContext.jsx';
 import { LoginModal } from '../LoginModal.jsx';
-import { requestJson } from '../../services/httpClient';
+import { requestJson } from '../../api/client';
 
 const responseOf = (id) => ({ user: { id, organizationId: 'org-1' }, accessToken: `tok-${id}`, accessExpiresAt: '2099-01-01T00:00:00.000Z' });
 

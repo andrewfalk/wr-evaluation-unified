@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 
 const requestJson = vi.fn();
-vi.mock('../../services/httpClient', () => ({ requestJson: (...a) => requestJson(...a) }));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return { ...actual, requestJson: (...a) => requestJson(...a) };
+});
 
 import { useServerConfig } from '../useServerConfig.js';
 

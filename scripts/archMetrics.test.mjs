@@ -39,7 +39,6 @@ describe('arch-metrics', () => {
   it('counts raw fetch calls outside the request layer only', () => {
     const src = "await fetch('/a');\nawait window.fetch('/b');\nthis.fetchAll();\nrefetch();\n// fetch('/c')\n";
     expect(scanFile('src/core/auth/x.js', src).rawFetch).toBe(1);
-    expect(scanFile('src/core/services/httpClient.js', src).rawFetch).toBeUndefined();
     expect(scanFile('src/core/api/apiClient.ts', src).rawFetch).toBeUndefined();
   });
 

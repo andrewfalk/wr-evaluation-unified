@@ -9,7 +9,7 @@ import {
 } from './session';
 import { authServerKeyOf, broadcastLogin, broadcastLogout } from './authChannel';
 import { INITIAL_WORKSPACE, nextWorkspace, workspaceOwnerOf } from './workspaceOwner';
-import { requestJson } from '../services/httpClient';
+import { requestJson } from '../api/client';
 import { clearAllLockTokens } from '../services/lockTokenStore';
 import { resetIntegrationStatus } from '../services/integrationStatus';
 import { verifyStoredSession } from '../api/authApi';
@@ -73,7 +73,7 @@ export function AuthProvider({ children }) {
     // refreshedAt on every call, so replacing an equivalent local session still
     // changes its identity, and anything keyed on the session object re-runs.
     // That turns a single auth failure into an unbounded request loop: a probe
-    // 401s → httpClient auto-refreshes → the refresh fails → onLogout lands here
+    // 401s → the request client auto-refreshes → the refresh fails → onLogout lands here
     // → a new session object re-triggers the probe → repeat as fast as the network
     // allows. Reusing the object makes setSessionState a no-op (Object.is bailout),
     // so the cycle terminates after one pass.
@@ -234,7 +234,7 @@ export function AuthProvider({ children }) {
   // Calls /api/auth/logout with an explicit session snapshot. Local session
   // state is left untouched — callers decide when (or whether) to reset.
   //
-  // _retry: true skips httpClient's 401-refresh-and-retry interceptor.
+  // skipAuthRefresh: true skips the request client's 401-refresh-and-retry interceptor.
   // /api/auth/logout authenticates via the refresh cookie, not the Bearer
   // access token (see server/src/routes/auth.ts), so it works even with an
   // expired access token and never needs a refresh first. Letting it through
@@ -266,7 +266,7 @@ export function AuthProvider({ children }) {
           method: 'POST',
           session: snap,
           signal: controller.signal,
-          _retry: true,
+          skipAuthRefresh: true,
         }),
         raceTimeout,
         aborted,

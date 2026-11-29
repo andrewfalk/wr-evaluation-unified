@@ -1,6 +1,6 @@
-// T6 — httpClient blob 계열 특성화(REFACTORING_ROADMAP Phase 2 P2-08). C2(P2-16)가 401-refresh·CSRF 재시도·
+// T6 — 요청 클라이언트(src/core/api/client) blob 계열 특성화(REFACTORING_ROADMAP Phase 2 P2-08). C2(P2-16)가 401-refresh·CSRF 재시도·
 // 에러 추출을 apiClient 파이프라인 한 벌로 합칠 때 requestBlob(GET)·requestBlobPost(POST)의 함수별 차이를 그대로
-// 옵션으로 보존하는지 지킨다. 기존 httpClient.test.js(requestJson CSRF·requestBlobPost 성공·로컬 세션)는 그대로 둔다.
+// 옵션으로 보존하는지 지킨다. 기존 client.test.js(requestJson CSRF·requestBlobPost 성공·로컬 세션)는 그대로 둔다.
 //
 // 지금의 차이(그대로 얼림):
 //   requestBlob     — 헤더는 세션 헤더만(Content-Type·CSRF 없음), 404 → null, 그 밖의 실패는 본문을 읽지 않고
@@ -8,7 +8,7 @@
 //   requestBlobPost — JSON 본문 + CSRF, 실패 본문의 error.message / error(문자열)를 메시지로, 403 CSRF_INVALID는
 //                     forceCsrf refresh 뒤 1회 재시도, 404도 오류.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { configureHttpClient, requestBlob, requestBlobPost } from '../httpClient.js';
+import { configureApiClient, requestBlob, requestBlobPost } from '../client';
 
 const blob = (text = 'bin') => new Blob([text]);
 const res = (status, { json, blobValue } = {}) => ({
@@ -27,7 +27,7 @@ beforeEach(() => {
   globalThis.fetch = vi.fn();
   onRefresh = vi.fn(async () => REFRESHED);
   onLogout = vi.fn();
-  configureHttpClient({ onRefresh, onLogout });
+  configureApiClient({ onRefresh, onLogout });
   globalThis.document = { cookie: 'wr_csrf=csrf-1' };
 });
 

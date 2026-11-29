@@ -1,6 +1,6 @@
 // 요청 계층 오류 — REFACTORING_ROADMAP Phase 2 C2(P2-16).
 //
-// ApiError는 예전 httpClient가 던지던 `new Error(message)` + `status`·`data`·`retryable`과 **같은 모양**이다:
+// ApiError는 예전 요청 모듈이 던지던 `new Error(message)` + `status`·`data`·`retryable`과 **같은 모양**이다:
 // 메시지·자기 속성(status, data는 있던 경우에만, retryable은 true일 때만)·name('Error')이 그대로라 기존 호출부의
 // `err.status`·`err.data?.code`·`toMatchObject` 판정이 바뀌지 않는다. 덧붙인 것은 `instanceof ApiError`와 읽기 전용
 // `code` 게터(서버 본문의 code 또는 error.code — 자기 속성이 아니라 기존 객체 비교에 영향 없음)뿐이다.

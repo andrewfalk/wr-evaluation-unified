@@ -19,8 +19,7 @@
  *       (src/platform/bridge.ts, P2-10). Target 0 at P2-15.
  *   coreToModulesImports — import/export-from/import() lines in src/core/** whose specifier
  *       resolves into src/modules/. Target 0 at P2-63 (C7-a: the report/EMR narrative moves into the modules).
- *   rawFetch — `fetch(` calls outside the request layer (src/core/services/httpClient.js,
- *       src/core/api/**). Target 0 at P2-17.
+ *   rawFetch — `fetch(` calls outside the request layer (src/core/api/**). Target 0 at P2-17.
  *   webStorageFiles — product files touching localStorage/sessionStorage outside the storage
  *       registry (src/core/storage/**). Allowed list fixed at P2-18.
  *   cssRawHex — #rgb…#rrggbbaa literals in src/**\/*.css declarations other than custom-property definitions
@@ -66,7 +65,7 @@ const SRC = path.join(ROOT, 'src');
 const CODE_EXT = new Set(['.js', '.jsx', '.ts', '.tsx']);
 
 const BRIDGE_FILES = new Set(['src/platform/bridge.ts']);
-const REQUEST_LAYER = (rel) => rel === 'src/core/services/httpClient.js' || rel.startsWith('src/core/api/');
+const REQUEST_LAYER = (rel) => rel.startsWith('src/core/api/');
 const STORAGE_LAYER = (rel) => rel.startsWith('src/core/storage/');
 const PLATFORM_LAYER = (rel) => rel.startsWith('src/platform/');
 const PATIENT_STORE_LAYER = (rel) => rel.startsWith('src/core/state/');

@@ -2,7 +2,7 @@
 // 영상 분석 서버 API 클라이언트 (6.0-4). analysisClient.js의 형제 — 플랫폼 분기.
 // 영상 분석은 사실상 인트라넷 기능: 인트라넷에서만 서버 호출, 그 외(electron standalone/web)는
 // 미지원 stub(§8.2). 실제 업로드(multipart)는 M3에서 추가된다.
-import { requestJson, requestMultipart, requestBlob } from './httpClient';
+import { requestJson, requestMultipart, requestBlob } from '../api/client';
 
 import { hasIntranetSession, resolveApiBaseUrl } from '../../platform/dataMode';
 function getBaseUrl(session, settings) {
@@ -163,7 +163,7 @@ export async function pollJob(jobId, { session, settings } = {}, {
 // 검수용 골격 overlay(6.0-8): 서버가 sha256+계약 검증한 keypoints를 반환.
 // → { jobId, clipId, targetTrackId, keypoints }. UI는 payload만으로 그릴 수 있다(별도 조회 불필요).
 // artifact가 없으면(검수 종료/미산출) 서버는 404 OVERLAY_NOT_AVAILABLE → 여기서 null로 흡수(호출부 fallback).
-// httpClient의 requestJson은 non-2xx에서 err.status·err.data만 붙인다(err.code 없음) → status+data로 판별.
+// 요청 클라이언트의 requestJson은 non-2xx에서 err.status·err.data만 붙인다(err.code 없음) → status+data로 판별.
 export async function fetchOverlay(jobId, { session, settings } = {}) {
   ensureIntranet(session);
   try {

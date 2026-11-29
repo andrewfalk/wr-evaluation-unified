@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// 요청 신원 고정(계정 전환 수정 AS-1) — 실제 AuthProvider + useAuthSync + httpClient 배선.
+// 요청 신원 고정(계정 전환 수정 AS-1) — 실제 AuthProvider + useAuthSync + 요청 클라이언트(src/core/api) 배선.
 // 계정이 바뀐 직후(렌더·effect가 아직 돌기 전)에 끝난 이전 계정의 인증 갱신도 이전 계정 요청을 다시 보내지 않는다.
 // 현재 세션 getter가 AuthContext의 동기 ref를 읽어야 한다(useAuthSync의 effect로 갱신되는 ref는 늦다).
 import { StrictMode } from 'react';
@@ -16,7 +16,7 @@ vi.mock('../../utils/csrfCookie', () => ({
 
 import { AuthProvider, useAuth } from '../AuthContext.jsx';
 import { useAuthSync } from '../../hooks/useAuthSync.js';
-import { configureHttpClient, requestJson } from '../../services/httpClient';
+import { configureApiClient, requestJson } from '../../api/client';
 
 const SERVER = 'https://srv';
 const userOf = (id) => ({ id, organizationId: 'org-1' });
@@ -33,7 +33,7 @@ function useHarness() {
 
 afterEach(() => {
   cleanup();
-  configureHttpClient({ onRefresh: null, onLogout: null, getCurrentSession: null });
+  configureApiClient({ onRefresh: null, onLogout: null, getCurrentSession: null });
   localStorage.clear();
   vi.unstubAllGlobals();
 });

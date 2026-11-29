@@ -116,7 +116,7 @@ export function usePatientLock({ activeId, activePatient, session, settings }) {
       const token = getLockToken(activeId);
       if (!token) return; // 토큰이 이미 없으면(예: 강제 release) 조용히 종료 — 재시도 없음.
       try {
-        const result = await renewPatientLock(serverId, token, { session, settings });
+        const result = /** @type {{ expiresAt: string, ttlMs?: number }} */ (await renewPatientLock(serverId, token, { session, settings }));
         if (generationRef.current !== myGeneration) return;
         setLockToken(activeId, token, result.expiresAt);
         heldLeaseRef.current = { activeId, token };
@@ -273,7 +273,7 @@ export function usePatientLock({ activeId, activePatient, session, settings }) {
     const myGeneration = generationRef.current;
     setLockState(prev => ({ ...prev, status: 'acquiring' }));
     try {
-      const result = await forcePatientLock(serverId, clientInstanceIdRef.current, { session, settings });
+      const result = /** @type {{ leaseToken: string, expiresAt: string, ttlMs?: number }} */ (await forcePatientLock(serverId, clientInstanceIdRef.current, { session, settings }));
       if (generationRef.current !== myGeneration) return { ok: false };
       setLockToken(activeId, result.leaseToken, result.expiresAt);
       heldLeaseRef.current = { activeId, token: result.leaseToken };

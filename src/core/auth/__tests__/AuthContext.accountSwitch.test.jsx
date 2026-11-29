@@ -9,10 +9,14 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 // 'wr-auth' 채널이 다른 테스트 파일과 섞이지 않도록 authChannel을 불러오기 전에 가짜 채널을 설치한다.
 await vi.hoisted(async () => (await import('../../../testing/fakeBroadcastChannel.js')).installFakeBroadcastChannel());
 
-vi.mock('../../services/httpClient', () => ({
-  requestJson: vi.fn(),
-  configureHttpClient: vi.fn(),
-}));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return {
+    ...actual,
+    requestJson: vi.fn(),
+    configureApiClient: vi.fn(),
+  };
+});
 vi.mock('../../api/authApi', () => ({
   verifyStoredSession: vi.fn(),
   renewCsrf: vi.fn(),
@@ -23,7 +27,7 @@ import { AuthProvider, useAuth } from '../AuthContext.jsx';
 import { useAuthSync } from '../../hooks/useAuthSync.js';
 import { useAppSettings } from '../../hooks/useAppSettings.js';
 import { saveStoredSession } from '../session';
-import { requestJson } from '../../services/httpClient';
+import { requestJson } from '../../api/client';
 import { verifyStoredSession } from '../../api/authApi';
 import { getLockToken, setLockToken } from '../../services/lockTokenStore';
 import { getIntegrationStatus, markRemoteIntegrationStatus } from '../../services/integrationStatus';

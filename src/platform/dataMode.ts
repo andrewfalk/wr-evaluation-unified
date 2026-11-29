@@ -31,7 +31,7 @@ export function hasIntranetSession(session?: SessionLike | null): boolean {
 
 /**
  * ③ 401-refresh 자격 — 모드를 밝히지 않은 세션(또는 세션 없음)은 예전 동작대로 자격 있음, 'local'만 제외.
- * httpClient 전용: 로컬 세션의 인증 실패는 refresh로 고칠 수 없고, 실패한 refresh가 onLogout → 재요청 순환을 만든다.
+ * 요청 클라이언트(src/core/api) 전용: 로컬 세션의 인증 실패는 refresh로 고칠 수 없고, 실패한 refresh가 onLogout → 재요청 순환을 만든다.
  */
 export function isRefreshEligible(session?: SessionLike | null): boolean {
   return !session?.mode || session.mode === 'intranet';
@@ -66,7 +66,7 @@ export function resolveDataMode(context: DataModeContext = {}): DataMode {
   return isIntranetContext(context) ? 'intranet-pending' : 'local';
 }
 
-/** 앞뒤 공백과 끝의 "/" 하나를 지운다(httpClient·useAppSettings·integrationStatus의 normalizeBaseUrl과 같은 식). */
+/** 앞뒤 공백과 끝의 "/" 하나를 지운다(요청 클라이언트·useAppSettings·integrationStatus의 normalizeBaseUrl과 같은 식). */
 export function normalizeBaseUrl(baseUrl: string | null | undefined = ''): string {
   return String(baseUrl || '').trim().replace(/\/$/, '');
 }

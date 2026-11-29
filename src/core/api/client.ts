@@ -1,5 +1,5 @@
 // 앱 전체가 쓰는 요청 클라이언트 인스턴스 — REFACTORING_ROADMAP Phase 2 C2(P2-16).
-// 401 refresh·로그아웃 처리기는 부팅 때 useAuthSync가 configureApiClient()로 꽂는다(예전 configureHttpClient).
+// 401 refresh·로그아웃 처리기는 부팅 때 useAuthSync가 configureApiClient()로 꽂는다(예전 configureApiClient).
 import { buildSessionHeaders } from '../auth/session';
 import { getCsrfToken } from '../utils/csrfCookie';
 import { createApiClient, type ApiClientHandlers, type RequestOptions, type ResponseEnvelope, type SessionLike } from './apiClient';

@@ -1,7 +1,8 @@
 import { useCallback, useEffect } from 'react';
-import { requestJson } from '../services/httpClient';
+import { requestJson } from '../api/client';
 import { resolveApiBaseUrl } from '../../platform/dataMode';
 import type { SessionLike } from '../../platform/dataMode';
+import type { SessionLike as ApiSessionLike } from '../api/apiClient';
 import { useAsync } from './useAsync';
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -37,7 +38,7 @@ export interface OpsStatusBanner {
 }
 
 const requestBackupStatus = (session: SessionLike | null | undefined) =>
-  requestJson('/api/admin/ops/backup-status', { baseUrl: resolveApiBaseUrl({ session }), session });
+  requestJson('/api/admin/ops/backup-status', { baseUrl: resolveApiBaseUrl({ session }), session: session as ApiSessionLike }) as Promise<OpsBackupStatus | null>;
 
 export function useOpsStatus({ session, enabled = false }: UseOpsStatusArgs): OpsStatusBanner {
   // P2-19: 손으로 쓰던 opsStatus state + cancelled 플래그 → useAsync(늦은 응답·언마운트 뒤 응답은 버림).

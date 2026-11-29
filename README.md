@@ -481,6 +481,7 @@ wr-evaluation-unified/
 │   ├── styles/                         # 전역 스타일 조각(tokens.css + 화면별 조각, 순서는 index.css)
 │   ├── core/
 │   │   ├── moduleRegistry.js
+│   │   ├── api/                        # 요청 클라이언트 (apiClient·client·multipart·authApi — 401 refresh·CSRF 재시도)
 │   │   ├── auth/                       # AuthContext, authChannel, session
 │   │   ├── components/
 │   │   │   ├── LandingScreen, IntakeWizard, PatientSidebar, MainHeader, ...
@@ -503,7 +504,7 @@ wr-evaluation-unified/
 │   │   │   ├── presetRepository, patientRecords, workspaceRepository
 │   │   │   ├── patientServerRepository, intranetWorkspaceRepository
 │   │   │   ├── patientConflictResolution, localToServerMigrator
-│   │   │   ├── httpClient, analysisClient, integrationStatus
+│   │   │   ├── analysisClient, integrationStatus
 │   │   │   ├── videoAnalysisClient, videoAnalysisRun, videoServerApply
 │   │   │   └── videoValidation*, videoViewpoint*, videoProvenance
 │   │   ├── utils/

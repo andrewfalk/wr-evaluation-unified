@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { useState } from 'react';
-import { requestJson } from '../services/httpClient';
+import { requestJson } from '../api/client';
 
 const ROLE_LABELS = { doctor: '의사', nurse: '간호사', staff: '직원' };
 
@@ -27,7 +27,7 @@ export function SignupRequestModal({ apiBaseUrl = '', onClose }) {
           requestedRole,
           ...(note.trim() ? { note: note.trim() } : {}),
         },
-        _retry: true,
+        skipAuthRefresh: true,
       });
       setDone(true);
     } catch (err) {

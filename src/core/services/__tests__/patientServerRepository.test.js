@@ -23,11 +23,15 @@ import {
 import { setLockToken, clearAllLockTokens } from '../lockTokenStore.js';
 import { canEditPatient } from '../../utils/patientOwnership.js';
 
-vi.mock('../httpClient.js', () => ({
-  requestJson: vi.fn(),
-}));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return {
+    ...actual,
+    requestJson: vi.fn(),
+  };
+});
 
-import { requestJson } from '../httpClient.js';
+import { requestJson } from '../../api/client';
 
 // ---------------------------------------------------------------------------
 // Fixtures

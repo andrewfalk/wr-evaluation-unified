@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { requestJson } from './httpClient';
+import { requestJson } from '../api/client';
 
 import { isIntranetContext, resolveApiBaseUrl } from '../../platform/dataMode';
 const listeners = new Set();

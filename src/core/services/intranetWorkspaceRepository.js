@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { requestJson } from './httpClient';
+import { requestJson } from '../api/client';
 import { migratePatientRecords } from './patientRecords';
 import { getDeviceId } from '../utils/storage';
 import { completionReportFields } from '../utils/patientCompletion';

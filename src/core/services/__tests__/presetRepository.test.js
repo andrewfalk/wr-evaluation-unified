@@ -8,11 +8,12 @@ import {
   saveCustomPreset,
 } from '../presetRepository.js';
 
-vi.mock('../httpClient.js', () => ({
-  requestJson: vi.fn(),
-}));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return { ...actual, requestJson: vi.fn() };
+});
 
-import { requestJson } from '../httpClient.js';
+import { requestJson } from '../../api/client';
 
 const INTRANET = { mode: 'intranet', user: { id: 'u1' }, apiBaseUrl: 'http://x' };
 const LOCAL = { mode: undefined, user: { id: 'u1' } };

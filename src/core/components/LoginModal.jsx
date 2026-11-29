@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { requestJson } from '../services/httpClient';
+import { requestJson } from '../api/client';
 import { hasBridge } from '../../platform/bridge';
 import { SignupRequestModal } from './SignupRequestModal';
 
@@ -54,7 +54,7 @@ export function LoginModal({ apiBaseUrl = '', onBeforeLogin, onPendingChange }) 
         baseUrl: apiBaseUrl,
         method: 'POST',
         body: { loginId: loginId.trim(), password, rememberMe: !electron && rememberMe },
-        _retry: true, // login 401 = wrong credentials, not token expiry — skip refresh interceptor
+        skipAuthRefresh: true, // login 401 = wrong credentials, not token expiry — skip refresh interceptor
         ...(attempt ? { signal: attempt.signal } : {}),
       });
       if (!mountedRef.current) return;

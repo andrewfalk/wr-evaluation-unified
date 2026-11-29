@@ -1,10 +1,13 @@
-// PR2 §9 — statsRepository.js가 실제로 @wr/contracts 스키마로 safeParse하는지, httpClient의
+// PR2 §9 — statsRepository.js가 실제로 @wr/contracts 스키마로 safeParse하는지, 요청 클라이언트의
 // 어떤 함수를 어떤 인자로 호출하는지 검증한다.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const requestJson = vi.fn();
 const requestBlobPost = vi.fn();
-vi.mock('../httpClient', () => ({ requestJson: (...a) => requestJson(...a), requestBlobPost: (...a) => requestBlobPost(...a) }));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return { ...actual, requestJson: (...a) => requestJson(...a), requestBlobPost: (...a) => requestBlobPost(...a) };
+});
 
 import {
   fetchStatsCatalog,

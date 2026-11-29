@@ -7,13 +7,17 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LoginModal } from '../LoginModal.jsx';
 
-vi.mock('../../services/httpClient', () => ({
-  requestJson: vi.fn().mockResolvedValue({
-    user: { id: 'user-1', name: 'Dr. Kim', role: 'doctor' },
-    accessToken: 'tok',
-    accessExpiresAt: new Date().toISOString(),
-  }),
-}));
+vi.mock('../../api/client', async () => {
+  const actual = await vi.importActual('../../api/client');
+  return {
+    ...actual,
+    requestJson: vi.fn().mockResolvedValue({
+      user: { id: 'user-1', name: 'Dr. Kim', role: 'doctor' },
+      accessToken: 'tok',
+      accessExpiresAt: new Date().toISOString(),
+    }),
+  };
+});
 
 vi.mock('../../../platform/bridge', async () => {
   const actual = await vi.importActual('../../../platform/bridge');
@@ -24,7 +28,7 @@ vi.mock('../../auth/AuthContext', () => ({
   useAuth: () => ({ login: vi.fn() }),
 }));
 
-import { requestJson } from '../../services/httpClient';
+import { requestJson } from '../../api/client';
 import { hasBridge } from '../../../platform/bridge';
 
 afterEach(cleanup);

@@ -2,7 +2,7 @@
 //
 // /api/auth/logout authenticates via the refresh cookie, not the Bearer access
 // token (server/src/routes/auth.ts), so revokeServerSession() passes
-// `_retry: true` to skip httpClient's 401-refresh-and-retry interceptor
+// `skipAuthRefresh: true` to skip the request client's 401-refresh-and-retry interceptor
 // entirely — logout never needs, and must never trigger, a token refresh.
 //
 // This used to matter a lot: a refresh triggered by a 401 on /logout could
@@ -12,7 +12,7 @@
 // session created by a subsequent re-login. Skipping refresh removes the
 // whole race instead of trying to out-guard it.
 //
-// Uses the real AuthContext + httpClient + useAuthSync wiring (mirrors
+// Uses the real AuthContext + request client (src/core/api) + useAuthSync wiring (mirrors
 // App.jsx) with only `fetch` mocked, so this is a genuine end-to-end check
 // that logout doesn't touch the refresh machinery at all.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

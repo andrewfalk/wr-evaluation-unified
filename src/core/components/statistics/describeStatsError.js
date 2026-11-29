@@ -2,7 +2,7 @@
 import { purposeLabel, describeAllowedPurposes } from './purposeLabels';
 
 // PR2 §9 — 서버 에러 코드별 고정 안내 문구. statsRepository.js가 던지는 Error는
-// httpClient.js 관례대로 `.status`/`.data`를 달고 오므로, 그 `.data.code`(와 INVALID_RECIPE의
+// 요청 클라이언트(src/core/api) 관례대로 `.status`/`.data`를 달고 오므로, 그 `.data.code`(와 INVALID_RECIPE의
 // `.data.errors[]`)를 해석해 사용자가 실제로 무엇이 문제인지 알 수 있는 문장으로 바꾼다.
 // 1차 구현은 error.message를 그대로 노출해(예: "Request failed (400)") 계획서 §9가 요구한
 // 코드별 안내가 빠져 있었다 — 이 함수가 그 자리를 채운다.

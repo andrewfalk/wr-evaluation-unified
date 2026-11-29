@@ -1,7 +1,7 @@
 // @ts-nocheck
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { requestJson } from '../services/httpClient';
+import { requestJson } from '../api/client';
 import { intranetIdentityOf } from '../../platform/dataMode';
 
 export function ChangePasswordModal({ apiBaseUrl = '', onClose }) {
@@ -34,9 +34,9 @@ export function ChangePasswordModal({ apiBaseUrl = '', onClose }) {
         method: 'POST',
         session,
         body: { currentPassword, newPassword },
-        // No _retry: token expiry 401 → interceptor refreshes → retry (correct).
-        // Wrong password 401 → httpClient detects WRONG_CURRENT_PASSWORD code and throws directly,
-        // skipping refresh entirely (see httpClient.js WRONG_CURRENT_PASSWORD guard).
+        // No skipAuthRefresh: token expiry 401 → interceptor refreshes → retry (correct).
+        // Wrong password 401 → the request client detects WRONG_CURRENT_PASSWORD code and throws directly,
+        // skipping refresh entirely (see the wrongPasswordShortCircuit guard in src/core/api/apiClient.ts).
       });
       // 기다리는 사이 이 화면이 내려갔거나(계정 전환) 세션의 계정이 바뀌었으면 결과를 지금 세션에 섞지 않는다(AS-4).
       const currentIdentity = getSession ? intranetIdentityOf(getSession()) : submittedIdentity;

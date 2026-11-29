@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { requestJson } from './httpClient';
+import { requestJson } from '../api/client';
 import { isRedactedPatientRecord } from './patientRecords';
 import { requireSyncedServerId } from './videoAnalysisClient';
 import { getLockToken } from './lockTokenStore';
