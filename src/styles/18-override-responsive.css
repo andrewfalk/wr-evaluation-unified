@@ -91,12 +91,9 @@
   .assessment-editor-footer .btn { width: 100%; }
   .preview-tabs { padding: 8px 12px 0; overflow-x: auto; }
   .emr-gauge { padding: 8px 12px 0; }
-  .elbow-radio-grid-2 { grid-template-columns: 1fr; }
-  .elbow-branch-fields { grid-template-columns: 1fr; }
-  .elbow-branch-radio-grid { grid-template-columns: 1fr; }
-  .wrist-radio-grid-2 { grid-template-columns: 1fr; }
-  .wrist-branch-fields { grid-template-columns: 1fr; }
-  .wrist-branch-radio-grid { grid-template-columns: 1fr; }
+  .ul-radio-grid-2 { grid-template-columns: 1fr; }
+  .ul-branch-fields { grid-template-columns: 1fr; }
+  .ul-branch-radio-grid { grid-template-columns: 1fr; }
   .assessment-return-section { padding: 12px; margin-top: 12px; }
   .assessment-panel .section-description { display: none; }
   .assessment-return-textarea { min-height: 60px; font-size: 16px; }

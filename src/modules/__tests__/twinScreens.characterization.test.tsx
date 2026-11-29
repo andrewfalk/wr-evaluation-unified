@@ -136,8 +136,8 @@ function upperLimbRenderCases(cfg: UpperLimbCfg) {
   ];
 }
 
-function jobCard(container: HTMLElement, cfg: UpperLimbCfg): Element {
-  const card = container.querySelector(`.job-card.${cfg.prefix}-job-card`);
+function jobCard(container: HTMLElement, _cfg: UpperLimbCfg): Element {
+  const card = container.querySelector(`.job-card.ul-job-card`);
   if (!card) throw new Error('직력 카드 없음');
   return card;
 }

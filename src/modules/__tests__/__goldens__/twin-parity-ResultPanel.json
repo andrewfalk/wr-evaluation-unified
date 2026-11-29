@@ -49,18 +49,10 @@
   },
   {
     "elbow": [
-      "                <span key={flag.key} className={`twin-flag-pill tone-${flag.tone || 'neutral'}`} title={flag.description || ''}>"
+      "            <MissingList title=\"공통 시간적 선후관계 입력 누락\" items={calc.missingCommonFields} />"
     ],
     "wrist": [
-      "                <span key={flag.key} className={`elbow-flag-pill tone-${flag.tone || 'neutral'}`} title={flag.description || ''}>"
-    ]
-  },
-  {
-    "elbow": [
-      "            <MissingList classPrefix=\"twin\" title=\"공통 시간적 선후관계 입력 누락\" items={calc.missingCommonFields} />"
-    ],
-    "wrist": [
-      "            <MissingList classPrefix=\"twin\" title=\"시간적 선후관계 입력 누락\" items={calc.missingCommonFields} />"
+      "            <MissingList title=\"시간적 선후관계 입력 누락\" items={calc.missingCommonFields} />"
     ]
   },
   {

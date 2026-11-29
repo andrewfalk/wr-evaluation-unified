@@ -24,7 +24,7 @@ const REST_OPTIONS = [
 function TemporalSequenceSection({ temporalSequence, onChange }: { temporalSequence: WristTemporalSequence; onChange: (field: TemporalField, value: string) => void }) {
   return (
     <section className="section pattern-surface form-section">
-      <div className="section-header wrist-analysis-header">
+      <div className="section-header ul-analysis-header">
         <div className="section-title-row">
           <h2 className="section-title"><span className="section-icon">&#x1F4C5;</span>시간적 선후관계</h2>
           <p className="section-description">작업 변화와 증상 발생의 시간 흐름을 손목 모듈 전체에 공통으로 입력합니다.</p>
@@ -90,7 +90,6 @@ function TemporalSequenceSection({ temporalSequence, onChange }: { temporalSeque
 // 결과 카드(상병 요약·BK 묶음 요약·신호 알약·입력 누락)는 팔꿈치·손목 공용(_shared/upperLimb/ResultCards, P2-72b) — 이 모듈의
 // className 접두·라벨을 넘긴다. 패널 본문(시간적 선후관계·직업별 묶음)은 손목과 두 벌로 남는다(P2-71 twinParity가 지킨다).
 const CARD_CONFIG: UpperLimbResultCardConfig<DiagnosisSummary> = {
-  classPrefix: 'wrist',
   emptyDiagnosisName: '손목 상병',
   labels: { exposureTypes: '공통 노출 유형', shiftShare: '근무시간 비중', riskFactors: '업무관련성 위험 요인:' },
   bkLabels: BK_TYPE_LABELS,
@@ -119,18 +118,18 @@ export function WristResultPanel({ calc, temporalSequence, onTemporalChange }: W
         </div>
       </div>
 
-      <div className="result-panel wrist-result-panel">
-        <div className="wrist-result-spacing">
+      <div className="result-panel ul-result-panel">
+        <div className="ul-result-spacing">
           {calc.temporalFlagItems?.length > 0
             ? calc.temporalFlagItems.map(flag => (
-                <span key={flag.key} className={`elbow-flag-pill tone-${flag.tone || 'neutral'}`} title={flag.description || ''}>
+                <span key={flag.key} className={`ul-flag-pill tone-${flag.tone || 'neutral'}`} title={flag.description || ''}>
                   <span>{flag.label}</span>
                 </span>
               ))
             : <span className="result-card-meta">선후관계 확인되지 않음</span>
           }
           {calc.missingCommonFields?.length > 0 && (
-            <MissingList classPrefix="wrist" title="시간적 선후관계 입력 누락" items={calc.missingCommonFields} />
+            <MissingList title="시간적 선후관계 입력 누락" items={calc.missingCommonFields} />
           )}
         </div>
 

@@ -1,7 +1,6 @@
 // 팔꿈치·손목 공용 노출 입력 화면(REFACTORING_ROADMAP Phase 2 C8, P2-73b) — 직력 하나의 상병별 노출 입력(개별 카드 EntryCard,
-// 같은 BK 유형으로 묶인 상병의 묶음 카드 BkGroupCard). 두 모듈의 components/ExposureForm은 라벨·className 접두·빈 상병 이름·
+// 같은 BK 유형으로 묶인 상병의 묶음 카드 BkGroupCard). 두 모듈의 components/ExposureForm은 라벨·className 접두(C10 P2-94a에서 공용 `ul-`로 합침)·빈 상병 이름·
 // 힘 수준 낱말만 다른 같은 코드였다(로직 차이 없음 — 계획 K3). 모듈마다 다른 것은 config로 받는다:
-//   · classPrefix — 지금과 같은 className을 낸다(`elbow-…`·`wrist-…`, `.ul-` 통합은 C10)
 //   · labels — 개별 카드의 라벨 9곳·직력 카드 부제·힘 수준 'mild'('경미'/'경도')·비중립 자세 세부 라벨
 //     (묶음 카드의 문구는 두 모듈이 같아 여기 고정)
 //   · emptyDiagnosisName — 상병 이름이 비었을 때
@@ -80,7 +79,6 @@ export interface UpperLimbDiseaseSpecificFieldsProps {
 }
 
 export interface UpperLimbExposureFormConfig {
-  classPrefix: string;
   emptyDiagnosisName: string;
   labels: UpperLimbExposureFormLabels;
   bkTypeLabels: Record<string, string>;
@@ -232,7 +230,6 @@ interface BkGroupCardProps {
 }
 
 function BkGroupCard({ config, jobId, bkType, items, allGroups, onChangeEntry }: BkGroupCardProps) {
-  const p = config.classPrefix;
   const EXPOSURE_DETAIL_CONFIG = getExposureDetailConfig(config);
   const { DiseaseSpecificFields } = config;
   const representativeEntry = config.pickRepresentativeEntry(items);
@@ -291,13 +288,13 @@ function BkGroupCard({ config, jobId, bkType, items, allGroups, onChangeEntry }:
   };
 
   return (
-    <div className={`diagnosis-card ${p}-diagnosis-card`}>
+    <div className={`diagnosis-card ul-diagnosis-card`}>
       <div className="diagnosis-card-header">
         <div className="card-title-stack">
           <span className="diagnosis-card-title">{config.bkTypeLabels[bkType] || 'BK 유형 미선택'}</span>
           <span className="diagnosis-card-subtitle">{diagSubtitle}</span>
         </div>
-        <div className={`${p}-entry-badges`}>
+        <div className={`ul-entry-badges`}>
           <span className="diagnosis-module-badge">{items.length}개 상병 공통 입력</span>
           <span className={`job-badge ${representativeEntry.bkSelectionMode === 'manual' ? 'badge-medium-high' : 'badge-low'}`}>{selectionModeLabel}</span>
         </div>
@@ -342,7 +339,7 @@ function BkGroupCard({ config, jobId, bkType, items, allGroups, onChangeEntry }:
 
       {shouldShowExposureFields && (
         <>
-          <div className={`form-group ${p}-task-name-group`}>
+          <div className={`form-group ul-task-name-group`}>
             <label>문제 작업명</label>
             <input
               value={representativeEntry.main_task_name}
@@ -351,7 +348,7 @@ function BkGroupCard({ config, jobId, bkType, items, allGroups, onChangeEntry }:
             />
           </div>
 
-          <div className={`form-row ${p}-task-metrics-row`}>
+          <div className={`form-row ul-task-metrics-row`}>
             <div className="form-group">
               <label>1일 총시간(시간)</label>
               <input type="number" min="0" step="0.5" value={representativeEntry.daily_exposure_hours} onChange={e => patchAll({ daily_exposure_hours: e.target.value })} />
@@ -366,12 +363,12 @@ function BkGroupCard({ config, jobId, bkType, items, allGroups, onChangeEntry }:
             </div>
           </div>
 
-          <div className={`form-group ${p}-common-exposure-group`}>
+          <div className={`form-group ul-common-exposure-group`}>
             <div className="result-section-title">[질환 공통] 핵심 노출 지표</div>
             <div className="result-section-caption">체크한 항목만 아래에서 세부 정도를 선택합니다</div>
             <div className="checkbox-group">
               {config.exposureTypeOptions.map(option => (
-                <div key={option.value} className={`${p}-exposure-option`}>
+                <div key={option.value} className={`ul-exposure-option`}>
                   <label className="assessment-reason-option">
                     <input
                       type="checkbox"
@@ -381,15 +378,15 @@ function BkGroupCard({ config, jobId, bkType, items, allGroups, onChangeEntry }:
                     <span>{option.label}</span>
                   </label>
                   {(representativeEntry.exposure_types || []).includes(option.value) && EXPOSURE_DETAIL_CONFIG[option.value] && (
-                    <div className={`${p}-exposure-detail`}>
+                    <div className={`ul-exposure-detail`}>
                       <RadioGroup
                         label={EXPOSURE_DETAIL_CONFIG[option.value].label}
                         name={`${EXPOSURE_DETAIL_CONFIG[option.value].field}_${inputKey}`}
                         value={representativeEntry[EXPOSURE_DETAIL_CONFIG[option.value].field]}
                         options={EXPOSURE_DETAIL_CONFIG[option.value].options}
                         onChange={value => patchAll({ [EXPOSURE_DETAIL_CONFIG[option.value].field]: value })}
-                        groupClassName={EXPOSURE_DETAIL_CONFIG[option.value].twoByTwo ? `${p}-radio-grid-2` : ''}
-                        labelClassName={EXPOSURE_DETAIL_CONFIG[option.value].twoByTwo ? `${p}-radio-label-grid` : ''}
+                        groupClassName={EXPOSURE_DETAIL_CONFIG[option.value].twoByTwo ? `ul-radio-grid-2` : ''}
+                        labelClassName={EXPOSURE_DETAIL_CONFIG[option.value].twoByTwo ? `ul-radio-label-grid` : ''}
                       />
                     </div>
                   )}
@@ -403,10 +400,10 @@ function BkGroupCard({ config, jobId, bkType, items, allGroups, onChangeEntry }:
             <RadioGroup label="휴식 분포" name={`rest_distribution_${inputKey}`} value={representativeEntry.rest_distribution} options={REST_OPTIONS} onChange={value => patchAll({ rest_distribution: value })} />
           </div>
 
-          <div className={`result-detail-card ${p}-branch-card`}>
+          <div className={`result-detail-card ul-branch-card`}>
             <div className="result-section-title">질환별 세부 분기</div>
             <div className="result-section-caption">선택한 BK 유형에 따라 필요한 항목이 달라집니다</div>
-            <div className={`${p}-branch-fields`}>
+            <div className={`ul-branch-fields`}>
               <DiseaseSpecificFields
                 diagnosisId={inputKey}
                 selectedBkType={representativeEntry.selectedBkType}
@@ -436,7 +433,6 @@ interface EntryCardProps {
 }
 
 function EntryCard({ config, jobId, diagnosis, entry, onChangeEntry, allGroups }: EntryCardProps) {
-  const p = config.classPrefix;
   const EXPOSURE_DETAIL_CONFIG = getExposureDetailConfig(config);
   const { DiseaseSpecificFields } = config;
   const inputKey = `${jobId}_${diagnosis.id}`;
@@ -464,13 +460,13 @@ function EntryCard({ config, jobId, diagnosis, entry, onChangeEntry, allGroups }
   };
 
   return (
-    <div className={`diagnosis-card ${p}-diagnosis-card`}>
+    <div className={`diagnosis-card ul-diagnosis-card`}>
       <div className="diagnosis-card-header">
         <div className="card-title-stack">
           <span className="diagnosis-card-title">{diagnosis.code || '-'} {diagnosis.name || config.emptyDiagnosisName}</span>
           <span className="diagnosis-card-subtitle">방향: {getSideText(diagnosis.side)}</span>
         </div>
-        <div className={`${p}-entry-badges`}>
+        <div className={`ul-entry-badges`}>
           <span className="diagnosis-module-badge">{config.bkTypeLabels[entry.selectedBkType as string] || 'BK 유형 미선택'}</span>
           <span className={`job-badge ${entry.bkSelectionMode === 'manual' ? 'badge-medium-high' : 'badge-low'}`}>{selectionModeLabel}</span>
         </div>
@@ -521,7 +517,7 @@ function EntryCard({ config, jobId, diagnosis, entry, onChangeEntry, allGroups }
 
       {shouldShowExposureFields && (
         <>
-          <div className={`form-group ${p}-task-name-group`}>
+          <div className={`form-group ul-task-name-group`}>
             <label>문제 작업명</label>
             <input
               value={entry.main_task_name}
@@ -530,7 +526,7 @@ function EntryCard({ config, jobId, diagnosis, entry, onChangeEntry, allGroups }
             />
           </div>
 
-          <div className={`form-row ${p}-task-metrics-row`}>
+          <div className={`form-row ul-task-metrics-row`}>
             <div className="form-group">
               <label>{config.labels.dailyHours}</label>
               <input
@@ -565,12 +561,12 @@ function EntryCard({ config, jobId, diagnosis, entry, onChangeEntry, allGroups }
             </div>
           </div>
 
-          <div className={`form-group ${p}-common-exposure-group`}>
+          <div className={`form-group ul-common-exposure-group`}>
             <div className="result-section-title">{config.labels.commonExposureTitle}</div>
             <div className="result-section-caption">{config.labels.commonExposureCaption}</div>
             <div className="checkbox-group">
               {config.exposureTypeOptions.map(option => (
-                <div key={option.value} className={`${p}-exposure-option`}>
+                <div key={option.value} className={`ul-exposure-option`}>
                   <label className="assessment-reason-option">
                     <input
                       type="checkbox"
@@ -580,15 +576,15 @@ function EntryCard({ config, jobId, diagnosis, entry, onChangeEntry, allGroups }
                     <span>{option.label}</span>
                   </label>
                   {(entry.exposure_types || []).includes(option.value) && EXPOSURE_DETAIL_CONFIG[option.value] && (
-                    <div className={`${p}-exposure-detail`}>
+                    <div className={`ul-exposure-detail`}>
                       <RadioGroup
                         label={EXPOSURE_DETAIL_CONFIG[option.value].label}
                         name={`${EXPOSURE_DETAIL_CONFIG[option.value].field}_${inputKey}`}
                         value={entry[EXPOSURE_DETAIL_CONFIG[option.value].field]}
                         options={EXPOSURE_DETAIL_CONFIG[option.value].options}
                         onChange={value => patchEntry({ [EXPOSURE_DETAIL_CONFIG[option.value].field]: value })}
-                        groupClassName={EXPOSURE_DETAIL_CONFIG[option.value].twoByTwo ? `${p}-radio-grid-2` : ''}
-                        labelClassName={EXPOSURE_DETAIL_CONFIG[option.value].twoByTwo ? `${p}-radio-label-grid` : ''}
+                        groupClassName={EXPOSURE_DETAIL_CONFIG[option.value].twoByTwo ? `ul-radio-grid-2` : ''}
+                        labelClassName={EXPOSURE_DETAIL_CONFIG[option.value].twoByTwo ? `ul-radio-label-grid` : ''}
                       />
                     </div>
                   )}
@@ -614,10 +610,10 @@ function EntryCard({ config, jobId, diagnosis, entry, onChangeEntry, allGroups }
             />
           </div>
 
-          <div className={`result-detail-card ${p}-branch-card`}>
+          <div className={`result-detail-card ul-branch-card`}>
             <div className="result-section-title">{config.labels.branchTitle}</div>
             <div className="result-section-caption">{config.labels.branchCaption}</div>
-            <div className={`${p}-branch-fields`}>
+            <div className={`ul-branch-fields`}>
               <DiseaseSpecificFields
                 diagnosisId={inputKey}
                 selectedBkType={entry.selectedBkType}
@@ -658,12 +654,11 @@ export function UpperLimbExposureForm({
   errors,
   onChangeEntry,
 }: UpperLimbExposureFormProps) {
-  const p = config.classPrefix;
   const groups = config.groupDiagnosesByBkType(diagnoses, jobEvaluation);
   const groupCount = groups.length;
 
   return (
-    <div className={`job-card ${p}-job-card`}>
+    <div className={`job-card ul-job-card`}>
       <div className="job-card-header">
         <div className="card-title-stack">
           <span className="job-card-title">{formatJobTitle(jobIndex + 1, job.jobName)}</span>
@@ -674,7 +669,7 @@ export function UpperLimbExposureForm({
 
       {errors?.jobs && <div className="error-message">{errors.jobs}</div>}
 
-      <div className={`${p}-entry-grid`}>
+      <div className={`ul-entry-grid`}>
         {groups.map(group => {
           if (group.isGrouped) {
             return (
