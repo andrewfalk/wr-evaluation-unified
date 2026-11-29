@@ -35,6 +35,10 @@
   --notice-warning-border: #ffc107;
   --notice-error: #dc3545;
   --notice-success-border: #28a745;
+  /* 동기화 권한 거부 배너(작업 화면 인라인 스타일) */
+  --notice-denied-bg: #fde2e2;
+  --notice-denied-text: #9b1c1c;
+  --notice-denied-border: #f5b5b5;
   /* 상태 알림(관리자 처리 결과) */
   --status-success-bg: rgba(34,197,94,0.12);
   --status-success-text: #15803d;
