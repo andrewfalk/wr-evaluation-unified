@@ -64,6 +64,9 @@
   --swb-var-badge-text: #cbd5e1;
   --swb-sensitive-badge-bg: #334155;
   --swb-sensitive-badge-text: #cbd5e1;
+  /* 다크에서 읽기 어려운 상태 글자(C10 P2-93b) — 전역 다크 팔레트의 색 */
+  --swb-ok: #51cf66;
+  --swb-danger: #ff6b6b;
 }
 
 .swb-header {

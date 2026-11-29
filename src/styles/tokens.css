@@ -89,6 +89,9 @@
   --intake-issues-border: #f0ad4e;
   --form-warning-text: #e67700;
   --input-overridden-border: #667eea;
+  /* 척추 계산식 배지 글자(V5.13 · 이전 식) */
+  --formula-v513-text: rgb(21, 128, 61);
+  --formula-legacy-text: rgb(133, 77, 14);
   /* 종합소견 KLG 표시 */
   --klg-label-text: #e67700;
   /* 프리셋 출처 표시(내 프리셋 · 조직 공유) */
@@ -148,5 +151,20 @@
   --klg-label-text: #ffb74d;
   --wizard-done-text: #51cf66;
   --wizard-done-step-bg: rgba(81,207,102,0.12);
+
+  /* 다크에서 읽기 어려운 글자·면 고치기(C10 P2-93b) — 값은 위 다크 팔레트의 색에서 골랐다 */
+  --tone-positive-text: #51cf66;
+  --tone-info-text: #74b9ff;
+  --tone-warning-text: #ffc078;
+  --tone-neutral-text: #cbd5e1;
+  --sync-warning-text: #ffc078;
+  --preset-shared: #74b9ff;
+  --status-success-text: #51cf66;
+  --formula-v513-text: #51cf66;
+  --formula-legacy-text: #ffc078;
+  --notice-error: #ff6b6b;
+  --login-accent: #60a5fa;
+  --bg-secondary: #0f172a;
+  --boot-box-bg: #1e293b;
 }
 
