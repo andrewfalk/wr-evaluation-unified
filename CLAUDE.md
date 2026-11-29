@@ -103,6 +103,8 @@ Patient = { id, phase, data: {
 - **스타일 조각 순서**: 전역 스타일은 `src/styles/`의 조각이고 순서는 `src/index.css`의 `@import` 목록이 정한다. 순서가 결과를 정하는 곳(반응형 블록 뒤의 기본 정의, 두 번 정의된 선택자)이 있으니 조각 순서를 바꾸거나 규칙을 다른 조각으로 옮기지 않는다(`verify:css-rules`). 화면 앞뒤 비교는 `npm run capture:ui`.
 - **색은 토큰으로**: 전역 색 토큰 정의는 `src/styles/tokens.css`에만 두고 CSS에는 `var(--역할)`로 쓴다. 직접 쓴 hex·`var()` fallback·`[data-theme]` 후손 규칙·정의 없는 변수는 래칫(`cssRawHex`·`cssVarFallbacks`·`cssThemeScopedRules`·`cssUndefinedVars`)이 늘지 못하게 막는다.
 - **공유 패키지**(`@wr/contracts`·`@wr/analytics-core`)를 바꾸면 테스트만으로 끝내지 말고 `npm run check`까지 돌린다(서버 tsc·Vite 빌드는 dist로 해석).
+- **글꼴·외부 주소**: 글꼴은 번들에 싣는다(`src/main.jsx`에서 `pretendard`·`@fontsource/ibm-plex-mono` CSS import, 둘 다 `devDependencies` — 고지는 `THIRD_PARTY_NOTICES.md`·`public/licenses/`). `index.html`에 외부 주소(글꼴 CDN·외부 스크립트)와 인라인 스크립트를 넣지 않는다 — 서버 CSP와 웹 CSP가 막는다.
+- **웹 응답 헤더**는 `vercel.json`의 `headers`(CSP 실제 적용, `connect-src 'self'` — 웹은 같은 주소로만 접속), 검사는 `scripts/__tests__/vercelHeaders.test.mjs`. 공개 웹 빌드 표식 `VITE_PUBLIC_WEB_BUILD=1`은 `vercel.json` `buildCommand`에서만 주고 `src/platform/publicWeb.ts`로 읽는다(서버 이미지·설치본 빌드에는 넣지 않는다).
 - localStorage 키 접두사 `wrEvalUnified`(`src/core/storage/keys.ts`), 자세 이미지 `public/images/`(G1-G11), 직업 프리셋 `public/job-presets.json`, `index.html`은 프로젝트 루트(Vite 요구사항).
 
 ## AI API 분기

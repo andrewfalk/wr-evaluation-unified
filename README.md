@@ -22,7 +22,7 @@
 | 웹 배포 | Vercel (서버리스) |
 | AI | Google Gemini API (기본) + Claude API (Vercel 서버리스 / Electron IPC) |
 | 내보내기 | xlsx (엑셀), jszip |
-| 폰트 | Pretendard (CDN), Noto Sans KR (fallback) |
+| 폰트 | Pretendard(가변) + IBM Plex Mono(통계 숫자·코드 칸) — 번들에 실음(자체 호스팅, OFL — `THIRD_PARTY_NOTICES.md`) |
 
 ### 백엔드 / 인프라 (인트라넷 모드, v5.0.0)
 
