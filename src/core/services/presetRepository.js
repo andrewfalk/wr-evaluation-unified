@@ -255,6 +255,22 @@ async function loadCustomPresetsLocal() {
   return loadCustomPresetsFromLocalStorage();
 }
 
+// 로컬 프리셋 읽기·고치기·쓰기(update(list) → [다음 목록, 돌려줄 값]). 웹은 짧은 공유 잠금 안의 한 동기 구간에서 읽고 쓴다 —
+// 잠금을 기다리는 사이 겹친 저장이 같은 옛 목록을 읽어 앞선 저장 결과를 덮지 않게(게이트 D). 독립형(fs)은 예전 그대로.
+async function updateCustomPresetsLocal(update) {
+  const fs = getFsBridge();
+  if (fs?.fsLoadCustomPresets || fs?.fsSaveCustomPresets) {
+    const [next, result] = update(await loadCustomPresetsLocal());
+    await saveCustomPresetsAll(next);
+    return result;
+  }
+  return runLocalDataWrite(() => {
+    const [next, result] = update(loadCustomPresetsFromLocalStorage());
+    safeSetItem(CUSTOM_PRESETS_KEY, JSON.stringify(next));
+    return result;
+  });
+}
+
 async function saveCustomPresetsAll(list) {
   const fs = getFsBridge();
   if (fs?.fsSaveCustomPresets) {
@@ -280,8 +296,8 @@ export async function saveCustomPreset(preset, options = {}, session) {
     return saveServerCustomPreset(preset, options, session);
   }
 
-  // Local mode (unchanged from original)
-  const list = await loadCustomPresetsLocal();
+  // Local mode (unchanged from original — 읽기·쓰기만 updateCustomPresetsLocal 안에서)
+  return updateCustomPresetsLocal((list) => {
   const now = new Date().toISOString();
   const normalizedPreset = normalizePresetRecord(preset);
 
@@ -312,8 +328,8 @@ export async function saveCustomPreset(preset, options = {}, session) {
     list.push(record);
   }
 
-  await saveCustomPresetsAll(list);
-  return record;
+  return [list, record];
+  });
 }
 
 export async function deleteCustomPreset(id, session, revision) {
@@ -322,10 +338,10 @@ export async function deleteCustomPreset(id, session, revision) {
     return [];
   }
 
-  const list = await loadCustomPresetsLocal();
-  const filtered = list.filter(p => p.id !== id);
-  await saveCustomPresetsAll(filtered);
-  return filtered;
+  return updateCustomPresetsLocal((list) => {
+    const filtered = list.filter(p => p.id !== id);
+    return [filtered, filtered];
+  });
 }
 
 export function mergePresets(builtins, customs) {
@@ -462,7 +478,7 @@ export async function importPresetsFromJSON(file, session, { shouldContinue } = 
   }
 
   // Local mode
-  const existing = await loadCustomPresetsLocal();
+  return updateCustomPresetsLocal((existing) => {
   const existingIdentities = new Set(existing.map(buildPresetIdentity));
   const now = new Date().toISOString();
   let addedCount = 0;
@@ -484,6 +500,6 @@ export async function importPresetsFromJSON(file, session, { shouldContinue } = 
     addedCount++;
   }
 
-  await saveCustomPresetsAll(existing);
-  return { addedCount, totalCount: existing.length };
+  return [existing, { addedCount, totalCount: existing.length }];
+  });
 }

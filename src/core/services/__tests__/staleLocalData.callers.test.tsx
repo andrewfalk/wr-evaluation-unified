@@ -29,6 +29,7 @@ import { useAppSettings } from '../../hooks/useAppSettings';
 import { usePresetManagement } from '../../hooks/usePresetManagement';
 import { PresetsSection } from '../../components/PresetsSection';
 import goldenPatients from '../../fixtures/goldenPatients.json';
+import { installFakeLocks, uninstallFakeLocks } from '../../../testing/fakeLocks';
 
 type AnyAsync = (...args: unknown[]) => Promise<unknown>;
 const AUTO = STORAGE_KEYS.autoSave;
@@ -68,6 +69,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  uninstallFakeLocks();
   resetLocalDataEpochForTests();
   resetLocalDataGateForTests();
   localStorage.clear();
@@ -116,6 +118,18 @@ describe('서버 저장 실패 때의 로컬 폴백', () => {
     expect(localStorage.getItem(SAVED)).toBeNull();
   });
 
+  it('폴백이 잠금을 기다리는 사이 세대가 바뀌어도 원래 서버 오류를 던진다', async () => {
+    const locks = installFakeLocks();
+    const release = await locks.hold('exclusive');
+    const pending = rejection((saveWorkspaceSnapshot as AnyAsync)({ name: 'A', patients: [P1], savedItems: [], ...INTRANET }));
+    await waitFor(() => expect(locks.waitingCount()).toBe(1));
+    otherTabClears();
+    release();
+    const error = await pending;
+    expect(error).toMatchObject({ status: 404, message: '서버가 아직 지원하지 않습니다' });
+    expect(localStorage.getItem(SAVED)).toBeNull();
+  });
+
   it('같은 세대면 예전처럼 로컬에 저장한다', async () => {
     const result = await (saveWorkspaceSnapshot as AnyAsync)({ name: 'A', patients: [P1], savedItems: [], ...INTRANET });
     expect(result).toMatchObject({ ack: null });
@@ -133,6 +147,19 @@ describe('오류로 알린다 — 정해진 문구', () => {
     const file = presetFile();
     expect(isLocalDataStaleError(await rejection((importPresetsFromJSON as AnyAsync)(file, LOCAL)))).toBe(true);
     expect(localStorage.getItem(PRESETS)).toBe(stored);
+  });
+
+  it('프리셋 저장이 잠금을 기다리는 사이 겹친 저장이 앞선 결과를 덮지 않는다(읽기·고치기·쓰기를 잠금 안에서)', async () => {
+    const locks = installFakeLocks();
+    const release = await locks.hold('exclusive');
+    const first = (saveCustomPreset as AnyAsync)({ jobName: '용접공', category: '제조업', modules: {} }, {}, LOCAL);
+    await new Promise((r) => setTimeout(r, 0));
+    const second = (saveCustomPreset as AnyAsync)({ jobName: '도장공', category: '제조업', modules: {} }, {}, LOCAL);
+    await new Promise((r) => setTimeout(r, 0));
+    release();
+    await Promise.all([first, second]);
+    const names = (JSON.parse(localStorage.getItem(PRESETS) as string) as { jobName: string }[]).map((p) => p.jobName);
+    expect(names).toEqual(['용접공', '도장공']);
   });
 
   it('프리셋 저장·삭제(usePresetManagement): 알림을 띄우고 "저장 완료"를 띄우지 않는다, 삭제는 false', async () => {
