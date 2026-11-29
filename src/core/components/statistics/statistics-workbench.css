@@ -21,11 +21,19 @@
   --swb-ok: #16a34a;
   --swb-ok-soft: #dcfce7;
   --swb-mono: "IBM Plex Mono", ui-monospace, monospace;
+  /* 역할 토큰(C10 구간 B) — 값은 옮겨 오기 전 그대로 */
+  --swb-root-bg: #f1f5f9;
+  --swb-on-accent: #fff;
+  --swb-on-danger: #fff;
+  --swb-var-badge-bg: #eef2f7;
+  --swb-var-badge-text: #475569;
+  --swb-recipe-chip-border: #bcd0fa;
+  --swb-chip-remove-hover-bg: #d93025;
 
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: #f1f5f9;
+  background: var(--swb-root-bg);
   color: var(--swb-ink);
   font-family: "Noto Sans KR", "Pretendard", system-ui, sans-serif;
   font-weight: 400;
@@ -195,7 +203,7 @@
   color: var(--swb-ink2);
 }
 
-.swb-chip--active { background: var(--swb-accent); border-color: var(--swb-accent); color: #fff; }
+.swb-chip--active { background: var(--swb-accent); border-color: var(--swb-accent); color: var(--swb-on-accent); }
 
 .swb-var-row {
   display: flex;
@@ -216,8 +224,8 @@
   font-size: 10px;
   font-family: var(--swb-mono);
   font-variant-numeric: tabular-nums;
-  background: #eef2f7;
-  color: #475569;
+  background: var(--swb-var-badge-bg);
+  color: var(--swb-var-badge-text);
   border-radius: 4px;
   padding: 1px 5px;
 }
@@ -268,7 +276,7 @@
   cursor: pointer;
   color: var(--swb-ink-muted);
 }
-.swb-seg-opt--active { background: var(--swb-accent); color: #fff; }
+.swb-seg-opt--active { background: var(--swb-accent); color: var(--swb-on-accent); }
 .swb-seg-opt:disabled { cursor: not-allowed; opacity: 0.45; }
 
 /* PR4-A2 — 회귀 고급 옵션(<details>) + 체크박스 행. */
@@ -296,7 +304,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border: 1px solid #bcd0fa;
+  border: 1px solid var(--swb-recipe-chip-border);
   background: var(--swb-accent-soft);
   color: var(--swb-accent-hi);
   border-radius: 7px;
@@ -315,7 +323,7 @@
   background: rgba(0, 0, 0, 0.08); font-size: 14px; font-weight: 700;
 }
 .swb-recipe-chip .swb-chip-remove:hover,
-.swb-recipe-chip .swb-chip-remove:focus-visible { background: #d93025; color: #fff; }
+.swb-recipe-chip .swb-chip-remove:focus-visible { background: var(--swb-chip-remove-hover-bg); color: var(--swb-on-danger); }
 
 .swb-card {
   border: 1px solid var(--swb-border);
@@ -386,7 +394,7 @@
   color: var(--swb-ink2);
 }
 .swb-btn:disabled { cursor: not-allowed; opacity: 0.5; }
-.swb-btn--primary { background: var(--swb-accent); border-color: var(--swb-accent); color: #fff; }
+.swb-btn--primary { background: var(--swb-accent); border-color: var(--swb-accent); color: var(--swb-on-accent); }
 .swb-btn--primary:hover { background: var(--swb-accent-hi); border-color: var(--swb-accent-hi); }
 .swb-btn--sm { padding: 6px 11px; font-size: 12px; }
 

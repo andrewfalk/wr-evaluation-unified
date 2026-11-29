@@ -190,7 +190,7 @@ export function WorkspaceScreen() {
 
             {/* 동기화 권한 거부 알림: 다른 디바이스에서 만든 dirty 환자가 더 이상 본인 담당이 아닐 때 */}
             {(syncState?.lastPermissionDeniedCount as number) > 0 && (
-              <div className="read-only-banner" role="status" style={{ background: '#fde2e2', color: '#9b1c1c', borderColor: '#f5b5b5' }}>
+              <div className="read-only-banner" role="status" style={{ background: 'var(--notice-denied-bg)', color: 'var(--notice-denied-text)', borderColor: 'var(--notice-denied-border)' }}>
                 권한 없음으로 동기화되지 않은 환자: {syncState.lastPermissionDeniedCount}건. 담당 의사 변경 또는 관리자 문의가 필요합니다.
               </div>
             )}
