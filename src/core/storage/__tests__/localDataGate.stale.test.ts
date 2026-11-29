@@ -6,7 +6,7 @@ import { STORAGE_KEYS } from '../keys';
 import { initLocalDataEpoch, resetLocalDataEpochForTests } from '../localDataEpoch';
 import {
   LOCAL_DATA_STALE_MESSAGE, LocalDataStaleError, confirmLocalDataCurrent, isLocalDataStale, isLocalDataStaleError,
-  onLocalDataStale, removeManagedItem, removeManagedItemQuietly, resetLocalDataGateForTests, runLocalDataWrite,
+  onLocalDataStale, removeBrokenManagedItem, removeManagedItem, removeManagedItemQuietly, resetLocalDataGateForTests, runLocalDataWrite,
   setManagedItem, skipIfLocalDataStale,
 } from '../localDataGate';
 
@@ -107,6 +107,40 @@ describe('공유 잠금(규칙 3)', () => {
     otherTabClears();
     await expect(removeManagedItemQuietly(AUTO)).resolves.toBeUndefined();
     expect(localStorage.getItem(AUTO)).toBe('keep');
+  });
+});
+
+describe('깨진 값 정리(removeBrokenManagedItem)', () => {
+  it('읽은 원문이 그대로면 지운다 — 잠금이 없으면 곧바로(같은 태스크)', async () => {
+    localStorage.setItem(AUTO, '{bad');
+    const done = removeBrokenManagedItem(AUTO, '{bad');
+    expect(localStorage.getItem(AUTO)).toBeNull();
+    await done;
+  });
+
+  it('배타 잠금을 기다리는 사이 같은 세대의 정상 값이 쓰이면 지우지 않는다', async () => {
+    const locks = installFakeLocks();
+    localStorage.setItem(AUTO, '{bad');
+    const release = await locks.hold('shared');
+    const done = removeBrokenManagedItem(AUTO, '{bad');
+    await flush();
+    expect(locks.waitingCount()).toBe(1);
+    localStorage.setItem(AUTO, 'good'); // 다른 탭의 정상 자동저장(같은 세대)
+    release();
+    await done;
+    expect(localStorage.getItem(AUTO)).toBe('good');
+    expect(locks.grants.map((g) => g.mode)).toEqual(['shared', 'exclusive']);
+  });
+
+  it('잠금이 있어도 원문이 그대로면 배타 잠금 안에서 지우고, 낡은 탭이면 조용히 건너뛴다', async () => {
+    installFakeLocks();
+    localStorage.setItem(AUTO, '{bad');
+    await removeBrokenManagedItem(AUTO, '{bad');
+    expect(localStorage.getItem(AUTO)).toBeNull();
+    localStorage.setItem(AUTO, '{bad');
+    otherTabClears();
+    await expect(removeBrokenManagedItem(AUTO, '{bad')).resolves.toBeUndefined();
+    expect(localStorage.getItem(AUTO)).toBe('{bad');
   });
 });
 

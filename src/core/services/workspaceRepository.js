@@ -28,6 +28,7 @@ import { isIntranetWorkspaceMode } from '../utils/workspaceAutosavePolicy';
 
 import { isIntranetContext } from '../../platform/dataMode';
 import { isLocalDataStale } from '../storage/localDataGate';
+import { markLocalWorkspaceItems as markLocalItems } from './localWorkspaceItems';
 // This repository keeps the current local/Electron implementation,
 // while giving us a single seam to replace with intranet APIs later.
 function shouldUseRemoteRepository({ session, settings } = {}) {
@@ -69,10 +70,10 @@ export async function loadSavedWorkspaces(options = {}) {
 
   // storage.loadSavedItems가 이미 형식 마이그레이션을 했다 — 여기서는 레코드 메타만(P-8, P2-20).
   const items = await loadSavedItems();
-  return items.map(item => ({
+  return markLocalItems(items.map(item => ({
     ...item,
     patients: ensurePatientRecords(item.patients || [], options),
-  }));
+  })));
 }
 
 export async function saveWorkspaceSnapshot({ id, name, patients, savedItems, ...options }) {
@@ -91,7 +92,7 @@ export async function saveWorkspaceSnapshot({ id, name, patients, savedItems, ..
   }
 
   // 로컬 저장은 환자별 서버 결과가 없다(ack: null).
-  return { items: await savePatientsData(name, patients, savedItems), ack: null };
+  return { items: markLocalItems(await savePatientsData(name, patients, savedItems)), ack: null };
 }
 
 export async function deleteWorkspaceSnapshot({ id, savedItems, ...options }) {
@@ -109,7 +110,7 @@ export async function deleteWorkspaceSnapshot({ id, savedItems, ...options }) {
     markLocalIntegrationStatus({ ...options, source: 'workspace-delete' });
   }
 
-  return deleteSavedItem(id, savedItems);
+  return markLocalItems(await deleteSavedItem(id, savedItems));
 }
 
 export function hasDuplicateWorkspaceName(name, savedItems) {

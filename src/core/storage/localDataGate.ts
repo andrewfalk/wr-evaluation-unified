@@ -16,7 +16,7 @@
 //  - 독립형 설치본의 localStorage → 파일 이전(storage.js migrateToFileStorage)의 원본 삭제 — fs 브리지가 있을 때만 돈다.
 import { STORAGE_KEYS } from './keys';
 import { getBootEpochRaw, readLocalDataEpochRaw } from './localDataEpoch';
-import { withSharedLocalDataLock } from './localDataLocks';
+import { withExclusiveLocalDataLock, withSharedLocalDataLock } from './localDataLocks';
 
 /** 이 브라우저의 데이터 삭제가 지우는 키(기기 식별 값·인증 프로토콜 키·sessionStorage 키는 넣지 않는다). */
 export const MANAGED_KEYS = [
@@ -94,6 +94,26 @@ export function runLocalDataWrite<T>(fn: () => T): Promise<T> {
 /** 관리 키 삭제를 공유 잠금 안에서 — 낡은 탭이면 조용히 건너뛴다(깨진 JSON 삭제 등, 계획 규칙 8). 그 밖의 오류는 그대로. */
 export function removeManagedItemQuietly(key: ManagedKey): Promise<void> {
   return runLocalDataWrite(() => removeManagedItem(key)).catch(skipIfLocalDataStale);
+}
+
+/**
+ * 깨진 값 정리 — 읽을 때 본 원문(expected)이 아직 그대로일 때만 **배타 잠금** 안에서 지운다(잠금이 없으면 곧바로). 읽기와 삭제
+ * 사이에 잠금을 기다리는 동안 다른 탭이 같은 세대로 정상 값을 쓰면 그 값은 지우지 않는다. 낡은 탭이면 조용히 건너뛴다.
+ */
+export function removeBrokenManagedItem(key: ManagedKey, expected: string): Promise<void> {
+  const run = (): void => {
+    if (localStorage.getItem(key) !== expected) return;
+    removeManagedItem(key);
+  };
+  const done = withExclusiveLocalDataLock(run) ?? new Promise<void>((resolve, reject) => {
+    try {
+      run();
+      resolve();
+    } catch (error) {
+      reject(error);
+    }
+  });
+  return done.then(() => undefined, skipIfLocalDataStale);
 }
 
 /** `.catch(skipIfLocalDataStale)` — 낡은 탭의 거부만 삼키고 그 밖의 오류는 다시 던진다. */

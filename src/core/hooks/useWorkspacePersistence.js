@@ -4,6 +4,7 @@ import { showAlert, showConfirm } from '../../platform/dialogs';
 import { getLegacyImportBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
 import { confirmLocalDataCurrent, isLocalDataStaleError } from '../storage/localDataGate';
+import { isLocalWorkspaceItem } from '../services/localWorkspaceItems';
 import {
   clearAutoSavedWorkspace,
   deleteWorkspaceSnapshot,
@@ -151,7 +152,8 @@ export function useWorkspacePersistence({
         // 확인하는 동안 화면이 내려갔거나 대체됐으면 아무것도 하지 않는다(수락이든 거절이든 저장본을 남긴다).
         if (!stillCurrent()) { endRestore(entry); return; }
         // 확인창에 머무는 사이 다른 탭이 이 브라우저의 데이터를 삭제했으면 올리지도 지우지도 않는다(게이트 D 규칙 4).
-        if (!(await confirmLocalDataCurrent())) { endRestore(entry); return; }
+        // (재확인이 잠금을 기다리는 사이 복원이 끝나거나 대체됐을 수 있어 다시 본다.)
+        if (!(await confirmLocalDataCurrent()) || !stillCurrent()) { endRestore(entry); return; }
         if (ok && saved.patients?.length) {
           const loadResult = getLoadablePatientsFromSnapshot(saved.patients, { session });
           setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
@@ -263,8 +265,10 @@ export function useWorkspacePersistence({
     if (mode === 'overwrite') {
       const confirmed = await confirmAlive('현재 데이터를 덮어쓰시겠습니까?');
       if (!confirmed) return;
-      // 이 브라우저에서 읽은 목록(로컬 저장 목록·옛 앱 목록)이면 확인창 뒤에 아직 같은 세대인지 본다(게이트 D 규칙 4).
-      if ((!intranetWorkspaceMode || legacyItems?.includes(item)) && !(await confirmLocalDataCurrent())) return;
+      // 이 브라우저에서 읽은 목록(로컬 저장 목록 — 인트라넷의 로컬 폴백 포함 · 옛 앱 목록)이면 확인창 뒤에 아직 같은 세대인지
+      // 본다(게이트 D 규칙 4).
+      const fromThisBrowser = !intranetWorkspaceMode || isLocalWorkspaceItem(item) || legacyItems?.includes(item);
+      if (fromThisBrowser && !(await confirmLocalDataCurrent())) return;
       const loadResult = getLoadablePatientsFromSnapshot(item.patients || [], { session });
       setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
       setActiveId(loadResult.patients[0]?.id || null);

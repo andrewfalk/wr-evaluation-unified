@@ -5,7 +5,7 @@ import { requestEnvelope, requestJson } from '../api/client';
 import { hasIntranetSession } from '../../platform/dataMode';
 import { getFsBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
-import { removeManagedItem, removeManagedItemQuietly, runLocalDataWrite, setManagedItem } from '../storage/localDataGate';
+import { removeBrokenManagedItem, removeManagedItem, runLocalDataWrite, setManagedItem } from '../storage/localDataGate';
 
 const CUSTOM_PRESETS_KEY = STORAGE_KEYS.customPresets;
 
@@ -102,7 +102,7 @@ function loadCustomPresetsFromLocalStorage() {
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
   } catch {
-    void removeManagedItemQuietly(CUSTOM_PRESETS_KEY);
+    void removeBrokenManagedItem(CUSTOM_PRESETS_KEY, raw);
     return [];
   }
 }

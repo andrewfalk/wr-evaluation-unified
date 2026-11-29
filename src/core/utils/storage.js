@@ -4,7 +4,7 @@ import { isIntranetContext } from '../../platform/dataMode';
 import { getFsBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
 import { readStoredSettings, writeStoredSettings } from '../storage/settingsStore';
-import { removeManagedItem, removeManagedItemQuietly, runLocalDataWrite, setManagedItem } from '../storage/localDataGate';
+import { removeBrokenManagedItem, removeManagedItem, removeManagedItemQuietly, runLocalDataWrite, setManagedItem } from '../storage/localDataGate';
 import { readValidAutoSave, readValidSavedItems, withEpochTag } from '../storage/localDataEpoch';
 
 const SAVED_ITEMS_KEY = STORAGE_KEYS.savedItems;
@@ -46,7 +46,7 @@ export const loadSavedItems = async () => {
         patients: item.patients ? migratePatients(item.patients) : []
       }));
     }
-    catch { await removeManagedItemQuietly(SAVED_ITEMS_KEY); }
+    catch { await removeBrokenManagedItem(SAVED_ITEMS_KEY, s); }
   }
   return [];
 };
@@ -129,7 +129,7 @@ export const loadAutoSave = async () => {
       if (data?.patients) data.patients = migratePatients(data.patients);
       return data;
     }
-    catch { await removeManagedItemQuietly(AUTO_SAVE_KEY); }
+    catch { await removeBrokenManagedItem(AUTO_SAVE_KEY, saved); }
   }
   return null;
 };

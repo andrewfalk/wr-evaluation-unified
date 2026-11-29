@@ -11,12 +11,20 @@ vi.mock('../../../platform/dialogs', () => ({
   showConfirm: vi.fn(async () => true),
 }));
 
+// 인트라넷 문맥에서 서버가 아직 지원하지 않는 경우(로컬 폴백) — 원격 목록 조회만 404로.
+vi.mock('../../services/intranetWorkspaceRepository', async (importOriginal) => {
+  const actual = await importOriginal<object>();
+  return { ...actual, loadRemoteWorkspaces: vi.fn(() => Promise.reject(Object.assign(new Error('없음'), { status: 404 }))) };
+});
+
 import { showAlert, showConfirm } from '../../../platform/dialogs';
 import { useWorkspacePersistence } from '../useWorkspacePersistence.js';
 import { STORAGE_KEYS } from '../../storage/keys';
 import { initLocalDataEpoch, resetLocalDataEpochForTests } from '../../storage/localDataEpoch';
 import { LOCAL_DATA_STALE_MESSAGE, resetLocalDataGateForTests } from '../../storage/localDataGate';
 import goldenPatients from '../../fixtures/goldenPatients.json';
+import { installFakeLocks, uninstallFakeLocks } from '../../../testing/fakeLocks';
+import { loadSavedWorkspaces } from '../../services/workspaceRepository';
 
 type Item = { id: string; name: string; patients: unknown[] };
 interface Api {
@@ -50,21 +58,30 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function render({ autoSaveInterval = 0, initialPatients = [] as unknown[] } = {}) {
+const INTRANET = {
+  session: { mode: 'intranet', apiBaseUrl: 'https://srv.test', user: { id: 'u-a' } },
+  settings: { integrationMode: 'intranet', apiBaseUrl: 'https://srv.test', autoSaveInterval: 0 },
+  serverConfig: { localFallbackAllowed: true },
+};
+
+interface Props { session: object; settings: object; serverConfig: object }
+
+function render({ autoSaveInterval = 0, initialPatients = [] as unknown[], context = null as Props | null } = {}) {
   let calls = 0;
-  const view = renderHook(() => {
+  const initialProps: Props = context ?? { session: { mode: 'local' }, settings: { autoSaveInterval }, serverConfig: {} };
+  const view = renderHook(({ session, settings, serverConfig }: Props) => {
     const [patients, setPatientsState] = useState<unknown[]>(initialPatients);
     const setPatients = (tx: unknown) => { calls += 1; setPatientsState(tx as never); };
     const persistence = usePersistence({
       patients, setPatients,
-      session: { mode: 'local' }, settings: { autoSaveInterval }, serverConfig: {},
+      session, settings, serverConfig,
       setActiveId: vi.fn(), setCurrentStepIndex: vi.fn(), setIntakeShared: vi.fn(), setShowHome: vi.fn(),
       setShowSaveModal: vi.fn(), setShowLoadModal: vi.fn(),
       disabled: false,
       dirtyAssessmentPatientId: null, onBlockedByUnsavedDraft: vi.fn(),
     });
     return { patients, persistence };
-  }, { wrapper: StrictMode });
+  }, { wrapper: StrictMode, initialProps });
   return { view, setPatientsCalls: () => calls };
 }
 
@@ -84,6 +101,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  uninstallFakeLocks();
   resetLocalDataEpochForTests();
   resetLocalDataGateForTests();
   localStorage.clear();
@@ -108,6 +126,26 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     expect(localStorage.getItem(AUTO)).toBe(fresh);
   });
 
+  it('재확인이 잠금을 기다리는 사이 복원이 끝나면(인트라넷으로 전환) 올리지도 지우지도 않는다', async () => {
+    const stored = JSON.stringify({ savedAt: '2026-11-01T00:00:00.000Z', patients: [P1], epoch: 'genesis' });
+    localStorage.setItem(AUTO, stored);
+    const answer = deferred<boolean>();
+    confirmMock.mockImplementation(() => answer.promise);
+    const { view, setPatientsCalls } = render();
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    const locks = installFakeLocks();
+    const release = await locks.hold('exclusive'); // 재확인(공유 잠금)이 기다리게
+    await act(async () => { answer.resolve(true); });
+    await flush();
+    expect(locks.waitingCount()).toBe(1);
+    view.rerender(INTRANET); // 자동저장 문맥을 벗어난다 — 진행 중이던 복원을 끝낸다
+    const before = setPatientsCalls();
+    release();
+    await flush();
+    expect(setPatientsCalls()).toBe(before);
+    expect(localStorage.getItem(AUTO)).toBe(stored);
+  });
+
   it('같은 세대면 복원 수락이 예전처럼 목록을 올리고 저장본을 지운다', async () => {
     localStorage.setItem(AUTO, JSON.stringify({ savedAt: '2026-11-01T00:00:00.000Z', patients: [P1], epoch: 'genesis' }));
     const { view } = render();
@@ -127,6 +165,26 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     const before = setPatientsCalls();
     await act(async () => { answer.resolve(true); await done; });
     expect(setPatientsCalls()).toBe(before);
+  });
+
+  it('불러오기(덮어쓰기): 인트라넷 문맥의 로컬 폴백 목록도 확인창 뒤에 다시 본다 · 서버 목록 항목은 예전처럼 올린다', async () => {
+    localStorage.setItem(SAVED, JSON.stringify([{ id: 's1', name: '로컬', count: 1, savedAt: 'x', patients: [P1], epoch: 'genesis' }]));
+    const [localItem] = await (loadSavedWorkspaces as unknown as (o: object) => Promise<Item[]>)(INTRANET);
+    const answer = deferred<boolean>();
+    confirmMock.mockImplementation(() => answer.promise);
+    const { view, setPatientsCalls } = render({ context: INTRANET });
+    await flush();
+    const done = view.result.current.persistence.handleLoad(localItem, 'overwrite');
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    otherTabClears();
+    const before = setPatientsCalls();
+    await act(async () => { answer.resolve(true); await done; });
+    expect(setPatientsCalls()).toBe(before);
+
+    confirmMock.mockImplementation(async () => true);
+    const serverItem: Item = { id: 'srv-1', name: '서버', patients: [P1] }; // 서버 목록에서 온 항목(표식 없음)
+    await act(async () => { await view.result.current.persistence.handleLoad(serverItem, 'overwrite'); });
+    expect(setPatientsCalls()).toBe(before + 1);
   });
 
   it('불러오기(덮어쓰기): 같은 세대면 예전처럼 올린다', async () => {
