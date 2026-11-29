@@ -647,6 +647,43 @@
 
 **확인하지 못한 것**: 설치본(Electron 두 타깃) — R2b 리허설 · 통계·관리자·영상 화면의 지연 로딩 뒤 실제 모양(서버 필요 — 계획 세션의 독립 확인에서 Tier-3) · Chrome 108·Win7 Chrome 109 실기기 · `packages/analytics-core/jobScope.ts:8` 주석의 옛 하한("Win7 Chrome 80" 금지 목록 — `packages/`라 손대지 않음, Phase 5 문서 위생 몫).
 
+**Phase 2 마지막 묶음 구간 B — shim 제거 · TS 기준(P2-100a ~ docs-B) 현황(2026-11-29)** — 머지 PR #531 ~ #537 + 이 기록(계획 8개 그대로, 순서 그대로). 정본 계획은 저장소 밖 `phase2-final-plan.md`(구간 A와 같은 계획). 모든 PR이 동작 불변이다 — 골든·스모크 변경 0, 화면 캡처 48장 PR마다 앞뒤 같음, 옮긴 파일마다 esbuild 산출 대조.
+
+| PR | ID | 내용 |
+|---|---|---|
+| #531 | P2-100a | 옛 경로 shim `src/core/utils/platform.js` 삭제 — 제품 11파일을 `src/platform/dialogs`(`showAlert`·`showConfirm`)·`src/platform/bridge`(`isElectron` → `hasBridge`)로, 테스트 21파일 경로(`LoginModal.test`는 `importActual` 부분 mock) |
+| #532 | P2-100b | 옛 경로 shim `src/core/services/httpClient.js` 삭제 — 제품 14파일을 `src/core/api/client`로, `_retry: true` 3곳 → `skipAuthRefresh: true`, `configureHttpClient` → `configureApiClient`. shim을 시험하던 테스트 2개는 `src/core/api/__tests__/client.test.js`·`clientBlob.characterization.test.js`로 옮겨 정본을 같은 단언으로 시험. 스크립트 3곳(`arch-metrics` 요청 계층 등) |
+| #533 | P2-100c | 옛 경로 shim `src/core/moduleRegistry.js` 삭제 — 제품 30파일을 `src/core/modules/registry`로, 테스트 19파일(골든 테스트의 동적 `import()` 4곳 포함). `CLAUDE.md` 모듈 추가 예제·README·PRD의 지금 구조 |
+| #534 | P2-99a | `@ts-nocheck` 5개 → TS: `workspaceAutosavePolicy` · `useAIAvailable` · `patientScope` · `useAIAnalysis` · `useIntegrationStatus` |
+| #535 | P2-99b | 5개: `edgeLabels` · `useMigration` · `discreteLevels` · `describeStatsError` · `AIAnalysisPanel` |
+| #536 | P2-99c | 5개: `analysisClient` · `RegressionDiagnosticsPanel` · `BoxPlot` · `DiagnosisForm` · `SplinePartialEffectChart` |
+| #537 | P2-99d | 2개: `useConflictResolution` · `SignupRequestModal` + `verify:ts-progress`에 `--min-lines-pct 45`(`npm run check`의 "ts progress" 단계) |
+
+**Phase 2 완료 기준 대조**(사용자 결정 ⑥, 2026-11-14)
+| 기준 | 지금(main `c25e0d0`) | 검사 |
+|---|---|---|
+| 새 계층(`src/platform` · `src/core/{api,state,sync,storage,modules,narrative}` + 모듈 폴더의 `batchExport`·`narrative`) 100% TS | 통과(JS 0) | `verify:ts-progress`(새 계층에 JS가 있으면 실패) |
+| 제품 코드 줄 기준 TS ≥ 45% | **57.9%**(TS 208파일·26,119줄 / JS 141파일·18,953줄) — 구간 B 시작 54.4% | `verify:ts-progress --min-lines-pct 45`(이번에 잠금) |
+| `@ts-nocheck` 59 → ≤ 25 | **24**(구간 B 시작 41) | `verify:ts-ratchet`(목록 = 실제) |
+
+**실측**
+- 옛 경로 글자(범위 `src/`·`scripts/`·`CLAUDE.md`·`README.md`·`docs/PRD.md`, `scripts/moves/` 제외): `utils/platform`·`isElectron` 57 → 0, `httpClient`·`_retry`·`configureHttpClient` 126 → 4(README·PRD의 지난 버전 변경 기록 4줄 — 그대로 둠), `moduleRegistry` 경로 59 → 0(`registry.ts`의 런타임 오류 문구 접두어 `[moduleRegistry]`는 문자열이라 둠). `src/`(테스트 포함)에 `_retry`·`httpClient` 글자 0.
+- esbuild 산출(옮기기 전 ↔ 옮긴 뒤, `verbatimModuleSyntax` 켬·끔, JSX `preserve`·`automatic`): 옮긴 17파일 중 16파일 차이 0. `DiagnosisForm.tsx`만 `preserve`에서 `rows="1"` → `rows={"1"}` 한 줄(같은 문자열 속성의 표기, 실제 빌드 방식인 `automatic`에서는 같음 — C8 `BasicInfoForm`과 같은 경우). shim 삭제 PR의 소비처는 import 경로 한 줄 말고 같음.
+- `npm run check` PR마다 루트 5,016 · 서버 1,871, lint 경고 69(구간 시작과 같음). 구조 래칫 불변(`rawFetch` 0 등). 새 `any`·`@ts-nocheck`·eslint-disable 0. `eslint-suppressions.json`은 키 이름 1개만 바뀜(`RegressionDiagnosticsPanel.jsx` → `.tsx`, 수 그대로).
+
+**계획과 다르게 한 점**
+- **타입 오류가 계획 S5보다 넓었다**(P2-100b): `@ts-nocheck` JS도 반환 타입은 소비처로 흘러서, `httpClient.js`의 `any`가 사라지자 `useOpsStatus.ts` 말고 `VideoAnalysisStep.tsx`·`videoAnalysisRun.ts`·`videoServerApply.ts`·`usePatientLock.js`에서도 오류가 났다. P2-100c는 제품 3파일(`useDataController.ts`·`videoProvenance.ts`·`exportService.js`). 모두 `as`·`!`·JSDoc 단언으로만 풀었다(런타임 변경 0).
+- **부분 mock이 S4의 두 곳보다 많았다**: P2-100b 17곳, P2-100c 4곳. 정본 모듈은 shim보다 export가 많고(`requestEnvelope` 등) 정본을 직접 읽던 파일(`authApi`·`renderBlocks` 등)도 같은 mock을 받게 되므로, shim을 통째로 대신하던 mock은 모두 `importActual` + 바꾸던 함수만으로 바꿨다. 처음에 경로만 바꾸자 12건이 "No requestEnvelope export"로 실패했다. 단언은 그대로.
+- **packages 테스트 import 한 줄**(P2-100c, 계획 세션 해석): `packages/analytics-core/__tests__/coverage.test.js:53`이 지운 shim을 import하고 있어 그 경로 한 줄만 정본으로 바꿨다(원칙 2 (나) — 지우는 파일을 가리키는 테스트 경로 글자). packages의 다른 파일은 건드리지 않았다.
+- **shared 테스트의 고정 경로 한 줄**(P2-99b): `shared/contracts/__tests__/aiModels.test.ts:64`가 `AIAnalysisPanel.jsx`를 직접 읽어 계약 사용을 검사한다 → `.tsx`(원칙 2 (다)).
+- **후보 하나를 바꿨다**: `statsRepository.js`(T2 8번)는 응답을 계약 스키마 타입으로 받으면 소비처 4파일로 오류가 번져(200·202 합집합 좁히기·카탈로그 상태 타입) 되돌리고 줄 수 순서의 다음 후보(`AIAnalysisPanel.jsx`)로 바꿨다. `useAuthSync.js`도 옮기지 않았다 — 기준을 다른 파일로 채웠다. 옮긴 파일은 계획의 16개보다 하나 많은 17개.
+- **`@ts-nocheck` 기준 목록은 PR마다 줄였다**(41 → 36 → 31 → 26 → 24): 계획은 마지막 PR에서 낮춘다고 적었지만, `ts-ratchet`은 목록과 실제가 다르면 실패하므로 옮길 때마다 `--prune`했다. 줄 비율 하한은 계획대로 마지막 PR에서 잠갔다.
+- 통계 화면 3파일(`StatisticsWorkbench.tsx`·`ResultPanel.tsx`·`PreviewSummary.tsx`)은 오류 상태가 `unknown`이라 `describeStatsError`가 내보내는 `StatsApiErrorLike`로 단언했다(6곳). `SuppressionNotice.jsx`(검사받는 JS)에는 `children`이 선택이라는 JSDoc 한 줄.
+
+**확인하지 못한 것**: 설치본(Electron 두 타깃)과 통계·관리자·영상 화면의 실제 모양(이 구간은 동작 불변이고 캡처는 웹 로컬 48장만 덮는다 — 서버가 필요한 화면은 계획 세션의 독립 확인 몫) · Chrome 108·Win7 실기기.
+
+**구간 B가 건드리지 않은 낡은 주석**(Phase 5 D7에 적음): `packages/analytics-core/analyticsRegistry.ts:1`(지운 `moduleRegistry.js` 경로) · `packages/analytics-core/modules/diagnosis/extractors.ts:147·156`과 그 테스트 `:156·184`(`DiagnosisForm.jsx` 줄 인용) · `server/src/stats/disclosure/descriptiveSuppression.ts:41`과 그 테스트 `:258`(`discreteLevels.js`) — `packages/`·`server/`는 이 묶음에서 건드리지 않는다.
+
 **게이트 B 숙제(게이트 A 구현 중 생김, 2026-11-14) — ✅ 종결(P2-40d, #339)**: ① 전제 정정 — 위자드 초안을 컨테이너로 옮겨도 "나중에 추가된 환자"는 나중 사건이라 같은 경합이 남는다(게이트 B 계획 B5). 판정 시점을 "삭제 전이가 적용되는 순간의 목록"으로 정의했다(초안은 옮기지 않음). ② 삭제 뒤처리 전체(2단계 layout effect·`deleteTick`·`setActiveId` updater 둘째 인자) 제거. 아래는 그때의 기록 — ① P2-39a Codex 3회차 차단 1건(사용자 결정: 머지하고 숙제로): 위자드 초안 비우기가 "활성 환자 null에 반응해 다음 커밋에 환자를 추가하는 layout effect"가 있으면 빈 목록으로 판정할 수 있다. 초안(`useIntakeWizard`의 `useState`)이 환자 목록과 다른 상태라 판정을 몇 커밋 미뤄도 같은 경합이 남는다. 현재 제품 코드의 `useLayoutEffect`는 3곳뿐(`DiagnosisForm` 높이 조절·`usePatientCrud`의 ref 갱신·삭제 뒤처리)이고 환자를 추가하는 것은 없어 **현재 코드에서는 도달 경로가 없다**. 근본 해결 = 위자드 초안을 컨테이너 상태로 옮겨 삭제 전이와 같은 전이에서 판정. ② **`usePatientCrud`의 삭제 뒤처리 전체를 제거 대상으로**: 2단계 layout effect(stage `apply`·`intake`)·`deleteTick` 커밋 배리어·컨테이너 `setActiveId` updater가 둘째 인자로 최신 목록을 받는 비표준 모양 — 게이트 B에서 활성 환자·초안을 같은 상태 전이로 계산하면 셋 다 없어진다(`onReduced` 2곳 제거와 같은 작업).
 
 
@@ -738,6 +775,7 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | D4 | dead 삭제: scripts `Test-EMR-Hook.ps1`·`verify-shoulder-roundtrip.mjs`(**삭제 — FX-8**, 샘플 `public/sample-batch-import.xlsx`·생성 스크립트 `regenerate-sample-batch-import.mjs`도 함께)·`dev-intranet-stack.ps1`·`verify-csp.mjs`(→ `csp.test.ts`)·`verify-chart-compat.mjs`; 파일 `knee/components/PresetSearch.jsx`·`spine/utils/time.js`·`core/components/ModuleSelector.jsx`(**삭제 — P2-49**, 고아 CSS 포함); 생성물 `.code-review-graph/wiki/*.md` 30개 untrack; `.sln/.csproj`(ps1이 정본); 루트 `.xlsm` → `docs/templates/`; `packages/analytics-core/coverage/` 개명 |
 | D5 | `scripts/replace-plan-citations.mjs`(계획서 § → ADR id, 없는 8개는 인용만 제거) — 영역 분할 PR 직후 디렉터리별 실행, CI grep 가드 |
 | D6 | **남은 JS → TS 전환(src 줄 기준 ≥80%, 2026-11-14 추가 — Phase 2 사용자 결정 6)**: Phase 2가 손대지 않은 클라이언트 JS 약 100파일(2026-11-14 기준 제품 JS/JSX 207파일·37,478줄 중 Phase 2 몫을 뺀 나머지)을 `.ts/.tsx`로. 규칙은 C11과 같음(테스트 있는 leaf util부터 rename-only PR ≤5파일, 새 코드 `any` 0, 모듈 데이터 `unknown` 단언은 헬퍼 1곳), 측정은 `scripts/ts-progress.mjs --min-lines-pct`(P2-01), 끝나면 `@ts-nocheck` 0·`tsconfig.client.js.json` 퇴역 검토 |
+| D7 | **남은 재수출 파일과 낡은 경로 주석(2026-11-29 추가 — Phase 2 마지막 묶음 구간 B에서 넘김)**: ① `@wr/analytics-core`를 다시 내보내기만 하는 옛 경로 파일 11개 — `src/core/utils/diagnosisMapping.js` · `src/core/utils/workPeriod.js` · `src/modules/{knee,shoulder,spine,cervical,elbow,wrist}/utils/calculations.js` · `src/modules/spine/utils/{formulaVersion,thresholds,vibrationCalc}.js`(+ 일부만 재수출하는 `src/core/utils/common.js`) — 쓰는 곳을 패키지 경로로 옮기고 지운다(P2-100과 같은 방법: 옛 경로 글자 0·부분 mock·골든 불변). ② `packages/`·`server/`의 낡은 경로 주석: `packages/analytics-core/jobScope.ts:8`(옛 하한 "Win7 Chrome 80") · `packages/analytics-core/analyticsRegistry.ts:1`(지운 `src/core/moduleRegistry.js`) · `packages/analytics-core/modules/diagnosis/extractors.ts:147·156`·그 테스트 `:156·184`(`DiagnosisForm.jsx` 줄 인용 — 이제 `.tsx`) · `server/src/stats/disclosure/descriptiveSuppression.ts:41`·그 테스트 `:258`(`discreteLevels.js` — 이제 `.ts`) |
 
 ---
 
@@ -942,6 +980,7 @@ shared/contracts/{aiAnalysis,aiPrompt,aiModels}.ts  # AI 입력 계약(.strict) 
 21. **C10 구간 A — 자르기 · 도구 · 정리 · 쌍둥이(P2-90a ~ P2-94A-docs) 완료(#506 ~ #511 + 이 기록, 2026-11-29)** — Phase 2 절 "C10 구간 A 현황". `src/index.css`를 산출 CSS sha256이 같게 `src/styles/` 28조각으로 자르고(`index.css`는 `@import` 목록), CSS 래칫 4종·`verify-css-rules`·색 함수 하한 검사·화면 캡처 스크립트(`npm run capture:ui`)를 넣고, 죽은 규칙 43개를 지우고, 팔꿈치·손목 스타일을 `ul-` 한 벌로 합쳤다(골든 3개만 클래스 이름 치환으로 갱신). R2b flagged 1건(P2-93d). 구간 A 끝 `cssRawHex` 131 · `cssVarFallbacks` 62 · `cssUndefinedVars` 16 · `cssThemeScopedRules` 4 · `inlineStyleHex` 8. **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C10 구간 B(토큰·다크).
 22. **C10 구간 B — 색 토큰 · 다크(P2-92a ~ P2-94B-docs) 완료(#513 ~ #520 + 이 기록, 2026-11-29) · C10 마감** — Phase 2 절 "C10 구간 B 현황"·"C10 마감"·"디자인 개편 때 볼 것". CSS에 직접 적힌 hex 색·쓰이지 않는 fallback·정의 없는 변수·다크 후손 규칙을 값 그대로 역할 토큰으로 옮겨 모두 0으로 만들고(rgba 틴트·이름 색은 대상 밖 — 현황만)(전역 토큰 28 → 94, 다크 덮어쓰기 28 → 60), 적용 안 되던 색 3곳·다크에서 읽기 어려운 글자·다크의 밝은 판을 기존 다크 팔레트 색으로 고쳤다(R2b flagged 3건 — C10 전체 4건). 남긴 인라인 색 4건은 골든에 얼어 있다. **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) C10 다음 정거장.
 23. **Phase 2 마지막 묶음 구간 A — 첫 화면 줄이기 · 글꼴 · 웹 응답 헤더(P2-95a ~ docs-A) 완료(#523 ~ #529 + 이 기록, 2026-11-29)** — Phase 2 절 "Phase 2 마지막 묶음 구간 A 현황". 통계 화면·영상 분석 단계·관리자 콘솔·프리셋 창을 지연 로딩으로 나눠 초기 JS 1,287,072 → 1,001,692바이트(목표 1,000,000에 1,692 못 미침 — 사용자가 받아들임), `index.html`의 인라인 폴리필과 외부 글꼴 주소를 없애고 Pretendard·IBM Plex Mono를 번들에 실었으며(인트라넷·설치본 화면 글꼴이 바뀐다), 웹(Vercel)에 CSP·nosniff·Referrer-Policy를 붙여 배포된 웹에서 기록 전용 관찰 위반 0을 본 뒤 실제 적용했고, 공개 웹 설정 창에서 서버 연동 칸을 감췄다. R2b에 실릴 화면 변화: 글꼴(P2-96b) · 첫 열기 지연(P2-95a·b). **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) 구간 B(shim 제거 · TS 기준).
+24. **Phase 2 마지막 묶음 구간 B — shim 제거 · TS 기준(P2-100a ~ docs-B) 완료(#531 ~ #537 + 이 기록, 2026-11-29)** — Phase 2 절 "Phase 2 마지막 묶음 구간 B 현황". 옛 경로 shim 셋(`platform.js`·`httpClient.js`·`moduleRegistry.js`)을 지우고 쓰는 곳을 정본으로 옮겼으며(`_retry` → `skipAuthRefresh`), `@ts-nocheck` 파일 17개를 TS로 옮겨 **Phase 2 완료 기준을 채웠다** — 새 계층 100% TS · TS 줄 비율 57.9%(하한 45를 `verify:ts-progress`에 잠금) · `@ts-nocheck` 24(≤25). 모두 동작 불변(R2b에 실릴 화면 변화 없음). 남은 재수출 파일 11개와 packages·server의 낡은 경로 주석은 Phase 5 D7. **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) 게이트 D(P2-98 웹 로컬 데이터 삭제 — 따로 계획)와 종료 릴리스 R2b(P2-101 — 따로 계획).
 
 ---
 
