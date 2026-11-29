@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StrictMode } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { useConflictResolution } from '../useConflictResolution.js';
+import { useConflictResolution } from '../useConflictResolution';
 import { usePatientsContainer } from '../../state/patientStore/usePatientsContainer';
 
 vi.mock('../../../platform/dialogs', () => ({
