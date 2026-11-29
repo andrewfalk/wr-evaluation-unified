@@ -2,7 +2,7 @@
 // 옛 BatchImportModal.handleImport의 계산 부분을 그대로 옮겼다(모달에는 알림·onImport·onClose만 남는다). 골든 테스트(G1b)도 이 함수를
 // 부른다. 모듈 순서는 지금처럼 getAllModules() 순서(열 배정 우선순위·applyRow 순서·activeModules 순서). xlsx를 import하지 않는다
 // (파일 읽기는 모달이 한다 — 이 함수는 이미 읽은 행을 받는다).
-import { getAllModules, getModule } from '../moduleRegistry';
+import { getAllModules, getModule } from '../modules/registry';
 import { createManagedPatient } from './patientRecords';
 import { resolveDiagnosisModule, suggestModules } from '../utils/diagnosisMapping';
 import {

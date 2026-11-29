@@ -1,5 +1,5 @@
 // 프리셋 저장 창 조각(P2-88c, Phase 2 C9 구간 A) — PresetManageModal.tsx에서 옮겼다. 프리셋 값 미리보기 — 예전 본체의 renderReadableFieldPreview를 컴포넌트로(그리는 JSX는 글자 그대로).
-import { getModule } from '../../moduleRegistry';
+import { getModule } from '../../modules/registry';
 import type { ModuleManifest, PresetFieldDef, PresetTaskListFieldDef } from '../../modules/manifest';
 import { formatPresetFieldValue } from './presetSearch';
 

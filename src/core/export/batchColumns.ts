@@ -9,7 +9,7 @@
 import { getReasonText, getStatusText } from '../assessment/vocabulary';
 import { getWorkPeriodYearMonth } from '../utils/workPeriod';
 import { selectModuleNote } from '../utils/moduleNotes';
-import { getAllModules } from '../moduleRegistry';
+import { getAllModules } from '../modules/registry';
 import type { ModuleManifest } from '../modules/manifest';
 
 type Fields = { [field: string]: unknown };

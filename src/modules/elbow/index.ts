@@ -1,4 +1,4 @@
-import { registerModule } from '../../core/moduleRegistry';
+import { registerModule } from '../../core/modules/registry';
 import { elbowNarrative } from './narrative';
 import { ElbowEvaluation } from './ElbowEvaluation';
 import { createElbowModuleData, createElbowJobEvaluation, createElbowDiagnosisEntry } from './utils/data';

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { BasicInfoForm } from './BasicInfoForm';
 import { DiagnosisForm } from './DiagnosisForm';
-import { getAllModules } from '../moduleRegistry';
+import { getAllModules } from '../modules/registry';
 import { isValidDiagnosisModuleId, suggestModules } from '../utils/diagnosisMapping';
 import { createDiagnosis } from '../utils/data';
 import { validateIntakeStep, listIntakeIssues, INTAKE_STEP_INFO, INTAKE_STEP_DIAGNOSIS } from '../utils/intakeValidation';

@@ -1,4 +1,4 @@
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 
 export function StepIndicator({ steps, currentStepIndex, goToStep }) {
   let lastGroup = null;

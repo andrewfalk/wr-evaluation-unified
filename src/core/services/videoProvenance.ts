@@ -2,7 +2,7 @@
 // 기존 입력 필드는 객체로 바꾸지 않고 숫자/원자값을 유지하며(계산 엔진 호환),
 // 출처·원제안값·이전값은 data.shared.videoAnalysis.appliedInputs[]에 별도 보존한다.
 // 모듈별 write/coerce는 각 모듈 videoMappingConfig가 제공(jobExtras vs tasks, String vs number).
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 import { VIDEO_FEATURE_TARGETS } from '@wr/contracts/index';
 import { MOCK_BUNDLE } from './videoStepState';
 import type { AnalysisRecipe, FeatureKey, FeatureMappingTarget } from '@wr/contracts/index';
@@ -10,6 +10,14 @@ import type { AppliedInputEntry, VideoFeatureMap, VideoFeatureValue } from './vi
 
 // ── 타입(P2-75g-ts) — 이 파일이 읽고 쓰는 필드만 적는다. 실행 코드는 그대로다. ──
 /** 적용·되돌리기가 만지는 환자 모양(data.shared.videoAnalysis·data.modules). */
+/** 모듈 videoMappingConfig.writeField의 결과(매니페스트 타입은 unknown) — 이 파일이 읽는 필드만 적는다. */
+interface WriteFieldResult {
+  moduleData: unknown;
+  previousValue?: unknown;
+  targetPath: string;
+  applied?: boolean;
+}
+
 export interface ProvenancePatient {
   data: {
     shared: { videoAnalysis?: { appliedInputs?: AppliedInputEntry[]; candidateFeatures?: unknown[] } };
@@ -167,9 +175,9 @@ export function applyFeatureToModule(patient: ProvenancePatient, {
   const finalValue = appliedValue ?? suggestedValue;
   const coerced = cfg.coerce ? cfg.coerce(featureKey, finalValue) : finalValue;
 
-  const moduleData = patient.data.modules[moduleId] || (mod.createModuleData ? mod.createModuleData() : {});
+  const moduleData = patient.data.modules[moduleId] || ((mod!.createModuleData as (() => unknown) | undefined) ? mod!.createModuleData() : {});
   const { moduleData: nextModuleData, previousValue, targetPath, applied } =
-    cfg.writeField(moduleData, ctx, featureKey, coerced);
+    cfg.writeField(moduleData, ctx, featureKey, coerced) as WriteFieldResult;
 
   // 적용 대상(task 등)이 없으면 모듈 값이 안 바뀌므로 provenance를 남기지 않는다(빈 적용 방지).
   if (applied === false) {
@@ -225,7 +233,7 @@ export function rollbackAppliedInput(patient: ProvenancePatient, ref: AppliedInp
       // previousValue를 그대로(coerce 없이) 복원 — 적용 전 값은 이미 모듈 타입.
       const { moduleData: restored } = cfg.writeField(
         moduleData, ctxFromTargetPath(entry), featureKey, entry.previousValue
-      );
+      ) as WriteFieldResult;
       next = withModuleData(patient, entry.moduleId, restored);
     }
   }

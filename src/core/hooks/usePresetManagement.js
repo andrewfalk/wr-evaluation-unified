@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
 import { loadAllPresets, normalizeBuiltinPreset, saveCustomPreset, deleteCustomPreset, getPresetCategory, getPresetDescription } from '../services/presetRepository';
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 import { patientTx } from '../state/patientStore/transitions';
 import { showAlert, showConfirm } from '../../platform/dialogs';
 import { useGuardedDialogs } from '../../app/useWorkspaceLifetime';

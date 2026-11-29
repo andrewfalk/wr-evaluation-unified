@@ -13,7 +13,7 @@ import { StrictMode, useCallback, useState } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
 // P2-38: 대상 훅만 환자 상태 컨테이너 모듈의 것으로 바꿨다(옛 src/core/hooks/useEvaluationDateSync.js 삭제) — 단언은 그대로.
 import { useEvaluationDateSync } from '../../state/patientStore/useEvaluationDateSync';
-import { registerModule } from '../../moduleRegistry';
+import { registerModule } from '../../modules/registry';
 import { makeTestManifest } from '../../../testing/moduleManifest';
 import { canEditPatient } from '../../utils/patientOwnership';
 import { clearAllLockTokens, setLockToken } from '../../services/lockTokenStore';

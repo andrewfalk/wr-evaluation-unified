@@ -6,7 +6,7 @@ import '../../../modules/spine';
 import '../../../modules/cervical';
 import '../../../modules/elbow';
 import '../../../modules/wrist';
-import { getAllModules } from '../../moduleRegistry';
+import { getAllModules } from '../../modules/registry';
 import {
   normalizeHeader, parseDate, parseSide, getCell, buildColMap,
   ensureDiagnosis, ensureSharedJob, applyReturnConsiderations,

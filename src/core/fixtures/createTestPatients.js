@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 import { createPatient } from '../utils/data';
 
 // 손목 데이터 생성 함수는 wrist 매니페스트에서 받는다(Phase 2 P2-53 — core가 모듈 폴더를 직접 import하지 않도록).

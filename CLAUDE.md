@@ -48,7 +48,7 @@ api/analyze.js            # Vercel 서버리스(AI 프록시)
 `src/modules/<name>/index.ts`에서 `registerModule()` 호출:
 
 ```javascript
-import { registerModule } from '../../core/moduleRegistry';
+import { registerModule } from '../../core/modules/registry';
 registerModule({
   id: 'new-module',
   name: '표시 이름',

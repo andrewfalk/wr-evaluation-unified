@@ -1,4 +1,4 @@
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 import { neutralizeExclusionForLegacy } from '@wr/analytics-core/jobScope';
 import { APP_BUILD_VERSION, COMPLETION_SCHEMA_VERSION } from '../constants/appVersion';
 

@@ -1,7 +1,7 @@
 // 영상 분석 화면 검토 열의 작업 단위(척추·경추) 제안·관찰값 조각(P2-75f, Phase 2 C9 구간 D) — 공정≈task 1:1, 모듈별 독립 + 대상 작업 선택.
 // 본체에 있던 JSX 그대로이고, 행은 행 컴포넌트(key는 호출부, 같은 값)로 그린다. 상태(대상 작업 선택 포함)는 본체가 들고 props로 내려준다.
 import { getModuleSuggestions, getModuleCandidates } from '../../services/videoProvenance';
-import { getModule } from '../../moduleRegistry';
+import { getModule } from '../../modules/registry';
 import { tasksForJob, resolveTargetTaskId } from '../../services/videoStepState';
 import { CandidateRow, SuggestionRow } from './ReviewRows';
 import type { TaskScopeReviewProps } from './types';

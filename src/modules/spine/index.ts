@@ -1,4 +1,4 @@
-import { registerModule } from '../../core/moduleRegistry';
+import { registerModule } from '../../core/modules/registry';
 import { spineNarrative } from './narrative';
 import { SpineEvaluation } from './SpineEvaluation';
 import { createSpineModuleData, createTask } from './utils/data';

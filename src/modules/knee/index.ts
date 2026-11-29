@@ -1,4 +1,4 @@
-import { registerModule } from '../../core/moduleRegistry';
+import { registerModule } from '../../core/modules/registry';
 import { KneeEvaluation } from './KneeEvaluation';
 import { createKneeModuleData, createKneeJobExtras } from './utils/data';
 import { computeKneeCalc, isKneeAssessmentComplete } from './utils/calculations';

@@ -1,7 +1,6 @@
 // 모듈 레지스트리 — 평가 모듈 등록·조회(REFACTORING_ROADMAP Phase 2 C5, P2-49·P2-50).
 //
-// 옛 경로 src/core/moduleRegistry.js는 이 파일을 다시 내보내는 shim이다(옛 JS 소비처와 vi.mock 경로가 그대로 동작하도록 —
-// 새 코드도 레지스트리는 shim 경로로 읽는다). 등록 순서는 운영에서는 src/modules/index.ts가 정한다. getAllModules()는 그 순서를
+// 소비처는 이 파일을 직접 import한다(옛 경로의 재수출 shim은 P2-100에서 지웠다). 등록 순서는 운영에서는 src/modules/index.ts가 정한다. getAllModules()는 그 순서를
 // 그대로 돌려준다.
 //
 // P2-50: 매니페스트 검사(validateManifest)에 걸리면 **throw**한다 — 등록은 앱 시작 때 결정적으로 돌고, G9 스모크가 실제 6모듈을

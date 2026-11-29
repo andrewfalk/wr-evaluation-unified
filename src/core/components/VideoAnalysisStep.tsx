@@ -15,7 +15,7 @@ import { applyVideoFeatureViaServer } from '../services/videoServerApply';
 import { runServerAnalysis } from '../services/videoAnalysisRun';
 import { useWorkspaceLifetime } from '../../app/useWorkspaceLifetime';
 import { SkeletonOverlay } from './SkeletonOverlay';
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 import { resolveAnalysisJobIds, buildAppliedRecipe } from '@wr/contracts/index';
 import type {
   AppliedInputEntry, FeatureEvidence, InferenceDevice, ProcessEvidence, ProcessFeatures, SuppressedCandidate, UploadState,

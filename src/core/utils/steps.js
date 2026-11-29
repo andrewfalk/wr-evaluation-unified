@@ -1,4 +1,4 @@
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 
 export function buildSteps(activeModules, options = {}) {
   const { videoAnalysisEnabled = false } = options;

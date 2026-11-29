@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 import { migratePatientRecords } from '../services/patientRecords';
 import { patientTx } from '../state/patientStore/transitions';
 import { deletePatientOnServer, isConflictError } from '../services/patientServerRepository';

@@ -480,7 +480,7 @@ wr-evaluation-unified/
 │   ├── index.css                       # 전역 스타일 진입점(@import 목록만)
 │   ├── styles/                         # 전역 스타일 조각(tokens.css + 화면별 조각, 순서는 index.css)
 │   ├── core/
-│   │   ├── moduleRegistry.js
+│   │   ├── modules/                    # 모듈 레지스트리(registry)·매니페스트 검사(manifest)
 │   │   ├── api/                        # 요청 클라이언트 (apiClient·client·multipart·authApi — 401 refresh·CSRF 재시도)
 │   │   ├── auth/                       # AuthContext, authChannel, session
 │   │   ├── components/
@@ -545,7 +545,7 @@ src/  # (기존 standalone 부분만 발췌)
 ├── index.css                        # 글로벌 스타일 진입점 — src/styles/ 조각의 @import 목록(순서가 곧 규칙 순서)
 ├── styles/                          # tokens.css(색 토큰) + base·screen·override 조각
 ├── core/                            # 공유 프레임워크
-│   ├── moduleRegistry.js            # 모듈 등록/조회 API
+│   ├── modules/                     # 모듈 등록/조회 API(registry.ts)·매니페스트 검사(manifest.ts)
 │   ├── components/                  # 핵심 UI 컴포넌트
 │   │   ├── LandingScreen.jsx        # 홈 화면 및 환자 목록
 │   │   ├── IntakeWizard.jsx         # 신규 환자 생성 3단계 위자드

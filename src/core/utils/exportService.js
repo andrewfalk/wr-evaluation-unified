@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import { generateUnifiedEMR, resolveAssessment } from './emrReport';
 import { getBatchColumns, getBatchHeaders } from '../export/batchColumns';
-import { getModule } from '../moduleRegistry';
+import { getModule } from '../modules/registry';
 
 export { generateEMRFieldData, generateConsultReplyFieldData } from './emrReport';
 
@@ -101,7 +101,7 @@ export function generateBatchRows(patientList) {
     const shoulderExtras = modules.shoulder?.jobExtras || [];
     const cervicalTasks = modules.cervical?.tasks || [];
     const spineModule = modules.spine || {};
-    const spineTasks = spineRowTasks ? spineRowTasks(spineModule) : [];
+    const spineTasks = /** @type {Array<Record<string, unknown> & { sharedJobId?: string }>} */ (spineRowTasks ? spineRowTasks(spineModule) : []);
     const elbowTemporal = modules.elbow?.temporalSequence || modules.elbow?.temporalRelation || {};
     const elbowJobEvaluations = modules.elbow?.jobEvaluations || [];
     const wristTemporal = modules.wrist?.temporalSequence || modules.wrist?.temporalRelation || {};

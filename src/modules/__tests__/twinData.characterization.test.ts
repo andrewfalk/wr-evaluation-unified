@@ -12,7 +12,7 @@ import type { UpperLimbTwinInputs } from '../../core/fixtures/goldenUpperLimbTwi
 import * as elbowData from '../elbow/utils/data';
 import * as wristData from '../wrist/utils/data';
 import '../index';
-import { getAllModules, getModule } from '../../core/moduleRegistry';
+import { getAllModules, getModule } from '../../core/modules/registry';
 import { runBatchImport } from '../../core/services/batchImport';
 import { BASE_COLUMNS, buildColMap, normalizeHeader } from '../../core/utils/batchImportHelpers';
 
@@ -198,7 +198,7 @@ describe('P2-67a — 팔꿈치·손목 데이터 층(같은 입력 표)', () => 
     syncOut['nullDiagnoses'] = sync(states.donor, jobs, null, both);
     syncOut['noJobs'] = sync(states.donor, [], diagnoses, both);
 
-    const preset = getModule(twin.id).presetConfig;
+    const preset = getModule(twin.id)!.presetConfig!;
     const createModuleData = fn(m, n.createModuleData);
     const presetOut: Json = { label: preset.label, fields: preset.fields };
     for (const [name, moduleData] of [...Object.entries(states).map(([k, v]) => [`raw:${k}`, v] as const), ...Object.entries(synced).map(([k, v]) => [`synced:${k}`, v] as const)]) {
@@ -220,7 +220,7 @@ describe('P2-67a — 팔꿈치·손목 데이터 층(같은 입력 표)', () => 
 
     // 계산은 analytics-core 몫이라(C8은 packages/**를 고치지 않는다) 모듈 매니페스트의 연결만 본다 — BK 유형별로 채운
     // 상태와 옛 형식 상태를, 직력은 job-a(평가)·job-c(미포함) 둘, 상병은 모듈마다 둘로 줄여 계산한다(전체는 크기가 너무 크다).
-    const mod = getModule(twin.id);
+    const mod = getModule(twin.id)!;
     const calcJobs = jobs.filter(job => job.id === 'job-a' || job.id === 'job-c');
     const calcDiagnoses = diagnoses.filter(d => ['dx-e2101a', 'dx-e2103', 'dx-w2113', 'dx-w2101a'].includes(d.id));
     const calcOut: Json = {};
@@ -253,7 +253,7 @@ describe('P2-67a — 팔꿈치·손목 일괄 가져오기(applyRow)', () => {
     const inputs = loadUpperLimbTwinInputs();
     const batchInput = inputs.batchImport;
     const values = batchInput.values as Record<string, unknown>;
-    const modules = ['elbow', 'wrist'].map(id => ({ id, columns: getModule(id).batchImportConfig.columns as Record<string, string[]> }));
+    const modules = ['elbow', 'wrist'].map(id => ({ id, columns: getModule(id)!.batchImportConfig!.columns as Record<string, string[]> }));
 
     // 머리글 묶음: 이름 → (모듈, 열 키, 후보 목록) → 머리글 문자열(없으면 그 열을 빼고, 값 덮기는 overrides).
     type Pick = (key: string, candidates: string[]) => string | null;
