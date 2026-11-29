@@ -7,7 +7,7 @@ import {
 import {
   isIntranetWorkspaceMode,
   shouldUseWorkspaceAutosave,
-} from '../../utils/workspaceAutosavePolicy.js';
+} from '../../utils/workspaceAutosavePolicy';
 
 describe('buildSaveAckMessage (HF1)', () => {
   it('ack가 없거나 전부 저장됐으면 빈 문자열', () => {

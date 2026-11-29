@@ -1,22 +1,39 @@
-// @ts-nocheck
 import { useState, useCallback } from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { analyzeAIRequest } from '../services/analysisClient';
 
+/** analyzeAIRequest(analysisClient.js — 타입 검사 꺼진 JS)의 응답. 이 훅이 읽는 필드만. */
+interface AIAnalyzeResponse {
+  ok: boolean;
+  status: number;
+  data?: { error?: { message?: string } | null; text?: string } | null;
+}
+
+/** analysisClient.js는 settings를 받지만 이 훅은 넘기지 않는다(없으면 저장된 설정을 읽는다). */
+type AnalyzeAIRequest = (args: AnalyzeArgs & { session: unknown; settings?: unknown }) => Promise<AIAnalyzeResponse>;
+
+/** analyze()의 인자 — 세 경로 공통 입력(AIAnalysisPanel이 만든다). */
+interface AnalyzeArgs {
+  input?: unknown;
+  inputError?: string | null;
+  fullReport?: string | null;
+  model?: string | null;
+}
+
 export function useAIAnalysis() {
   const { session } = useAuth();
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState(null);
+  const [result, setResult] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   // input: 비식별 구조화 입력(세 경로 공통), inputError: 입력을 못 만든 사유, fullReport: 내부 LLM일 때만, model: 웹·Electron 선택 모델.
-  const analyze = useCallback(async ({ input, inputError, fullReport, model } = {}) => {
+  const analyze = useCallback(async ({ input, inputError, fullReport, model }: AnalyzeArgs = {}): Promise<string | null> => {
     setLoading(true);
     setError(null);
     setResult(null);
 
     try {
-      const response = await analyzeAIRequest({
+      const response = await (analyzeAIRequest as AnalyzeAIRequest)({
         input,
         inputError,
         fullReport,

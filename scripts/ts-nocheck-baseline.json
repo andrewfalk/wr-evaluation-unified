@@ -18,11 +18,8 @@
   "src/core/components/charts/edgeLabels.js",
   "src/core/components/statistics/describeStatsError.js",
   "src/core/fixtures/createTestPatients.js",
-  "src/core/hooks/useAIAnalysis.js",
-  "src/core/hooks/useAIAvailable.js",
   "src/core/hooks/useAuthSync.js",
   "src/core/hooks/useConflictResolution.js",
-  "src/core/hooks/useIntegrationStatus.js",
   "src/core/hooks/useMigration.js",
   "src/core/hooks/usePatientSync.js",
   "src/core/hooks/useServerConfig.js",
@@ -37,7 +34,5 @@
   "src/core/services/videoAnalysisClient.js",
   "src/core/services/workspaceRepository.js",
   "src/core/utils/dashboardStats.js",
-  "src/core/utils/patientScope.js",
-  "src/core/utils/workspaceAutosavePolicy.js",
   "src/modules/cervical/components/TaskEditor.jsx"
 ]

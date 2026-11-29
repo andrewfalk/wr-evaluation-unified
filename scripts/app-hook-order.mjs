@@ -42,7 +42,7 @@ export const EFFECT_FREE_HOOKS = {
   usePatientsContainer: 'src/core/state/patientStore/usePatientsContainer.ts',
   useModalState: 'src/app/useModalState.ts',
   useScreenRouter: 'src/app/useScreenRouter.ts',
-  useAIAvailable: 'src/core/hooks/useAIAvailable.js',
+  useAIAvailable: 'src/core/hooks/useAIAvailable.ts',
   useStepNavigation: 'src/core/hooks/useStepNavigation.js',
   useSyncStatusSummary: 'src/core/hooks/useSyncStatusSummary.js',
   usePatientList: 'src/core/hooks/usePatientList.js',

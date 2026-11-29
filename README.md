@@ -570,9 +570,9 @@ src/  # (기존 standalone 부분만 발췌)
 │   │   ├── usePresetManagement.js   # 프리셋 로드/저장/캐싱
 │   │   ├── useStepNavigation.js     # 스텝 네비게이션
 │   │   ├── useWorkspacePersistence.js # 워크스페이스 자동 저장/복구
-│   │   ├── useAIAnalysis.js         # AI 모델 선택 (Gemini/Claude)
+│   │   ├── useAIAnalysis.ts         # AI 모델 선택 (Gemini/Claude)
 │   │   ├── usePatientList.js        # 환자 목록 로드
-│   │   └── useIntegrationStatus.js  # EMR 연동 상태
+│   │   └── useIntegrationStatus.ts  # EMR 연동 상태
 │   ├── services/                    # 비즈니스 로직 서비스
 │   │   ├── presetRepository.js      # 프리셋 CRUD (builtin+custom 병합)
 │   │   ├── patientRecords.js        # 환자 레코드 관리
