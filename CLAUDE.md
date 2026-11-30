@@ -97,6 +97,7 @@ Patient = { id, phase, data: {
 ## 지켜야 할 규칙
 
 - **골든(특성화) 테스트** (`**/__goldens__/*.json`, `src/core/fixtures/goldenEnv.js`): 계산·출력 결과를 그대로 얼려 둔 것. 리팩터링 PR에서 실패하면 동작이 바뀐 것이니 코드를 고친다 — **골든을 갱신하지 않는다**. 의도한 출력 변경(기능 PR)만 `npx vitest run -u <테스트 파일>`로 갱신하고 PR에 diff와 이유를 적는다. 입력 `src/core/fixtures/goldenPatients.json`은 재생성하지 않는다(새 사례는 추가).
+- **관리 키 쓰기·삭제는 저장소 통로로**: 환자 데이터(자동저장·저장 목록·옛 앱 목록)·설정·프리셋·세션 키는 `src/core/storage/localDataGate.ts`를 거쳐 쓰고 지운다(낡은 탭 거부·삭제 세대가 여기서 지켜진다 — ADR 0002). 환자 기록은 세대 태그를 넣어 쓰고 읽을 때 뗀다(`localDataEpoch.ts`). 새 관리 키는 `MANAGED_KEYS`에 올린다.
 - **구조 래칫** (`scripts/arch-baseline.json` ↔ `src/__tests__/architecture.ratchet.test.js`): 값은 줄어들기만 한다. 올리지 말고, 줄였으면 `node scripts/arch-metrics.mjs --lower`. core→modules import·`window.electron` 직접 참조·raw `fetch`는 0이다.
 - **TS 점진 전환**(로드맵 D3): 새 파일과 분할·수정하는 파일은 `.ts`/`.tsx`로. 새 `@ts-nocheck`는 `scripts/ts-ratchet.mjs`가 막는다.
 - **마이그레이션**: 머지된 `server/migrations/*.sql`은 고치지 않고 다음 번호로 추가한다(`verify:migrations-immutable`).
