@@ -25,7 +25,8 @@ import {
   MANAGED_KEYS, blockLocalDataWrites, removeManagedItemForClear, setManagedItemForClear, unblockLocalDataWrites,
   type ManagedKey,
 } from './localDataGate';
-import { hasLocalDataLocks, withExclusiveLocalDataLock } from './localDataLocks';
+import { hasLocalDataLocks, waitForLocalDataLocksIdle, withExclusiveLocalDataLock } from './localDataLocks';
+import { setBeforeBrowserDialog } from '../../platform/dialogs';
 import { postLocalDataCleared } from './localDataChannel';
 
 /** 환자 기록 키(유효 규칙의 대상 — 마무리는 지금 세대의 태그가 있는 것만 남긴다). */
@@ -170,6 +171,8 @@ function writeWithFallback(key: string, value: string): boolean {
  * 풀리는 Promise(그동안 첫 렌더를 미룬다 — 설정·프리셋·세션을 읽기 전이다).
  */
 export function initLocalDataBoot(): Promise<void> | undefined {
+  // 브라우저 기본 창은 이 탭의 진행 중인 잠금 요청이 끝난 뒤에 띄운다(localDataLocks 머리 주석).
+  setBeforeBrowserDialog(() => waitForLocalDataLocksIdle());
   initLocalDataEpoch(); // ① 세대 키 먼저
   if (readRaw(STORAGE_KEYS.localDataPending) === null) return undefined; // ② 그다음 표식
   const done = withExclusiveLocalDataLock(() => {

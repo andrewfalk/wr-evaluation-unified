@@ -7,7 +7,7 @@ import {
 } from '../services/workspaceRepository';
 
 import { hasIntranetSession, isIntranetContext } from '../../platform/dataMode';
-import { showAlert } from '../../platform/dialogs';
+import { showAlert, waitBeforeBrowserDialog } from '../../platform/dialogs';
 import { LOCAL_DATA_STALE_MESSAGE, isLocalDataStaleError } from '../storage/localDataGate';
 export function normalizeBaseUrl(baseUrl = '') {
   return String(baseUrl || '').trim().replace(/\/$/, '');
@@ -97,12 +97,18 @@ export function useAppSettings({ session, setSession, resetToLocalSession, inval
   };
 
   const switchToLocalMode = () => {
-    if (!window.confirm(
-      '로컬 모드로 전환하면 서버 동기화가 중단되고 ' +
-      '이 브라우저에 저장된 데이터로만 작업하게 됩니다.\n' +
-      '서버 감사/동기화에 포함되지 않을 수 있습니다.\n\n계속할까요?'
-    )) return;
-    handleSaveSettings({ ...settings, integrationMode: 'local' });
+    const ask = () => {
+      if (!window.confirm(
+        '로컬 모드로 전환하면 서버 동기화가 중단되고 ' +
+        '이 브라우저에 저장된 데이터로만 작업하게 됩니다.\n' +
+        '서버 감사/동기화에 포함되지 않을 수 있습니다.\n\n계속할까요?'
+      )) return;
+      handleSaveSettings({ ...settings, integrationMode: 'local' });
+    };
+    // 이 탭의 진행 중인 저장소 잠금 요청이 있으면 끝난 뒤에 묻는다(게이트 D — 없으면 지금처럼 곧바로).
+    const wait = waitBeforeBrowserDialog();
+    if (wait) void wait.then(ask);
+    else ask();
   };
 
   return { settings, setSettings, handleSaveSettings, switchToLocalMode };
