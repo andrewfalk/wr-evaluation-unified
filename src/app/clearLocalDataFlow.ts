@@ -24,6 +24,10 @@ export async function runClearLocalDataFlow({ blockIfDraftDirty, confirmAlive, a
     await alertAlive(text.unavailable);
     return;
   }
+  if (result.status === 'timedOut') {
+    await alertAlive(text.lockTimeout); // 아무것도 지우지 않았다 — 탭은 그대로
+    return;
+  }
   if (result.status === 'failed') {
     await alertAlive(text.failed((result.error as { message?: unknown } | null)?.message as string | undefined));
     return;

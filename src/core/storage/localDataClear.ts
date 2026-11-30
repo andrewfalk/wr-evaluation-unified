@@ -41,8 +41,23 @@ export type ClearResult =
   | { status: 'markerFailed' }
   /** 탭 사이 잠금이 없어 삭제하지 않았다. */
   | { status: 'unavailable' }
+  /** 정해진 시간 안에 배타 잠금을 얻지 못해 거뒀다(다른 탭이 잠금을 쥔 채 멈춤) — 아무것도 지우지 않았다. */
+  | { status: 'timedOut' }
   /** 아무것도 지우기 전에 실패했다 — 탭은 그대로 쓸 수 있다. */
   | { status: 'failed'; error: unknown };
+
+/**
+ * 삭제 절차가 배타 잠금을 기다리는 상한(계획 개정 3 — 사용자 결정 7). 다른 탭이 브라우저 기본 창에 멈춘 채 잠금을 쥐고 있으면
+ * 그 창이 닫힐 때까지 기다리게 되므로, 이만큼 기다려도 못 얻으면 요청을 거두고 안내로 끝낸다. 삭제 절차에만 둔다(부팅 마무리·
+ * 정리·보통 쓰기는 그대로 — 마무리 전에 렌더하면 지우려던 설정을 읽게 된다).
+ */
+export const CLEAR_LOCK_TIMEOUT_MS = 3000;
+let clearLockTimeoutMs = CLEAR_LOCK_TIMEOUT_MS;
+
+/** 테스트용 — 삭제 절차의 잠금 대기 상한(null이면 기본값). */
+export function setClearLockTimeoutForTests(ms: number | null): void {
+  clearLockTimeoutMs = ms ?? CLEAR_LOCK_TIMEOUT_MS;
+}
 
 // ── 테스트 이음매: 절차의 각 단계 직후 ──────────────────────────────────────────────────────
 
@@ -110,8 +125,15 @@ export async function clearLocalBrowserData(): Promise<ClearResult> {
   blockLocalDataWrites();
   let confirmed = false;
   let markerFailed = false;
+  // 정해진 시간 안에 잠금을 얻지 못하면 요청을 거둔다. 판정은 타이머가 아니라 요청의 결과다 — 거두기 직전에 잠금이 주어져
+  // 구간이 돌았으면(ran) 삭제는 일어난 것이고 평소대로 끝까지 간다(주어진 뒤의 중단은 잠금에 아무 일도 하지 않는다).
+  let ran = false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), clearLockTimeoutMs);
   try {
     await withExclusiveLocalDataLock(() => {
+      ran = true;
+      clearTimeout(timer);
       finishPendingClear();
       step('finished-previous');
       const id = crypto.randomUUID();
@@ -132,12 +154,18 @@ export async function clearLocalBrowserData(): Promise<ClearResult> {
       step('removed');
       localStorage.removeItem(STORAGE_KEYS.localDataPending);
       step('marker-removed');
-    });
+    }, { signal: controller.signal });
   } catch (error) {
+    if (!ran && controller.signal.aborted) {
+      unblockLocalDataWrites();
+      return { status: 'timedOut' };
+    }
     if (!confirmed && !markerFailed) {
       unblockLocalDataWrites();
       return { status: 'failed', error };
     }
+  } finally {
+    clearTimeout(timer);
   }
   if (markerFailed) return { status: 'markerFailed' };
   postLocalDataCleared();

@@ -48,6 +48,7 @@ const K = {
 const MANAGED = [K.autoSave, K.savedItems, K.legacy, K.settings, K.presets, K.session];
 const DELETE_BUTTON = '이 브라우저에 저장된 데이터 삭제';
 const DONE_TEXT = '이 브라우저에 저장된 데이터를 삭제했습니다. 화면을 새로 고칩니다.';
+const LOCK_TIMEOUT_TEXT = '이 브라우저의 다른 탭·창이 응답하지 않아 삭제하지 못했습니다. 다른 탭·창에 떠 있는 확인창을 닫거나 그 탭을 닫은 뒤 다시 시도하세요. 삭제된 것은 없습니다.';
 const golden = JSON.parse(readFileSync(path.join(ROOT, 'src', 'core', 'fixtures', 'goldenPatients.json'), 'utf8'));
 const [KIM, LEE] = golden;
 const KIM_NAME = KIM.data.shared.name;
@@ -331,7 +332,8 @@ async function scenario3(context, url, answer) {
         const confirmOriginal = window.confirm.bind(window);
         window.confirm = (message) => {
           const answer = confirmOriginal(message);
-          if (window.__wrConfirmedAt === undefined) window.__wrConfirmedAt = performance.now();
+          // 복원 확인창에서 돌아온 때부터 잰다(인트라넷 빌드는 그 전에 "로컬 모드로 전환" 확인창이 한 번 뜬다)
+          if (window.__wrConfirmedAt === undefined && String(message).includes('이전 자동 저장 데이터')) window.__wrConfirmedAt = performance.now();
           return answer;
         };
         const timer = setInterval(() => {
@@ -346,6 +348,12 @@ async function scenario3(context, url, answer) {
     },
   });
   const held = await b.waitForHeld('이전 자동 저장 데이터');
+  // 확인창이 떠 있는 동안 이 브라우저의 잠금이 하나도 쥐여 있지 않다(되풀이해 본다 — 계획 개정 3, 창 앞의 기다림)
+  for (let i = 0; i < 5; i += 1) {
+    const q = await a.page.evaluate(async () => { const r = await navigator.locks.query(); return { held: r.held.length, pending: r.pending.length }; });
+    assert(q.held === 0 && q.pending === 0, `B의 확인창이 떠 있는 동안 잠금이 남아 있다: ${JSON.stringify(q)}`);
+    await sleep(100);
+  }
   await clickDelete(a);
   await waitFor(async () => a.dialogs.some((d) => d.message === DONE_TEXT), 'A: 완료 안내가 없다');
   const c = await openTab(context, 'C', url);
@@ -373,6 +381,29 @@ async function scenario3(context, url, answer) {
   assert(after[K.autoSave] === cAuto || JSON.parse(after[K.autoSave]).epoch === JSON.parse(cAuto).epoch, 'C의 자동저장이 다른 세대로 바뀌었다');
   assert(after[K.savedItems] === null, '삭제 전 저장 목록이 저장소에 남았다');
   return { drawn, ms: b.timings[0] ?? null };
+}
+
+// 7 — 다른 탭이 잠금을 쥔 채 멈춘 흉내(그 탭에서 잠금을 직접 쥐고 놓지 않는다) → 삭제가 안내로 끝나고 관리 키가 그대로 →
+// 그 탭을 닫으면(잠금이 풀린다) 다시 삭제가 된다(계획 개정 3).
+async function scenario7(context, url) {
+  const a = await openTab(context, 'A', url);
+  await seed(a, { [K.settings]: settingsSeed, [K.presets]: JSON.stringify([{ id: 'c1', jobName: '용접공' }]) });
+  const h = await openTab(context, 'H', url);
+  await h.page.evaluate(() => { void navigator.locks.request('wr-local-data-lock', { mode: 'exclusive' }, () => new Promise(() => {})); });
+  const before = await storageOf(a);
+  await clickDelete(a);
+  await waitFor(async () => a.dialogs.some((d) => d.message === LOCK_TIMEOUT_TEXT), 'A: 잠금을 얻지 못했다는 안내가 없다', 15_000);
+  const after = await storageOf(a);
+  for (const key of MANAGED) assert(after[key] === before[key], `안내가 떴는데 ${key}가 바뀌었다`);
+  assert(after[K.epoch] === null && after[K.pending] === null, '안내가 떴는데 세대 키·표식이 생겼다');
+  assert(!a.dialogs.some((d) => d.message === DONE_TEXT), 'A: 완료 안내가 떴다');
+  await h.page.close(); // 잠금이 풀린다
+  await a.page.keyboard.press('Escape').catch(() => {});
+  await a.page.getByRole('button', { name: DELETE_BUTTON }).click();
+  await waitFor(async () => a.dialogs.some((d) => d.message === DONE_TEXT), 'A: 다시 누른 삭제가 끝나지 않았다', 15_000);
+  await sleep(1000); // 완료 안내 뒤 새로고침
+  const left = await storageOf(a);
+  assert(left[K.presets] === null, '다시 누른 삭제 뒤 프리셋이 남았다');
 }
 
 async function scenario4(context, url) {
@@ -450,6 +481,7 @@ const SCENARIOS = [
   ['3b', (c, u) => scenario3(c, u, 'dismiss')],
   ['4', scenario4],
   ['5', scenario5],
+  ['7', scenario7],
   ...(INTRANET ? [['6', scenario6]] : []),
 ];
 

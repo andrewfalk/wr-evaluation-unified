@@ -415,3 +415,69 @@ describe('세 탭', () => {
     }
   });
 });
+
+describe('삭제 절차의 잠금 대기 상한(개정 3)', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('다른 탭이 잠금을 쥔 채 놓지 않으면 상한 뒤 timedOut — 아무것도 지우지 않고 쓰기 차단을 내려 이후 저장이 된다', async () => {
+    const tab = await seedBeforeClear();
+    expect(tab.clear.CLEAR_LOCK_TIMEOUT_MS).toBe(3000);
+    tab.clear.setClearLockTimeoutForTests(50);
+    const before = MANAGED.map((k) => localStorage.getItem(k));
+    await locks.hold('shared'); // 놓지 않는다(다른 탭이 확인창에 멈춘 흉내)
+    await expect(tab.clear.clearLocalBrowserData()).resolves.toEqual({ status: 'timedOut' });
+    expect(MANAGED.map((k) => localStorage.getItem(k))).toEqual(before);
+    expect(localStorage.getItem(K.localDataEpoch)).toBeNull();
+    expect(localStorage.getItem(K.localDataPending)).toBeNull();
+    expect(tab.gate.isLocalDataWriteBlocked()).toBe(false);
+    expect(locks.waitingCount()).toBe(0); // 요청을 거뒀다
+    tab.clear.setClearLockTimeoutForTests(null);
+  });
+
+  it('경계 — 거두기 직전에 잠금이 주어져 구간이 돌았으면 삭제는 일어난 것이다(cleared)', async () => {
+    const tab = await seedBeforeClear();
+    vi.useFakeTimers();
+    tab.clear.setClearLockTimeoutForTests(100);
+    const release = await locks.hold('exclusive');
+    const result = tab.clear.clearLocalBrowserData();
+    await vi.advanceTimersByTimeAsync(99);
+    release(); // 상한 1ms 전에 풀린다 — 잠금이 주어진다
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(5); // 상한이 지나도(주어진 뒤의 중단은 아무 일도 하지 않는다)
+    await expect(result).resolves.toEqual({ status: 'cleared' });
+    expect(managedLeft()).toEqual([]);
+    expect(localStorage.getItem(K.localDataEpoch)).not.toBeNull();
+    tab.clear.setClearLockTimeoutForTests(null);
+  });
+
+  it('경계 — 거둔 직후에 잠금이 풀려도 구간은 돌지 않는다(timedOut · 삭제된 것 없음)', async () => {
+    const tab = await seedBeforeClear();
+    vi.useFakeTimers();
+    tab.clear.setClearLockTimeoutForTests(100);
+    const before = MANAGED.map((k) => localStorage.getItem(k));
+    const release = await locks.hold('exclusive');
+    const result = tab.clear.clearLocalBrowserData();
+    await vi.advanceTimersByTimeAsync(100); // 거둔다
+    release();
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(result).resolves.toEqual({ status: 'timedOut' });
+    expect(MANAGED.map((k) => localStorage.getItem(k))).toEqual(before);
+    expect(localStorage.getItem(K.localDataEpoch)).toBeNull();
+    tab.clear.setClearLockTimeoutForTests(null);
+  });
+
+  it('부팅 마무리·정리는 상한 없이 기다린다', async () => {
+    const tab = await seedBeforeClear();
+    tab.clear.setClearLockTimeoutForTests(10);
+    const release = await locks.hold('exclusive');
+    let swept = false;
+    const sweep = tab.clear.sweepInvalidLocalRecords().then(() => { swept = true; });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(swept).toBe(false);
+    expect(locks.waitingCount()).toBe(1);
+    release();
+    await sweep;
+    expect(swept).toBe(true);
+    tab.clear.setClearLockTimeoutForTests(null);
+  });
+});
