@@ -88,6 +88,9 @@ export function useWorkspacePersistence({
   // 진행 중인 자동저장 복원(읽기 → 확인창 → 수락이면 복원 목록 커밋까지). 로그인 직전 로컬 보존(useLocalWorkBeforeLogin)이
   // 이것이 끝날 때까지 기다린다 — 복원이 끝나기 전에 보존이 끝나 로그인하면 복원 목록이 저장되지 않은 채 사라진다.
   const restorePendingRef = useRef(null);
+  // 화면에 올리는 불러오기(자동저장 복원·수동 불러오기)의 번호 — 나중 것이 시작되면 앞의 것은 확인 뒤 기다림에서 돌아와도
+  // 올리지 않는다(게이트 D — 나중 결과를 덮지 않게).
+  const loadSeqRef = useRef(0);
   const endRestore = (entry) => {
     if (!entry) return;
     entry.resolve();
@@ -153,7 +156,8 @@ export function useWorkspacePersistence({
         if (!stillCurrent()) { endRestore(entry); return; }
         // 확인창에 머무는 사이 다른 탭이 이 브라우저의 데이터를 삭제했으면 올리지도 지우지도 않는다(게이트 D 규칙 4).
         // (재확인이 잠금을 기다리는 사이 복원이 끝나거나 대체됐을 수 있어 다시 본다.)
-        if (!(await confirmLocalDataCurrent()) || !stillCurrent()) { endRestore(entry); return; }
+        const seq = ++loadSeqRef.current;
+        if (!(await confirmLocalDataCurrent()) || !stillCurrent() || seq !== loadSeqRef.current) { endRestore(entry); return; }
         if (ok && saved.patients?.length) {
           const loadResult = getLoadablePatientsFromSnapshot(saved.patients, { session });
           setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
@@ -267,7 +271,6 @@ export function useWorkspacePersistence({
     }
   });
 
-  const loadSeqRef = useRef(0);
   // 최신 미저장 초안(확인 뒤 기다리는 사이 편집이 시작될 수 있다 — 기다림에서 돌아와 다시 본다, 게이트 D)
   const dirtyDraftRef = useRef(dirtyAssessmentPatientId);
   useLayoutEffect(() => { dirtyDraftRef.current = dirtyAssessmentPatientId; });

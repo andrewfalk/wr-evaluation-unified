@@ -273,6 +273,22 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     expect(names).toEqual([P2.data.shared.name]);
   });
 
+  it('자동저장 복원이 확인 뒤 기다리는 사이 추가 불러오기를 하면 나중 결과(추가)가 남고 저장본은 지우지 않는다', async () => {
+    const stored = JSON.stringify({ savedAt: '2026-11-01T00:00:00.000Z', patients: [P1], epoch: 'genesis' });
+    localStorage.setItem(AUTO, stored);
+    const answer = deferred<boolean>();
+    confirmMock.mockImplementation(() => answer.promise);
+    const { view } = render();
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    confirmMock.mockImplementation(async () => true);
+    await act(async () => { answer.resolve(true); await Promise.resolve(); await Promise.resolve(); }); // 복원 수락 — 재확인의 기다림 중
+    await act(async () => { await view.result.current.persistence.handleLoad({ id: 'b', name: 'B', patients: [P2] }, 'append'); });
+    await passRecheckDelay();
+    const names = (view.result.current.patients as { data: { shared: { name: string } } }[]).map((p) => p.data.shared.name);
+    expect(names).toEqual([P2.data.shared.name]);
+    expect(localStorage.getItem(AUTO)).toBe(stored);
+  });
+
   it('덮어쓰기가 확인 뒤 기다리는 사이 미저장 초안이 생기면 올리지 않고 초안 경고를 띄운다', async () => {
     const onBlocked = vi.fn();
     let calls = 0;
