@@ -11,6 +11,8 @@ import AppRoot from '../AppRoot';
 import { resetLocalDataEpochForTests } from '../core/storage/localDataEpoch';
 import { resetLocalDataGateForTests } from '../core/storage/localDataGate';
 import { resetReloadForTests } from '../platform/reload';
+import { setBeforeBrowserDialog } from '../platform/dialogs';
+import { resetLocalDataLocksForTests } from '../core/storage/localDataLocks';
 
 const originalFetch = globalThis.fetch;
 const originalAlert = window.alert;
@@ -44,4 +46,6 @@ export function resetAppEnvironment() {
   resetLocalDataEpochForTests(); // 부팅 세대가 다음 테스트로 넘어가지 않게(게이트 D)
   resetLocalDataGateForTests();
   resetReloadForTests();
+  setBeforeBrowserDialog(null);
+  resetLocalDataLocksForTests();
 }

@@ -7,7 +7,7 @@ import {
 } from '../services/workspaceRepository';
 
 import { hasIntranetSession, isIntranetContext } from '../../platform/dataMode';
-import { showAlert } from '../../platform/dialogs';
+import { openWhenBrowserDialogClear, showAlert } from '../../platform/dialogs';
 import { LOCAL_DATA_STALE_MESSAGE, isLocalDataStaleError } from '../storage/localDataGate';
 export function normalizeBaseUrl(baseUrl = '') {
   return String(baseUrl || '').trim().replace(/\/$/, '');
@@ -20,10 +20,11 @@ function authContextChanged(prev, next) {
 }
 
 // 설정 라이프사이클(테마/폰트, apiBaseUrl 동기화, Electron 비동기 로드) + 설정 저장/로컬모드 전환
-export function useAppSettings({ session, setSession, resetToLocalSession, invalidateAuthContext, discardWorkspace }) {
+export function useAppSettings({ session, getSession, setSession, resetToLocalSession, invalidateAuthContext, discardWorkspace }) {
   const [settings, setSettings] = useState(() => loadAppSettings(DEFAULT_SETTINGS));
   const skipNextSettingsUrlResetRef = useRef(false);
-  // 지금 설정(비동기 로드 결과와 비교용 — 마운트 effect의 클로저는 첫 값만 본다).
+  // 지금 설정(비동기 로드 결과와 비교용 — 마운트 effect의 클로저는 첫 값만 본다). 설정을 바꾸는 두 곳(비동기 로드·저장)은 상태와
+  // 함께 곧바로 갱신한다 — 미뤄진 로컬 모드 전환(게이트 D)이 effect 전에 돌아도 최신 설정을 본다.
   const settingsRef = useRef(settings);
   useEffect(() => { settingsRef.current = settings; }, [settings]);
 
@@ -68,6 +69,7 @@ export function useAppSettings({ session, setSession, resetToLocalSession, inval
       // 불러온 설정이 모드나 서버 주소를 바꾸면, 그 전에 시작한 로그인 시도를 무효로 한다(사용자 저장과 같은 규칙).
       if (authContextChanged(settingsRef.current, s)) invalidateAuthContext?.();
       skipNextSettingsUrlResetRef.current = true;
+      settingsRef.current = s;
       setSettings(s);
     });
     return () => { cancelled = true; };
@@ -76,7 +78,11 @@ export function useAppSettings({ session, setSession, resetToLocalSession, inval
   const handleSaveSettings = (newSettings) => {
     // 모드나 서버 주소가 바뀌면 진행 중인 로그인 시도·로그아웃을 무효로 한다(작업 공간 주인 유무와 무관) — 늦게 도착한
     // 로그인 응답이 바뀐 문맥에 적용되지 않게.
-    if (authContextChanged(settings, newSettings)) invalidateAuthContext?.();
+    // (렌더 때의 값이 아니라 지금 값 — 저장이 미뤄진 로컬 모드 전환에서 불려도 그사이 바뀐 설정·세션을 본다. 게이트 D)
+    const previous = settingsRef.current;
+    const currentSession = getSession ? getSession() : session;
+    if (authContextChanged(previous, newSettings)) invalidateAuthContext?.();
+    settingsRef.current = newSettings;
     setSettings(newSettings);
     saveAppSettings(newSettings).catch((error) => {
       if (!isLocalDataStaleError(error)) throw error;
@@ -86,23 +92,27 @@ export function useAppSettings({ session, setSession, resetToLocalSession, inval
     const switchingToLocal = !isIntranetContext({ settings: newSettings });
     // Reset intranet session when: switching to local mode, or changing the server URL.
     // Either case means the existing auth token is no longer valid for the new context.
-    if (hasIntranetSession(session) && (switchingToLocal || normalizeBaseUrl(session.apiBaseUrl) !== nextBaseUrl)) {
+    if (hasIntranetSession(currentSession) && (switchingToLocal || normalizeBaseUrl(currentSession.apiBaseUrl) !== nextBaseUrl)) {
       resetToLocalSession();
     } else {
       setSession(prev => ({ ...prev, apiBaseUrl: nextBaseUrl }));
     }
     // 로컬 문맥이 되거나 서버 주소가 바뀌면, 화면의 목록이 다른 계정의 작업(주인 있음)일 때 화면을 새로 시작한다.
     // 주인이 없으면(로컬 작업) AuthContext가 그대로 둔다.
-    if (switchingToLocal || normalizeBaseUrl(settings.apiBaseUrl) !== nextBaseUrl) discardWorkspace?.();
+    if (switchingToLocal || normalizeBaseUrl(previous.apiBaseUrl) !== nextBaseUrl) discardWorkspace?.();
   };
 
   const switchToLocalMode = () => {
-    if (!window.confirm(
-      '로컬 모드로 전환하면 서버 동기화가 중단되고 ' +
-      '이 브라우저에 저장된 데이터로만 작업하게 됩니다.\n' +
-      '서버 감사/동기화에 포함되지 않을 수 있습니다.\n\n계속할까요?'
-    )) return;
-    handleSaveSettings({ ...settings, integrationMode: 'local' });
+    // 이 탭의 진행 중인 저장소 잠금 요청이 있으면 끝난 뒤에 묻는다(게이트 D — 없으면 지금처럼 곧바로).
+    void openWhenBrowserDialogClear(() => {
+      if (!window.confirm(
+        '로컬 모드로 전환하면 서버 동기화가 중단되고 ' +
+        '이 브라우저에 저장된 데이터로만 작업하게 됩니다.\n' +
+        '서버 감사/동기화에 포함되지 않을 수 있습니다.\n\n계속할까요?'
+      )) return;
+      // 묻는 시점의 최신 설정으로(묻기가 잠금을 기다리며 미뤄지면 그사이 바뀐 설정을 덮지 않게 — 게이트 D)
+      handleSaveSettings({ ...settingsRef.current, integrationMode: 'local' });
+    });
   };
 
   return { settings, setSettings, handleSaveSettings, switchToLocalMode };

@@ -47,7 +47,7 @@ export function WorkspaceBoundary({ App }: { App: ComponentType<WorkspaceAppProp
   const auth = useAuth() as unknown as AuthForBoundary;
   const { session, setSession, resetToLocalSession, getAuthEpoch, getSession, invalidateAuthContext, discardWorkspace } = auth;
   const { settings, handleSaveSettings, switchToLocalMode } = (useAppSettings as unknown as (args: object) => AppSettingsApi)({
-    session, setSession, resetToLocalSession, invalidateAuthContext, discardWorkspace,
+    session, getSession, setSession, resetToLocalSession, invalidateAuthContext, discardWorkspace,
   });
   (useAuthSync as unknown as (args: object) => void)({ session, setSession, resetToLocalSession, getAuthEpoch, getSession });
   const { reloadBlocked } = useStaleLocalDataReload({
