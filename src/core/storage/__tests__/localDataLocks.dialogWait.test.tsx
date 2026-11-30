@@ -26,7 +26,7 @@ beforeEach(() => {
   resetLocalDataGateForTests();
   resetLocalDataLocksForTests();
   locks = installFakeLocks();
-  setBeforeBrowserDialog(() => waitForLocalDataLocksIdle());
+  setBeforeBrowserDialog((startedAt) => waitForLocalDataLocksIdle(startedAt));
   confirmSpy = vi.fn<[message?: string], boolean>(() => true);
   alertSpy = vi.fn<[message?: string], void>();
   window.confirm = confirmSpy as unknown as typeof window.confirm;
@@ -91,6 +91,19 @@ describe('브라우저 기본 창 앞의 기다림', () => {
     expect(locks.grants.map((g) => g.mode)).toEqual(['exclusive', 'shared']); // 창이 열릴 때는 이 탭의 잠금이 모두 풀렸다
   });
 
+  it('요청이 끝나는 순간 이어서 새 요청이 시작되면 그것도 끝난 뒤에 연다 — 창을 여는 시점에 진행 중인 요청은 0', async () => {
+    const atOpen: number[] = [];
+    confirmSpy.mockImplementation(() => { atOpen.push(localDataLockRequestsInFlight()); return true; });
+    const release = await locks.hold('exclusive');
+    const write = runLocalDataWrite(() => setManagedItem(STORAGE_KEYS.settings, '{}'));
+    const chained = write.then(() => sweepInvalidLocalRecords()); // 끝나는 순간 이어지는 배타 요청
+    const answer = showConfirm('묻기');
+    release();
+    await chained;
+    await expect(answer).resolves.toBe(true);
+    expect(atOpen).toEqual([0]);
+  });
+
   it('배타 요청(정리)이 진행 중이어도 그 뒤로 미뤄진다', async () => {
     const release = await locks.hold('shared');
     const sweep = sweepInvalidLocalRecords();
@@ -141,7 +154,7 @@ describe('브라우저 기본 창 앞의 기다림', () => {
 });
 
 describe('로컬 모드 전환의 직접 confirm(useAppSettings)', () => {
-  type Api = { switchToLocalMode: () => void; settings: Record<string, unknown> };
+  type Api = { switchToLocalMode: () => void; settings: Record<string, unknown>; handleSaveSettings: (next: Record<string, unknown>) => void };
   const mountSettings = () => renderHook(() => (useAppSettings as unknown as (args: object) => Api)({
     session: { mode: 'local' }, setSession: vi.fn(), resetToLocalSession: vi.fn(), invalidateAuthContext: vi.fn(), discardWorkspace: vi.fn(),
   }));
@@ -163,5 +176,19 @@ describe('로컬 모드 전환의 직접 confirm(useAppSettings)', () => {
     release();
     await act(async () => { await write; await flushMicrotasks(); });
     expect(confirmSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('묻기가 미뤄진 사이 바뀐 설정은 전환 뒤에도 남는다(묻는 시점의 최신 설정으로 전환)', async () => {
+    const { result } = mountSettings();
+    await act(async () => { await flushMicrotasks(); });
+    const release = await locks.hold('exclusive');
+    const write = runLocalDataWrite(() => setManagedItem(STORAGE_KEYS.settings, '{}'));
+    act(() => { result.current.switchToLocalMode(); });
+    act(() => { result.current.handleSaveSettings({ ...result.current.settings, hospitalName: '바뀐 병원' }); });
+    release();
+    await act(async () => { await write; await flushMicrotasks(); });
+    await act(async () => { await new Promise((r) => { setTimeout(r, 0); }); await flushMicrotasks(); });
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(result.current.settings).toMatchObject({ hospitalName: '바뀐 병원', integrationMode: 'local' });
   });
 });

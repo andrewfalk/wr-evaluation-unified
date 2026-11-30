@@ -5,7 +5,8 @@
 // 셸의 IPC 창은 탭을 멈추지 않으므로 그대로다. platform은 core를 import하지 않는다 — 기다림은 등록된 함수로만 안다.
 import { getDialogBridge } from './bridge';
 
-type BeforeBrowserDialog = () => Promise<void> | null;
+/** 기다림 — startedAt(창을 띄우려 한 때)부터 잰 상한 안에서 기다릴 것이 있으면 Promise, 없거나 상한이 지났으면 null. */
+type BeforeBrowserDialog = (startedAt: number) => Promise<void> | null;
 let beforeBrowserDialog: BeforeBrowserDialog | null = null;
 
 /** 브라우저 기본 창을 띄우기 전에 부를 기다림을 등록한다(null이면 뗀다). */
@@ -13,9 +14,22 @@ export function setBeforeBrowserDialog(hook: BeforeBrowserDialog | null): void {
   beforeBrowserDialog = hook;
 }
 
-/** 브라우저 기본 창 앞의 기다림 — 기다릴 것이 없으면 null(같은 틱에 띄운다). window.confirm을 직접 부르는 곳도 이것을 거친다. */
-export function waitBeforeBrowserDialog(): Promise<void> | null {
-  return beforeBrowserDialog?.() ?? null;
+/**
+ * 브라우저 기본 창을 여는 open을 기다릴 것이 없을 때 부른다 — 지금 없으면 같은 틱에, 있으면 끝난 뒤에. 기다림에서 돌아올 때마다
+ * 다시 보고(그사이 새 요청이 시작됐을 수 있다), "없음"을 본 그 동기 구간에서 곧바로 open을 부른다. window.confirm을 직접 부르는
+ * 곳도 이것을 거친다.
+ */
+export function openWhenBrowserDialogClear<T>(open: () => T): T | Promise<T> {
+  const startedAt = Date.now();
+  let wait = beforeBrowserDialog?.(startedAt) ?? null;
+  if (!wait) return open();
+  return (async () => {
+    while (wait) {
+      await wait;
+      wait = beforeBrowserDialog?.(startedAt) ?? null;
+    }
+    return open();
+  })();
 }
 
 export async function showAlert(message: string): Promise<void> {
@@ -23,9 +37,7 @@ export async function showAlert(message: string): Promise<void> {
   if (bridge?.showAlert) {
     await bridge.showAlert(message);
   } else {
-    const wait = waitBeforeBrowserDialog();
-    if (wait) await wait;
-    alert(message);
+    await openWhenBrowserDialogClear(() => alert(message));
   }
 }
 
@@ -34,7 +46,5 @@ export async function showConfirm(message: string): Promise<boolean> {
   if (bridge?.showConfirm) {
     return await bridge.showConfirm(message);
   }
-  const wait = waitBeforeBrowserDialog();
-  if (wait) await wait;
-  return confirm(message);
+  return openWhenBrowserDialogClear(() => confirm(message));
 }

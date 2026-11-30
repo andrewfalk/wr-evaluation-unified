@@ -172,7 +172,7 @@ function writeWithFallback(key: string, value: string): boolean {
  */
 export function initLocalDataBoot(): Promise<void> | undefined {
   // 브라우저 기본 창은 이 탭의 진행 중인 잠금 요청이 끝난 뒤에 띄운다(localDataLocks 머리 주석).
-  setBeforeBrowserDialog(() => waitForLocalDataLocksIdle());
+  setBeforeBrowserDialog((startedAt) => waitForLocalDataLocksIdle(startedAt));
   initLocalDataEpoch(); // ① 세대 키 먼저
   if (readRaw(STORAGE_KEYS.localDataPending) === null) return undefined; // ② 그다음 표식
   const done = withExclusiveLocalDataLock(() => {

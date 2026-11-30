@@ -49,11 +49,12 @@ export function localDataLockRequestsInFlight(): number {
 }
 
 /**
- * 진행 중인 잠금 요청이 모두 끝나기를 기다린다(상한 maxMs). 진행 중인 요청이 없으면 null — 부르는 쪽은 기다리지 않고 곧바로
- * 진행한다(지금까지와 같은 틱).
+ * 진행 중인 잠금 요청이 모두 끝나기를 기다린다 — 상한은 startedAt(창을 띄우려 한 때)부터 DIALOG_LOCK_WAIT_MAX_MS. 진행 중인
+ * 요청이 없거나 상한이 지났으면 null — 부르는 쪽은 기다리지 않고 곧바로 진행한다(platform/dialogs가 돌아올 때마다 다시 부른다).
  */
-export function waitForLocalDataLocksIdle(maxMs: number = DIALOG_LOCK_WAIT_MAX_MS): Promise<void> | null {
-  if (inFlight === 0) return null;
+export function waitForLocalDataLocksIdle(startedAt: number = Date.now()): Promise<void> | null {
+  const maxMs = DIALOG_LOCK_WAIT_MAX_MS - (Date.now() - startedAt);
+  if (inFlight === 0 || maxMs <= 0) return null;
   return new Promise<void>((resolve) => {
     const finish = () => {
       clearTimeout(timer);
