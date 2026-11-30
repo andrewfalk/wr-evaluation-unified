@@ -12,6 +12,7 @@
 //    "저장본이 지워졌다 ⇒ 이 함수가 그 목록을 본다"가 성립한다.
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import { saveAutoSave as saveAutoSaveJs } from '../core/utils/storage';
+import { skipIfLocalDataStale } from '../core/storage/localDataGate';
 
 export interface LocalWorkBeforeLoginArgs {
   patients: unknown[];
@@ -50,7 +51,12 @@ export function useLocalWorkBeforeLogin({ patients, getWorkspaceOwner, waitForPe
       if (ownerOf() !== null) return;
       if (!Array.isArray(list) || list.length === 0 || list === saved) return;
       if (round >= MAX_SAVE_ROUNDS) throw new Error('local work kept changing while saving');
-      await saveAutoSave(list);
+      try {
+        await saveAutoSave(list);
+      } catch (error) {
+        skipIfLocalDataStale(error); // 다른 탭이 이 브라우저의 데이터를 삭제했다 — 보존은 건너뛰고 로그인은 진행한다(게이트 D)
+        return;
+      }
       saved = list;
     }
   }, []);

@@ -27,6 +27,8 @@ import { ensurePatientRecords } from './patientRecords';
 import { isIntranetWorkspaceMode } from '../utils/workspaceAutosavePolicy';
 
 import { isIntranetContext } from '../../platform/dataMode';
+import { isLocalDataStale, isLocalDataStaleError } from '../storage/localDataGate';
+import { markLocalWorkspaceItems as markLocalItems } from './localWorkspaceItems';
 // This repository keeps the current local/Electron implementation,
 // while giving us a single seam to replace with intranet APIs later.
 function shouldUseRemoteRepository({ session, settings } = {}) {
@@ -38,6 +40,17 @@ function shouldUseRemoteRepository({ session, settings } = {}) {
 // intentionally excluded so they surface to the user rather than silently degrading.
 function isFallbackEligibleError(error) {
   return !error?.status || error.status === 404 || error.status === 405 || error.status === 501;
+}
+
+// 서버 실패 뒤의 로컬 폴백이 낡은 탭이라 거부되면(폴백 전 검사 뒤 잠금을 기다리는 사이 세대가 바뀐 경우 포함) 원래 서버 오류를
+// 그대로 던진다(게이트 D 규칙 8).
+async function fallbackOrRemoteError(remoteError, runLocal) {
+  try {
+    return await runLocal();
+  } catch (error) {
+    if (remoteError && isLocalDataStaleError(error)) throw remoteError;
+    throw error;
+  }
 }
 
 function shouldFallbackToLocal(error, options = {}) {
@@ -68,13 +81,14 @@ export async function loadSavedWorkspaces(options = {}) {
 
   // storage.loadSavedItems가 이미 형식 마이그레이션을 했다 — 여기서는 레코드 메타만(P-8, P2-20).
   const items = await loadSavedItems();
-  return items.map(item => ({
+  return markLocalItems(items.map(item => ({
     ...item,
     patients: ensurePatientRecords(item.patients || [], options),
-  }));
+  })));
 }
 
 export async function saveWorkspaceSnapshot({ id, name, patients, savedItems, ...options }) {
+  let remoteError = null;
   if (shouldUseRemoteRepository(options)) {
     try {
       const result = await saveRemoteWorkspace({ id, name, patients, ...options });
@@ -82,7 +96,8 @@ export async function saveWorkspaceSnapshot({ id, name, patients, savedItems, ..
       return result;
     } catch (error) {
       markFallbackIntegrationStatus(error, { ...options, source: 'workspace-save' });
-      if (!shouldFallbackToLocal(error, options)) throw error;
+      if (!shouldFallbackToLocal(error, options) || isLocalDataStale()) throw error; // 낡은 탭은 폴백하지 않는다(게이트 D)
+      remoteError = error;
       console.warn('[workspaceRepository] Falling back to local workspace save:', error.message);
     }
   } else {
@@ -90,10 +105,12 @@ export async function saveWorkspaceSnapshot({ id, name, patients, savedItems, ..
   }
 
   // 로컬 저장은 환자별 서버 결과가 없다(ack: null).
-  return { items: await savePatientsData(name, patients, savedItems), ack: null };
+  const items = await fallbackOrRemoteError(remoteError, () => savePatientsData(name, patients, savedItems));
+  return { items: markLocalItems(items), ack: null };
 }
 
 export async function deleteWorkspaceSnapshot({ id, savedItems, ...options }) {
+  let remoteError = null;
   if (shouldUseRemoteRepository(options)) {
     try {
       const items = await deleteRemoteWorkspace({ id, ...options });
@@ -101,14 +118,15 @@ export async function deleteWorkspaceSnapshot({ id, savedItems, ...options }) {
       return items;
     } catch (error) {
       markFallbackIntegrationStatus(error, { ...options, source: 'workspace-delete' });
-      if (!shouldFallbackToLocal(error, options)) throw error;
+      if (!shouldFallbackToLocal(error, options) || isLocalDataStale()) throw error;
+      remoteError = error;
       console.warn('[workspaceRepository] Falling back to local workspace delete:', error.message);
     }
   } else {
     markLocalIntegrationStatus({ ...options, source: 'workspace-delete' });
   }
 
-  return deleteSavedItem(id, savedItems);
+  return markLocalItems(await fallbackOrRemoteError(remoteError, () => deleteSavedItem(id, savedItems)));
 }
 
 export function hasDuplicateWorkspaceName(name, savedItems) {

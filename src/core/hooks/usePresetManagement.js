@@ -5,6 +5,7 @@ import { patientTx } from '../state/patientStore/transitions';
 import { showAlert, showConfirm } from '../../platform/dialogs';
 import { useGuardedDialogs } from '../../app/useWorkspaceLifetime';
 import { FALLBACK_PRESETS } from '../presets/fallbackPresets';
+import { LOCAL_DATA_STALE_MESSAGE, isLocalDataStaleError } from '../storage/localDataGate';
 
 // App.jsx가 canEditPatient(담당의/admin) AND 락 보유 여부(다른 사용자가 편집 중이면 false)를
 // 합성해 넘긴다. 프리셋 모달은 StepContent의 read-only 이벤트 차단 바깥에서 열리므로, 담당의
@@ -92,7 +93,14 @@ export function usePresetManagement({ activeId, activeModules, session, setPatie
   }, [activeId, activeModules, formatModuleNames, session, setPatients, canMutateActivePatient, alertAlive]);
 
   const handleSaveCustomPreset = useCallback(async (preset, feedback = {}) => {
-    const savedPreset = await saveCustomPreset(preset, { replaceModules: feedback.replaceModules }, session);
+    let savedPreset;
+    try {
+      savedPreset = await saveCustomPreset(preset, { replaceModules: feedback.replaceModules }, session);
+    } catch (error) {
+      if (!isLocalDataStaleError(error)) throw error;
+      await alertAlive(LOCAL_DATA_STALE_MESSAGE); // 다른 탭이 이 브라우저의 데이터를 삭제했다(게이트 D)
+      return;
+    }
     await reloadPresets();
     setPresetModalJobId(null);
     setPresetEditingPreset(null);
@@ -142,10 +150,16 @@ export function usePresetManagement({ activeId, activeModules, session, setPatie
     );
     if (!confirmed) return false;
 
-    await deleteCustomPreset(id, session, revision);
+    try {
+      await deleteCustomPreset(id, session, revision);
+    } catch (error) {
+      if (!isLocalDataStaleError(error)) throw error;
+      await alertAlive(LOCAL_DATA_STALE_MESSAGE);
+      return false;
+    }
     await reloadPresets();
     return true;
-  }, [presets, reloadPresets, session, confirmAlive]);
+  }, [presets, reloadPresets, session, confirmAlive, alertAlive]);
 
   return {
     presets,

@@ -3,6 +3,8 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { showAlert, showConfirm } from '../../platform/dialogs';
 import { getLegacyImportBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
+import { confirmLocalDataCurrent, isLocalDataStaleError } from '../storage/localDataGate';
+import { isLocalWorkspaceItem } from '../services/localWorkspaceItems';
 import {
   clearAutoSavedWorkspace,
   deleteWorkspaceSnapshot,
@@ -149,6 +151,9 @@ export function useWorkspacePersistence({
       confirmAlive(`이전 자동 저장 데이터가 있습니다 (${time}).\n이어서 작업하시겠습니까?`).then(async ok => {
         // 확인하는 동안 화면이 내려갔거나 대체됐으면 아무것도 하지 않는다(수락이든 거절이든 저장본을 남긴다).
         if (!stillCurrent()) { endRestore(entry); return; }
+        // 확인창에 머무는 사이 다른 탭이 이 브라우저의 데이터를 삭제했으면 올리지도 지우지도 않는다(게이트 D 규칙 4).
+        // (재확인이 잠금을 기다리는 사이 복원이 끝나거나 대체됐을 수 있어 다시 본다.)
+        if (!(await confirmLocalDataCurrent()) || !stillCurrent()) { endRestore(entry); return; }
         if (ok && saved.patients?.length) {
           const loadResult = getLoadablePatientsFromSnapshot(saved.patients, { session });
           setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
@@ -199,7 +204,7 @@ export function useWorkspacePersistence({
           setLastAutoSave(new Date());
         })
         .catch(error => {
-          console.warn('[autosave-save]', error);
+          if (!isLocalDataStaleError(error)) console.warn('[autosave-save]', error); // 낡은 탭은 조용히 건너뛴다(게이트 D)
         });
     }, settings.autoSaveInterval * 1000);
     return () => clearTimeout(timer);
@@ -216,7 +221,16 @@ export function useWorkspacePersistence({
     serverConfig?.localFallbackAllowed,
   ]);
 
-  const handleSave = async () => {
+  // 이름 붙여 저장·덮어쓰기·저장본 삭제는 하나씩 한다(게이트 D) — 다음 목록을 메모리의 저장 목록으로 만들므로, 앞선 작업이 끝나
+  // 저장 목록이 반영되기 전에 다음 작업을 시작하면 앞선 저장본을 덮는다. 겹치면 아무 일도 하지 않는다. 실패·거부여도 푼다.
+  const snapshotOpRef = useRef(false);
+  const runSnapshotOp = async (op) => {
+    if (snapshotOpRef.current) return;
+    snapshotOpRef.current = true;
+    try { await op(); } finally { snapshotOpRef.current = false; }
+  };
+
+  const handleSave = () => runSnapshotOp(async () => {
     const existingItem = savedItems.find(item => item.name === saveName);
     if (!saveName.trim()) { await alertAlive('저장명 필수'); return; }
     if (hasDuplicateWorkspaceName(saveName, savedItems)) {
@@ -232,11 +246,11 @@ export function useWorkspacePersistence({
       setSaveName('');
       await alertAlive(['저장됨', buildSaveAckMessage(ack)].filter(Boolean).join('\n'));
     } catch (err) {
-      await alertAlive(`저장에 실패했습니다. ${err?.message || '서버 오류'}`);
+      await alertAlive(isLocalDataStaleError(err) ? err.message : `저장에 실패했습니다. ${err?.message || '서버 오류'}`);
     }
-  };
+  });
 
-  const handleOverwriteSave = async (item) => {
+  const handleOverwriteSave = (item) => runSnapshotOp(async () => {
     const confirmed = await confirmAlive(`"${item.name}"에 덮어쓰시겠습니까?`);
     if (!confirmed) return;
     try {
@@ -248,9 +262,9 @@ export function useWorkspacePersistence({
       setSaveName('');
       await alertAlive(['저장됨', buildSaveAckMessage(ack)].filter(Boolean).join('\n'));
     } catch (err) {
-      await alertAlive(`저장에 실패했습니다. ${err?.message || '서버 오류'}`);
+      await alertAlive(isLocalDataStaleError(err) ? err.message : `저장에 실패했습니다. ${err?.message || '서버 오류'}`);
     }
-  };
+  });
 
   const handleLoad = async (item, mode = 'overwrite') => {
     // 저장된 스냅샷을 불러오면 환자 목록·활성 환자가 통째로 바뀐다 — 지금 종합소견을
@@ -260,6 +274,10 @@ export function useWorkspacePersistence({
     if (mode === 'overwrite') {
       const confirmed = await confirmAlive('현재 데이터를 덮어쓰시겠습니까?');
       if (!confirmed) return;
+      // 이 브라우저에서 읽은 목록(로컬 저장 목록 — 인트라넷의 로컬 폴백 포함 · 옛 앱 목록)이면 확인창 뒤에 아직 같은 세대인지
+      // 본다(게이트 D 규칙 4).
+      const fromThisBrowser = !intranetWorkspaceMode || isLocalWorkspaceItem(item) || legacyItems?.includes(item);
+      if (fromThisBrowser && !(await confirmLocalDataCurrent())) return;
       const loadResult = getLoadablePatientsFromSnapshot(item.patients || [], { session });
       setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
       setActiveId(loadResult.patients[0]?.id || null);
@@ -280,17 +298,17 @@ export function useWorkspacePersistence({
     await showLoadFailureNotice(loadResultForNotice, alertAlive);
   };
 
-  const handleDelete = async (id) => {
+  const handleDelete = (id) => runSnapshotOp(async () => {
     const confirmed = await confirmAlive('삭제하시겠습니까?');
     if (confirmed) {
       try {
         const items = await deleteWorkspaceSnapshot({ id, savedItems, session, settings, serverConfig });
         setSavedItems(items);
       } catch (err) {
-        await alertAlive(`삭제에 실패했습니다. ${err?.message || '서버 오류'}`);
+        await alertAlive(isLocalDataStaleError(err) ? err.message : `삭제에 실패했습니다. ${err?.message || '서버 오류'}`);
       }
     }
-  };
+  });
 
   const openLoadModal = () => {
     setShowLoadModal(true);
