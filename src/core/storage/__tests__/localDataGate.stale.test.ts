@@ -2,11 +2,12 @@
 // 통로의 세대 검사(게이트 D P2-98c, 계획 규칙 3·4) — 낡은 탭의 관리 키 쓰기·삭제 거부, 공유 잠금, 확인창 뒤 재확인.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFakeLocks, uninstallFakeLocks } from '../../../testing/fakeLocks';
+import { resetReloadForTests, setReloadImplementation, isUnloadGuardSuppressed } from '../../../platform/reload';
 import { STORAGE_KEYS } from '../keys';
 import { initLocalDataEpoch, resetLocalDataEpochForTests } from '../localDataEpoch';
 import {
   LOCAL_DATA_STALE_MESSAGE, LocalDataStaleError, confirmLocalDataCurrent, isLocalDataStale, isLocalDataStaleError,
-  onLocalDataStale, removeBrokenManagedItem, removeManagedItem, removeManagedItemQuietly, resetLocalDataGateForTests, runLocalDataWrite,
+  LOCAL_DATA_RECHECK_DELAY_MS, onLocalDataStale, reloadIfLocalDataStale, removeBrokenManagedItem, setLocalDataRecheckDelayForTests, removeManagedItem, removeManagedItemQuietly, resetLocalDataGateForTests, runLocalDataWrite,
   setManagedItem, skipIfLocalDataStale,
 } from '../localDataGate';
 
@@ -155,6 +156,39 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it('순서는 공유 잠금 → 정해진 시간(0.2초) 기다림 → 다시 읽음 — 기다리는 사이 바뀌면 false(개정 2)', async () => {
+    expect(LOCAL_DATA_RECHECK_DELAY_MS).toBe(200);
+    vi.useFakeTimers();
+    try {
+      let settled: boolean | undefined;
+      void confirmLocalDataCurrent().then((v) => { settled = v; });
+      await vi.advanceTimersByTimeAsync(199);
+      expect(settled).toBeUndefined();
+      otherTabClears(); // 기다리는 사이 밀린 변경이 도착
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('기다리는 시간은 바꿀 수 있고(테스트), 독립형(fs 브리지)은 기다리지 않는다', async () => {
+    setLocalDataRecheckDelayForTests(0);
+    await expect(confirmLocalDataCurrent()).resolves.toBe(true);
+    setLocalDataRecheckDelayForTests(null);
+    (window as unknown as { electron?: object }).electron = { fsLoadAllPatients: async () => [] };
+    vi.useFakeTimers();
+    try {
+      let settled: boolean | undefined;
+      void confirmLocalDataCurrent().then((v) => { settled = v; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      delete (window as unknown as { electron?: object }).electron;
+    }
+  });
+
   it('잠금이 있으면 공유 잠금을 거쳐 본다(배타 잠금 안의 삭제가 끝난 뒤의 값)', async () => {
     const locks = installFakeLocks();
     const release = await locks.hold('exclusive');
@@ -162,5 +196,22 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     otherTabClears();
     release();
     await expect(result).resolves.toBe(false);
+  });
+});
+
+describe('화면에 올린 직후의 뒷받침(reloadIfLocalDataStale, 개정 2)', () => {
+  afterEach(() => { resetReloadForTests(); });
+
+  it('같은 세대면 아무것도 하지 않고, 낡았으면 미저장 초안 경고 없이 새로고침한다 · 독립형은 하지 않는다', () => {
+    const reload = vi.fn();
+    setReloadImplementation(reload);
+    expect(reloadIfLocalDataStale()).toBe(false);
+    otherTabClears();
+    (window as unknown as { electron?: object }).electron = { fsLoadAllPatients: async () => [] };
+    expect(reloadIfLocalDataStale()).toBe(false);
+    delete (window as unknown as { electron?: object }).electron;
+    expect(reloadIfLocalDataStale()).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(isUnloadGuardSuppressed()).toBe(true);
   });
 });

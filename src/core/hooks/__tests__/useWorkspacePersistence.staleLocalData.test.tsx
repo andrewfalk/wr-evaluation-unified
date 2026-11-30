@@ -25,6 +25,7 @@ import { LOCAL_DATA_STALE_MESSAGE, resetLocalDataGateForTests } from '../../stor
 import goldenPatients from '../../fixtures/goldenPatients.json';
 import { installFakeLocks, uninstallFakeLocks } from '../../../testing/fakeLocks';
 import { loadSavedWorkspaces } from '../../services/workspaceRepository';
+import { resetReloadForTests, setReloadImplementation } from '../../../platform/reload';
 
 type Item = { id: string; name: string; patients: unknown[] };
 interface Api {
@@ -85,6 +86,19 @@ function render({ autoSaveInterval = 0, initialPatients = [] as unknown[], conte
   return { view, setPatientsCalls: () => calls };
 }
 
+// 확인창 뒤 재확인의 기다림(개정 2, 0.2초)이 지나도록 기다린다.
+const passRecheckDelay = () => act(async () => { await new Promise((r) => { setTimeout(r, 300); }); });
+
+// 실제 Chromium에서 본 것의 흉내 — 확인창에 멈춰 있던 탭은 돌아온 직후 세대 키를 몇 번 옛 값(null)으로 읽는다.
+function staleEpochReads(count: number) {
+  const original = Storage.prototype.getItem;
+  let left = count;
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function getItem(this: globalThis.Storage, key: string) {
+    if (key === STORAGE_KEYS.localDataEpoch && left > 0) { left -= 1; return null; }
+    return original.call(this, key);
+  });
+}
+
 async function flush(rounds = 10) {
   for (let i = 0; i < rounds; i += 1) await act(async () => { await Promise.resolve(); });
 }
@@ -122,6 +136,7 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     const before = setPatientsCalls();
     await act(async () => { answer.resolve(accept); });
     await flush();
+    await passRecheckDelay();
     expect(setPatientsCalls()).toBe(before);
     expect(localStorage.getItem(AUTO)).toBe(fresh);
   });
@@ -142,8 +157,54 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     const before = setPatientsCalls();
     release();
     await flush();
+    await passRecheckDelay();
     expect(setPatientsCalls()).toBe(before);
     expect(localStorage.getItem(AUTO)).toBe(stored);
+  });
+
+  it('재확인의 기다림 사이 다른 탭의 삭제가 보이면 복원을 올리지 않는다(개정 2)', async () => {
+    const stored = JSON.stringify({ savedAt: '2026-11-01T00:00:00.000Z', patients: [P1], epoch: 'genesis' });
+    localStorage.setItem(AUTO, stored);
+    const answer = deferred<boolean>();
+    confirmMock.mockImplementation(() => answer.promise);
+    const { setPatientsCalls } = render();
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    otherTabClears(); // 다른 탭의 삭제 — 이 탭은 확인창 직후 잠시 옛 값을 읽는다
+    staleEpochReads(1);
+    const before = setPatientsCalls();
+    await act(async () => { answer.resolve(true); });
+    await flush();
+    await passRecheckDelay();
+    expect(setPatientsCalls()).toBe(before);
+    expect(localStorage.getItem(AUTO)).toBe(stored);
+  });
+
+  it.each(['복원', '불러오기'])('%s: 기다린 뒤에도 옛 값이 읽혀 화면에 올렸으면, 올린 직후 다시 보고 곧바로 새로고침한다(개정 2)', async (kind) => {
+    const reload = vi.fn();
+    setReloadImplementation(reload);
+    try {
+      if (kind === '복원') {
+        localStorage.setItem(AUTO, JSON.stringify({ savedAt: '2026-11-01T00:00:00.000Z', patients: [P1], epoch: 'genesis' }));
+        const answer = deferred<boolean>();
+        confirmMock.mockImplementation(() => answer.promise);
+        render();
+        await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+        otherTabClears();
+        staleEpochReads(2); // 재확인의 두 번 읽기 모두 옛 값
+        await act(async () => { answer.resolve(true); });
+        await flush();
+        await passRecheckDelay();
+      } else {
+        const { view } = render();
+        await flush();
+        otherTabClears();
+        staleEpochReads(2);
+        await act(async () => { await view.result.current.persistence.handleLoad({ id: 's1', name: '저장본', patients: [P1] }, 'overwrite'); });
+      }
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      resetReloadForTests();
+    }
   });
 
   it('같은 세대면 복원 수락이 예전처럼 목록을 올리고 저장본을 지운다', async () => {

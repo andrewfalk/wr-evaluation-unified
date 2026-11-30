@@ -3,7 +3,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { showAlert, showConfirm } from '../../platform/dialogs';
 import { getLegacyImportBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
-import { confirmLocalDataCurrent, isLocalDataStaleError } from '../storage/localDataGate';
+import { confirmLocalDataCurrent, isLocalDataStaleError, reloadIfLocalDataStale } from '../storage/localDataGate';
 import { isLocalWorkspaceItem } from '../services/localWorkspaceItems';
 import {
   clearAutoSavedWorkspace,
@@ -160,6 +160,7 @@ export function useWorkspacePersistence({
           setActiveId(loadResult.patients[0]?.id || null);
           setCurrentStepIndex(0);
           setRestoreClearRequest({ options, entry }); // 같은 배치 — 저장본 삭제는 복원 목록이 커밋된 뒤(아래 layout effect)
+          if (reloadIfLocalDataStale()) return; // 올린 직후에도 다시 본다 — 낡았으면 곧바로 새로고침(게이트 D 개정 2)
           await showLoadFailureNotice(loadResult, alertAlive);
           return;
         }
@@ -281,6 +282,7 @@ export function useWorkspacePersistence({
       const loadResult = getLoadablePatientsFromSnapshot(item.patients || [], { session });
       setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
       setActiveId(loadResult.patients[0]?.id || null);
+      if (fromThisBrowser && reloadIfLocalDataStale()) return; // 올린 직후에도 다시 본다(게이트 D 개정 2)
       loadResultForNotice = loadResult;
     } else {
       const loadResult = getLoadablePatientsFromSnapshot(item.patients || [], { session });
