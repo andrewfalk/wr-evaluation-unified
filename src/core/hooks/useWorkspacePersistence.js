@@ -221,7 +221,16 @@ export function useWorkspacePersistence({
     serverConfig?.localFallbackAllowed,
   ]);
 
-  const handleSave = async () => {
+  // 이름 붙여 저장·덮어쓰기·저장본 삭제는 하나씩 한다(게이트 D) — 다음 목록을 메모리의 저장 목록으로 만들므로, 앞선 작업이 끝나
+  // 저장 목록이 반영되기 전에 다음 작업을 시작하면 앞선 저장본을 덮는다. 겹치면 아무 일도 하지 않는다. 실패·거부여도 푼다.
+  const snapshotOpRef = useRef(false);
+  const runSnapshotOp = async (op) => {
+    if (snapshotOpRef.current) return;
+    snapshotOpRef.current = true;
+    try { await op(); } finally { snapshotOpRef.current = false; }
+  };
+
+  const handleSave = () => runSnapshotOp(async () => {
     const existingItem = savedItems.find(item => item.name === saveName);
     if (!saveName.trim()) { await alertAlive('저장명 필수'); return; }
     if (hasDuplicateWorkspaceName(saveName, savedItems)) {
@@ -239,9 +248,9 @@ export function useWorkspacePersistence({
     } catch (err) {
       await alertAlive(isLocalDataStaleError(err) ? err.message : `저장에 실패했습니다. ${err?.message || '서버 오류'}`);
     }
-  };
+  });
 
-  const handleOverwriteSave = async (item) => {
+  const handleOverwriteSave = (item) => runSnapshotOp(async () => {
     const confirmed = await confirmAlive(`"${item.name}"에 덮어쓰시겠습니까?`);
     if (!confirmed) return;
     try {
@@ -255,7 +264,7 @@ export function useWorkspacePersistence({
     } catch (err) {
       await alertAlive(isLocalDataStaleError(err) ? err.message : `저장에 실패했습니다. ${err?.message || '서버 오류'}`);
     }
-  };
+  });
 
   const handleLoad = async (item, mode = 'overwrite') => {
     // 저장된 스냅샷을 불러오면 환자 목록·활성 환자가 통째로 바뀐다 — 지금 종합소견을
@@ -289,7 +298,7 @@ export function useWorkspacePersistence({
     await showLoadFailureNotice(loadResultForNotice, alertAlive);
   };
 
-  const handleDelete = async (id) => {
+  const handleDelete = (id) => runSnapshotOp(async () => {
     const confirmed = await confirmAlive('삭제하시겠습니까?');
     if (confirmed) {
       try {
@@ -299,7 +308,7 @@ export function useWorkspacePersistence({
         await alertAlive(isLocalDataStaleError(err) ? err.message : `삭제에 실패했습니다. ${err?.message || '서버 오류'}`);
       }
     }
-  };
+  });
 
   const openLoadModal = () => {
     setShowLoadModal(true);

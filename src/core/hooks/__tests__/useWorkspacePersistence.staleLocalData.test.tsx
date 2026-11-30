@@ -234,3 +234,65 @@ describe('거부됐을 때 호출부(규칙 8)', () => {
     await waitFor(() => expect(localStorage.getItem(AUTO)).not.toBeNull());
   });
 });
+
+describe('이름 붙여 저장·덮어쓰기·저장본 삭제는 하나씩(겹친 저장이 앞선 저장본을 덮지 않는다)', () => {
+  const storedNames = () => (JSON.parse(localStorage.getItem(SAVED) ?? '[]') as { name: string }[]).map((x) => x.name);
+
+  async function startSaveWaitingForLock(name: string) {
+    const locks = installFakeLocks();
+    const release = await locks.hold('exclusive');
+    const view = render({ initialPatients: [P1] });
+    await flush();
+    act(() => { view.view.result.current.persistence.setSaveName(name); });
+    const first = view.view.result.current.persistence.handleSave();
+    await waitFor(() => expect(locks.waitingCount()).toBe(1)); // 첫 저장의 쓰기가 잠금을 기다린다
+    return { ...view, locks, release, first };
+  }
+
+  it('첫 저장이 잠금을 기다리는 동안 다른 이름으로 두 번째 저장을 시작해도 아무 일도 없고 첫 저장본이 남는다', async () => {
+    const { view, release, first, locks } = await startSaveWaitingForLock('A');
+    act(() => { view.result.current.persistence.setSaveName('B'); });
+    await act(async () => { await view.result.current.persistence.handleSave(); });
+    expect(locks.waitingCount()).toBe(1);
+    release();
+    await act(async () => { await first; });
+    expect(storedNames()).toEqual(['A']);
+    expect(alertTexts()).toEqual(['저장됨']);
+  });
+
+  it('덮어쓰기·저장본 삭제도 앞선 저장이 끝나기 전에는 시작하지 않는다(확인창도 띄우지 않는다)', async () => {
+    const { view, release, first } = await startSaveWaitingForLock('A');
+    await act(async () => {
+      await view.result.current.persistence.handleOverwriteSave({ id: 'x', name: 'X', patients: [] });
+      await view.result.current.persistence.handleDelete('x');
+    });
+    expect(confirmMock).not.toHaveBeenCalled();
+    release();
+    await act(async () => { await first; });
+    expect(storedNames()).toEqual(['A']);
+  });
+
+  it('앞선 작업이 거부·오류로 끝나면 가드가 풀려 다음 저장이 된다', async () => {
+    const { view } = render({ initialPatients: [P1] });
+    await flush();
+    otherTabClears();
+    act(() => { view.result.current.persistence.setSaveName('A'); });
+    await act(async () => { await view.result.current.persistence.handleSave(); }); // 거부(낡은 탭)
+    localStorage.removeItem(STORAGE_KEYS.localDataEpoch); // 다시 부팅 세대와 같게
+    await act(async () => { await view.result.current.persistence.handleSave(); });
+    expect(storedNames()).toEqual(['A']);
+    expect(alertTexts()).toEqual([LOCAL_DATA_STALE_MESSAGE, '저장됨']);
+  });
+
+  it('작업 자체가 던져도(알림 실패 등) 가드가 풀린다', async () => {
+    const { view } = render({ initialPatients: [P1] });
+    await flush();
+    otherTabClears();
+    alertMock.mockRejectedValueOnce(new Error('알림 실패'));
+    act(() => { view.result.current.persistence.setSaveName('A'); });
+    await act(async () => { await expect(view.result.current.persistence.handleSave()).rejects.toThrow('알림 실패'); });
+    localStorage.removeItem(STORAGE_KEYS.localDataEpoch);
+    await act(async () => { await view.result.current.persistence.handleSave(); });
+    expect(storedNames()).toEqual(['A']);
+  });
+});
