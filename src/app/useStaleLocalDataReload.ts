@@ -15,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { hasIntranetSession, type SessionLike } from '../platform/dataMode';
 import { reloadPage } from '../platform/reload';
 import { STORAGE_KEYS } from '../core/storage/keys';
-import { isLocalDataStale, onLocalDataStale } from '../core/storage/localDataGate';
+import { isLocalDataStale, isLocalDataWriteBlocked, onLocalDataStale } from '../core/storage/localDataGate';
 import { subscribeLocalDataChannel } from '../core/storage/localDataChannel';
 import { consumeLocalDataReloadBudget } from '../core/storage/localDataReloadBudget';
 
@@ -37,6 +37,7 @@ export function useStaleLocalDataReload({ getSession, getWorkspaceOwner, session
 
   const react = useCallback(() => {
     if (!staleRef.current || reloadingRef.current) return;
+    if (isLocalDataWriteBlocked()) return; // 이 탭이 삭제했다 — 삭제 절차가 안내 뒤 새로고침한다(P2-98d)
     const local = getWorkspaceOwner() === null && !hasIntranetSession(getSession());
     if (!local) return;
     if (!consumeLocalDataReloadBudget()) {

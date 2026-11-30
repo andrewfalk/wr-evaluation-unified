@@ -14,6 +14,8 @@
 //  - 저장된 세션의 쓰기·삭제(src/core/auth/session.js) — 인증 흐름이 모든 탭에서 쓰므로 검사 대상이 아니다. 삭제 절차만
 //    세션 키를 지운다.
 //  - 독립형 설치본의 localStorage → 파일 이전(storage.js migrateToFileStorage)의 원본 삭제 — fs 브리지가 있을 때만 돈다.
+// 삭제 절차·부팅 마무리·정리(localDataClear.ts)는 이 파일의 ...ForClear 두 함수로 쓴다 — 세대 검사·쓰기 차단 없이(그 절차가
+// 세대를 바꾸고, 배타 잠금 안에서 지금 세대 기준으로 지운다).
 import { STORAGE_KEYS } from './keys';
 import { getBootEpochRaw, readLocalDataEpochRaw } from './localDataEpoch';
 import { withExclusiveLocalDataLock, withSharedLocalDataLock } from './localDataLocks';
@@ -67,7 +69,25 @@ export function isLocalDataStale(): boolean {
   return readLocalDataEpochRaw() !== getBootEpochRaw();
 }
 
+// 이 탭이 삭제 절차를 시작했다 — 이후 이 탭의 관리 키 쓰기는 모두 거부한다(계획 규칙 5의 3). 새로고침할 때까지 켜 둔다(삭제가
+// 확정되기 전에 실패하면 내린다).
+let writesBlocked = false;
+
+/** 삭제 절차 전용 — 이 탭의 관리 키 쓰기를 막는다 / 다시 연다. */
+export function blockLocalDataWrites(): void {
+  writesBlocked = true;
+}
+export function unblockLocalDataWrites(): void {
+  writesBlocked = false;
+}
+
+/** 이 탭이 삭제 절차 중인가(낡은 탭 훅은 이 탭의 삭제가 스스로 새로고침하므로 반응하지 않는다). */
+export function isLocalDataWriteBlocked(): boolean {
+  return writesBlocked;
+}
+
 function assertWritable(): void {
+  if (writesBlocked) throw new LocalDataStaleError(); // 이 탭의 삭제 중 — 알리지 않는다(이 탭은 삭제 절차가 새로고침한다)
   if (isLocalDataStale()) {
     notifyStale();
     throw new LocalDataStaleError();
@@ -133,7 +153,18 @@ export function confirmLocalDataCurrent(): Promise<boolean> {
   });
 }
 
-/** 테스트용 — 듣는 쪽을 모두 뗀다. */
+/** 삭제 절차 전용(localDataClear.ts) — 세대 검사·쓰기 차단 없이 쓴다. */
+export function setManagedItemForClear(key: ManagedKey, value: string): void {
+  localStorage.setItem(key, value);
+}
+
+/** 삭제 절차 전용(localDataClear.ts) — 세대 검사·쓰기 차단 없이 지운다. */
+export function removeManagedItemForClear(key: ManagedKey): void {
+  localStorage.removeItem(key);
+}
+
+/** 테스트용 — 듣는 쪽을 모두 떼고 쓰기 차단을 내린다. */
 export function resetLocalDataGateForTests(): void {
   staleListeners.clear();
+  writesBlocked = false;
 }

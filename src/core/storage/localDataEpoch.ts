@@ -97,6 +97,11 @@ export function initLocalDataEpoch(): void {
   if (bootEpochRaw === undefined) bootEpochRaw = readLocalDataEpochRaw();
 }
 
+/** 부팅 마무리(localDataClear — 배타 잠금 안)가 끝난 뒤 부팅 세대를 다시 잡는다(계획 규칙 6 — ①을 다시 한다). */
+export function rereadBootEpoch(): void {
+  bootEpochRaw = readLocalDataEpochRaw();
+}
+
 /** 부팅 세대 원문(부르지 않은 채 쓰이면 첫 사용 때 읽는다). */
 export function getBootEpochRaw(): string | null {
   initLocalDataEpoch();

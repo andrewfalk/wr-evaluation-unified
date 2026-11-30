@@ -14,7 +14,7 @@ import { WorkspaceBoundary } from '../WorkspaceBoundary';
 import { isUnloadGuardSuppressed, resetReloadForTests, setReloadImplementation } from '../../platform/reload';
 import { STORAGE_KEYS } from '../../core/storage/keys';
 import { initLocalDataEpoch, resetLocalDataEpochForTests } from '../../core/storage/localDataEpoch';
-import { LOCAL_DATA_STALE_MESSAGE, resetLocalDataGateForTests } from '../../core/storage/localDataGate';
+import { LOCAL_DATA_STALE_MESSAGE, blockLocalDataWrites, resetLocalDataGateForTests } from '../../core/storage/localDataGate';
 import { saveAutoSave } from '../../core/utils/storage';
 import { createFetchRouter } from '../../testing/fetchRouter';
 
@@ -152,6 +152,17 @@ describe('로컬 탭(주인 없음·인트라넷 세션 아님)', () => {
     otherTabClears({ signal: 'none' });
     await expect(save([{ id: 'p' }])).rejects.toThrow(LOCAL_DATA_STALE_MESSAGE);
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it('이 탭이 삭제 절차 중이면(쓰기 차단) 반응하지 않는다 — 삭제 절차가 안내 뒤 새로고침한다', async () => {
+    initLocalDataEpoch();
+    mount();
+    await screen.findByText('로컬 화면');
+    blockLocalDataWrites();
+    otherTabClears();
+    await expect(save([{ id: 'p' }])).rejects.toThrow(LOCAL_DATA_STALE_MESSAGE);
+    await tick();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('짧은 시간에 3번을 넘으면 자동 새로고침을 멈추고 새로고침 버튼이 있는 안내를 띄운다', async () => {
