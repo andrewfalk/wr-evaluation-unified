@@ -248,6 +248,31 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     expect(setPatientsCalls()).toBe(before + 1);
   });
 
+  it('불러오기(추가): 인트라넷 문맥의 로컬 폴백 항목은 낡은 탭이면 올리지 않는다 · 같은 세대면 예전처럼 올린다', async () => {
+    localStorage.setItem(SAVED, JSON.stringify([{ id: 's1', name: '로컬', count: 1, savedAt: 'x', patients: [P1], epoch: 'genesis' }]));
+    const [localItem] = await (loadSavedWorkspaces as unknown as (o: object) => Promise<Item[]>)(INTRANET);
+    const { view, setPatientsCalls } = render({ context: INTRANET });
+    await flush();
+    await act(async () => { await view.result.current.persistence.handleLoad(localItem, 'append'); });
+    const afterFirst = setPatientsCalls();
+    expect(view.result.current.patients).toHaveLength(1);
+    otherTabClears();
+    await act(async () => { await view.result.current.persistence.handleLoad(localItem, 'append'); });
+    expect(setPatientsCalls()).toBe(afterFirst);
+    expect(view.result.current.patients).toHaveLength(1);
+  });
+
+  it('덮어쓰기가 확인 뒤 기다리는 사이 추가 불러오기를 하면 나중 결과(추가)가 남는다', async () => {
+    const { view } = render();
+    await flush();
+    const overwrite = view.result.current.persistence.handleLoad({ id: 'a', name: 'A', patients: [P1] }, 'overwrite');
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); }); // 확인창 통과 — 재확인의 기다림 중
+    await act(async () => { await view.result.current.persistence.handleLoad({ id: 'b', name: 'B', patients: [P2] }, 'append'); });
+    await act(async () => { await overwrite; });
+    const names = (view.result.current.patients as { data: { shared: { name: string } } }[]).map((p) => p.data.shared.name);
+    expect(names).toEqual([P2.data.shared.name]);
+  });
+
   it('불러오기(덮어쓰기): 같은 세대면 예전처럼 올린다', async () => {
     const { view } = render();
     await flush();

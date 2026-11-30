@@ -47,6 +47,7 @@ export class FakeLockManager {
         if (index < 0) return;
         this.queue.splice(index, 1);
         reject(new DOMException('aborted', 'AbortError'));
+        this.schedule(); // 앞을 막던 요청이 빠졌다 — 뒤의 요청이 얻을 수 있는지 다시 본다
       }, { once: true });
       this.schedule();
     });

@@ -3,7 +3,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { showAlert, showConfirm } from '../../platform/dialogs';
 import { getLegacyImportBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
-import { confirmLocalDataCurrent, isLocalDataStaleError, reloadIfLocalDataStale } from '../storage/localDataGate';
+import { confirmLocalDataCurrent, isLocalDataStale, isLocalDataStaleError, reloadIfLocalDataStale } from '../storage/localDataGate';
 import { isLocalWorkspaceItem } from '../services/localWorkspaceItems';
 import {
   clearAutoSavedWorkspace,
@@ -267,24 +267,29 @@ export function useWorkspacePersistence({
     }
   });
 
+  const loadSeqRef = useRef(0);
   const handleLoad = async (item, mode = 'overwrite') => {
     // 저장된 스냅샷을 불러오면 환자 목록·활성 환자가 통째로 바뀐다 — 지금 종합소견을
     // 편집 중이면 어느 환자 기준으로 저장될지 불명확해지므로 먼저 마무리하게 한다.
     if (dirtyAssessmentPatientId) { onBlockedByUnsavedDraft?.(); return; }
+    // 나중 불러오기가 시작되면 앞의 불러오기는 확인 뒤 기다림에서 돌아와도 올리지 않는다(게이트 D — 나중 결과를 덮지 않게).
+    const seq = ++loadSeqRef.current;
+    // 이 브라우저에서 읽은 목록(로컬 저장 목록 — 인트라넷의 로컬 폴백 포함 · 옛 앱 목록)이면 아직 같은 세대인지 본다(게이트 D).
+    const fromThisBrowser = !intranetWorkspaceMode || isLocalWorkspaceItem(item) || legacyItems?.includes(item);
     let loadResultForNotice = null;
     if (mode === 'overwrite') {
       const confirmed = await confirmAlive('현재 데이터를 덮어쓰시겠습니까?');
       if (!confirmed) return;
-      // 이 브라우저에서 읽은 목록(로컬 저장 목록 — 인트라넷의 로컬 폴백 포함 · 옛 앱 목록)이면 확인창 뒤에 아직 같은 세대인지
-      // 본다(게이트 D 규칙 4).
-      const fromThisBrowser = !intranetWorkspaceMode || isLocalWorkspaceItem(item) || legacyItems?.includes(item);
+      // 확인창 뒤에 다시 본다(규칙 4·개정 2).
       if (fromThisBrowser && !(await confirmLocalDataCurrent())) return;
+      if (seq !== loadSeqRef.current) return;
       const loadResult = getLoadablePatientsFromSnapshot(item.patients || [], { session });
       setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
       setActiveId(loadResult.patients[0]?.id || null);
       if (fromThisBrowser && reloadIfLocalDataStale()) return; // 올린 직후에도 다시 본다(게이트 D 개정 2)
       loadResultForNotice = loadResult;
     } else {
+      if (fromThisBrowser && isLocalDataStale()) return; // 확인창이 없는 길 — 지금 세대만 본다
       const loadResult = getLoadablePatientsFromSnapshot(item.patients || [], { session });
       const newPatients = loadResult.patients
         .map(p => clonePatientRecordForImport(p, { session }))

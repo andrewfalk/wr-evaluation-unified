@@ -215,3 +215,20 @@ describe('화면에 올린 직후의 뒷받침(reloadIfLocalDataStale, 개정 2)
     expect(isUnloadGuardSuppressed()).toBe(true);
   });
 });
+
+describe('가짜 잠금(시험 도우미)의 중단', () => {
+  it('공유 잠금이 쥐여 있을 때 앞의 배타 요청을 거두면 뒤의 공유 요청이 곧바로 얻는다(실물과 같게)', async () => {
+    const locks = installFakeLocks();
+    await locks.hold('shared');
+    const controller = new AbortController();
+    const exclusive = locks.request('wr-local-data-lock', { mode: 'exclusive', signal: controller.signal }, () => 'x');
+    let sharedRan = false;
+    const shared = locks.request('wr-local-data-lock', { mode: 'shared' }, () => { sharedRan = true; });
+    await flush();
+    expect(sharedRan).toBe(false); // 앞의 배타 요청이 막는다
+    controller.abort();
+    await expect(exclusive).rejects.toMatchObject({ name: 'AbortError' });
+    await shared;
+    expect(sharedRan).toBe(true);
+  });
+});
