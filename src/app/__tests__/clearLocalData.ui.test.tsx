@@ -82,6 +82,7 @@ describe('문구(낱말 규칙)', () => {
     const t = localDataText();
     expect(t.sectionTitle).toBe('이 프로그램의 데이터');
     expect(t.button).toBe('이 프로그램에 저장된 데이터 삭제');
+    expect(t.confirm).toBe('이 프로그램에 저장된 환자 데이터(자동 저장·저장 목록), 설정, 내 직업 프리셋을 모두 삭제합니다.\n삭제한 데이터는 복구할 수 없습니다.\n이 프로그램의 다른 창에서 하던 작업도 함께 사라집니다.\n\n계속하시겠습니까?');
     expect(t.landingNotice).toBe("입력한 환자 정보는 이 프로그램에 저장됩니다. 여럿이 쓰는 PC에서는 작업을 마친 뒤 [설정]에서 '이 프로그램에 저장된 데이터 삭제'를 실행하세요.");
     expect(t.lockTimeout).toBe('이 프로그램의 다른 탭·창이 응답하지 않아 삭제하지 못했습니다. 다른 탭·창에 떠 있는 확인창을 닫거나 그 탭을 닫은 뒤 다시 시도하세요. 삭제된 것은 없습니다.');
     expect([t.sectionTitle, t.description, t.button, t.confirm, t.done, t.landingNotice, t.lockTimeout].join('')).not.toContain('이 브라우저');
