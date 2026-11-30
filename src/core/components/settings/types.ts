@@ -52,4 +52,6 @@ export interface SettingsModalProps {
   onLogout?: () => Promise<boolean | undefined | void>;
   onMigrate?: () => void;
   onPresetsImported?: (...args: never[]) => unknown;
+  /** "이 브라우저에 저장된 데이터 삭제"(게이트 D P2-98e — 초안 확인·확인창·삭제·새로고침은 부르는 쪽). */
+  onClearLocalData?: () => void;
 }

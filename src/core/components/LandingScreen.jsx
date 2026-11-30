@@ -12,6 +12,7 @@ export function LandingScreen({
   onResetPatients,
   onSelectPatient,
   hasIntranetSession,
+  localDataNotice,
   session,
   dashboardScope,
   onDashboardScopeChange,
@@ -33,6 +34,7 @@ export function LandingScreen({
               ? '서버에 저장된 환자 목록에서 평가를 시작하세요. 목록에 없는 새 환자를 1명씩 또는 대량으로 일괄 입력한 후에 진행할 수도 있습니다.'
               : '새 환자 평가를 시작하거나 저장된 데이터를 불러오세요.'}
           </p>
+          {localDataNotice && <p className="settings-help-text">{localDataNotice}</p>}
         </div>
       </div>
       <div className="landing-actions">

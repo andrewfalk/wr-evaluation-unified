@@ -105,8 +105,9 @@ interface SettingsCase {
 function renderSettings(c: SettingsCase) {
   const calls: Array<[string, unknown]> = [];
   if (c.electron) {
-    // AI 키 구역은 브리지에 analyzeAI가 있을 때만 그린다(detectRuntime().hasDirectAi).
-    window.electron = { analyzeAI: async () => ({}) } as unknown as Window['electron'];
+    // AI 키 구역은 브리지에 analyzeAI가 있을 때만 그린다(detectRuntime().hasDirectAi). 실제 독립형처럼 fs 키도 둔다(게이트 D —
+    // "이 브라우저의 데이터" 구역은 독립형에서 보이지 않는다).
+    window.electron = { analyzeAI: async () => ({}), fsLoadAllPatients: async () => [] } as unknown as Window['electron'];
   }
   const settings = { ...BASE_SETTINGS, ...(c.settings || {}) };
   const view = render(

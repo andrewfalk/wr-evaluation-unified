@@ -19,6 +19,7 @@ import type { PatientRecord } from '../../core/types/patient';
 import type { SetActiveId, SetPatients, SetSelectedIds } from '../../core/state/patientStore/usePatientsContainer';
 import { hasIntranetSession } from '../../platform/dataMode';
 import { getLifecycleBridge } from '../../platform/bridge';
+import { runClearLocalDataFlow } from '../clearLocalDataFlow';
 import { useLocalWorkBeforeLogin } from '../useLocalWorkBeforeLogin';
 import type { ScreenRouter } from '../useScreenRouter';
 import type { SlotSetter } from '../useModalState';
@@ -88,6 +89,7 @@ export interface CommandsController extends ConflictResolutionApi {
   showPatientList: () => void;
   handleResetPatients: () => Promise<void>;
   handleLogout: () => Promise<boolean>;
+  handleClearLocalData: () => Promise<void>;
   handleShowHome: () => void;
   handleOpenStatistics: () => void;
   handleCloseStatistics: () => void;
@@ -258,6 +260,18 @@ export function useCommandsController({
     }
   };
 
+  // 이 브라우저에 저장된 데이터 삭제(게이트 D P2-98e) — 흐름은 clearLocalDataFlow. 진행 중에는 다시 누를 수 없다.
+  const clearInFlightRef = useRef(false);
+  const handleClearLocalData = async () => {
+    if (clearInFlightRef.current) return;
+    clearInFlightRef.current = true;
+    try {
+      await runClearLocalDataFlow({ blockIfDraftDirty, confirmAlive, alertAlive });
+    } finally {
+      clearInFlightRef.current = false;
+    }
+  };
+
   const handleShowHome = () => {
     if (blockIfDraftDirty()) return;
     setShowHome(true);
@@ -284,6 +298,6 @@ export function useCommandsController({
     handleSwitchPatient, onVideoServerApplied, displayPatients, calc, unifiedPreviewText, onBeforeLogin, loginPending, setLoginPending,
     handleSaveSettingsAndClose, showPatientList, handleResetPatients,
     markRemoteDeleteConflict, handleResolveConflict, handleCorrectServerIdentity,
-    handleLogout, handleShowHome, handleOpenStatistics, handleCloseStatistics,
+    handleLogout, handleClearLocalData, handleShowHome, handleOpenStatistics, handleCloseStatistics,
   };
 }

@@ -10,9 +10,11 @@ import { buildPreviewSession, getEffectiveServerUrl, getStatusTitle, getStatusTo
 import { AiKeySection } from './settings/AiKeySection';
 import { ConnectionDiagnosticSection } from './settings/ConnectionDiagnosticSection';
 import { ServerIntegrationSection } from './settings/ServerIntegrationSection';
+import { LocalDataSection } from './settings/LocalDataSection';
+import { shouldShowLocalDataControls } from './settings/localDataText';
 import type { DiagnosticStatus, SettingsDraft, SettingsModalProps } from './settings/types';
 
-export function SettingsModal({ settings, session, integrationStatus, onSave, onClose, onLogout, onMigrate, onPresetsImported }: SettingsModalProps) {
+export function SettingsModal({ settings, session, integrationStatus, onSave, onClose, onLogout, onMigrate, onPresetsImported, onClearLocalData }: SettingsModalProps) {
   const isIntranetLocked = hasIntranetSession(session);
   // 공개 웹 빌드(P2-97c): 웹은 같은 주소로만 접속하므로, 저장된 저장 방식이 로컬이면 서버 연동·연결 진단 칸을 감춘다.
   // 인트라넷 설정·세션이 이미 저장된 브라우저는 그대로 보여 준다(로컬로 되돌릴 수 있게). 저장된 값은 바꾸지 않는다 —
@@ -188,6 +190,11 @@ export function SettingsModal({ settings, session, integrationStatus, onSave, on
           <div className="settings-section-title">직업 프리셋</div>
           <PresetsSection onPresetsImported={onPresetsImported} session={session} />
         </div>
+
+        {/* 이 브라우저의 데이터(게이트 D) — 지금 적용된 설정·세션으로 판정(창 안 초안 아님) */}
+        {shouldShowLocalDataControls({ session, settings }) && (
+          <LocalDataSection onClear={() => onClearLocalData?.()} />
+        )}
 
         <div className="modal-actions">
           <button className="btn btn-secondary" onClick={onClose}>취소</button>
