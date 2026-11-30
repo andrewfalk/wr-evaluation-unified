@@ -268,6 +268,9 @@ export function useWorkspacePersistence({
   });
 
   const loadSeqRef = useRef(0);
+  // 최신 미저장 초안(확인 뒤 기다리는 사이 편집이 시작될 수 있다 — 기다림에서 돌아와 다시 본다, 게이트 D)
+  const dirtyDraftRef = useRef(dirtyAssessmentPatientId);
+  useLayoutEffect(() => { dirtyDraftRef.current = dirtyAssessmentPatientId; });
   const handleLoad = async (item, mode = 'overwrite') => {
     // 저장된 스냅샷을 불러오면 환자 목록·활성 환자가 통째로 바뀐다 — 지금 종합소견을
     // 편집 중이면 어느 환자 기준으로 저장될지 불명확해지므로 먼저 마무리하게 한다.
@@ -283,6 +286,7 @@ export function useWorkspacePersistence({
       // 확인창 뒤에 다시 본다(규칙 4·개정 2).
       if (fromThisBrowser && !(await confirmLocalDataCurrent())) return;
       if (seq !== loadSeqRef.current) return;
+      if (dirtyDraftRef.current) { onBlockedByUnsavedDraft?.(); return; }
       const loadResult = getLoadablePatientsFromSnapshot(item.patients || [], { session });
       setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
       setActiveId(loadResult.patients[0]?.id || null);

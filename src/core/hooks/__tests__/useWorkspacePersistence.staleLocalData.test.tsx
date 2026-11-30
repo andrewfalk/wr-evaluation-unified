@@ -273,6 +273,32 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     expect(names).toEqual([P2.data.shared.name]);
   });
 
+  it('덮어쓰기가 확인 뒤 기다리는 사이 미저장 초안이 생기면 올리지 않고 초안 경고를 띄운다', async () => {
+    const onBlocked = vi.fn();
+    let calls = 0;
+    const view = renderHook(({ dirty }: { dirty: string | null }) => {
+      const [patients, setPatientsState] = useState<unknown[]>([P2]);
+      const setPatients = (tx: unknown) => { calls += 1; setPatientsState(tx as never); };
+      const persistence = usePersistence({
+        patients, setPatients,
+        session: { mode: 'local' }, settings: { autoSaveInterval: 0 }, serverConfig: {},
+        setActiveId: vi.fn(), setCurrentStepIndex: vi.fn(), setIntakeShared: vi.fn(), setShowHome: vi.fn(),
+        setShowSaveModal: vi.fn(), setShowLoadModal: vi.fn(),
+        disabled: false,
+        dirtyAssessmentPatientId: dirty, onBlockedByUnsavedDraft: onBlocked,
+      });
+      return { patients, persistence };
+    }, { wrapper: StrictMode, initialProps: { dirty: null as string | null } });
+    await flush();
+    const before = calls;
+    const load = view.result.current.persistence.handleLoad({ id: 'a', name: 'A', patients: [P1] }, 'overwrite');
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); }); // 확인창 통과 — 재확인의 기다림 중
+    view.rerender({ dirty: 'p2' }); // 그사이 종합소견 편집 시작
+    await act(async () => { await load; });
+    expect(calls).toBe(before);
+    expect(onBlocked).toHaveBeenCalledTimes(1);
+  });
+
   it('불러오기(덮어쓰기): 같은 세대면 예전처럼 올린다', async () => {
     const { view } = render();
     await flush();
