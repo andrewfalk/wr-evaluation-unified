@@ -191,4 +191,22 @@ describe('로컬 모드 전환의 직접 confirm(useAppSettings)', () => {
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(result.current.settings).toMatchObject({ hospitalName: '바뀐 병원', integrationMode: 'local' });
   });
+
+  it('설정이 바뀐 뒤 리렌더·effect가 돌기 전에 잠금 대기가 풀려도 바뀐 설정을 덮지 않는다', async () => {
+    const { result } = mountSettings();
+    await act(async () => { await flushMicrotasks(); });
+    const release = await locks.hold('exclusive');
+    const write = runLocalDataWrite(() => setManagedItem(STORAGE_KEYS.settings, '{}'));
+    act(() => { result.current.switchToLocalMode(); });
+    const { handleSaveSettings, settings } = result.current;
+    // 한 act 안 — 리렌더와 effect는 이 act가 끝날 때 흘러간다
+    await act(async () => {
+      handleSaveSettings({ ...settings, hospitalName: '바뀐 병원' });
+      release();
+      await write;
+      await flushMicrotasks();
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(result.current.settings).toMatchObject({ hospitalName: '바뀐 병원', integrationMode: 'local' });
+  });
 });
