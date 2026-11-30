@@ -32,12 +32,23 @@ export class FakeLockManager {
   /** 지금까지 얻은 잠금 기록(이름·모드, 얻은 순서). */
   readonly grants: Held[] = [];
 
-  request(name: string, optionsOrCallback: { mode?: LockMode } | LockCallback, maybeCallback?: LockCallback): Promise<unknown> {
+  request(name: string, optionsOrCallback: { mode?: LockMode; signal?: AbortSignal } | LockCallback, maybeCallback?: LockCallback): Promise<unknown> {
     const options = typeof optionsOrCallback === 'function' ? {} : optionsOrCallback;
     const callback = typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback;
     if (typeof callback !== 'function') return Promise.reject(new TypeError('callback required'));
+    const { signal } = options;
+    if (signal?.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'));
     return new Promise((resolve, reject) => {
-      this.queue.push({ name, mode: options.mode === 'shared' ? 'shared' : 'exclusive', callback, resolve, reject });
+      const request: Request = { name, mode: options.mode === 'shared' ? 'shared' : 'exclusive', callback, resolve, reject };
+      this.queue.push(request);
+      // 실물과 같게: 아직 얻지 못했을 때만 거둔다(얻은 뒤의 중단은 아무 일도 하지 않는다).
+      signal?.addEventListener('abort', () => {
+        const index = this.queue.indexOf(request);
+        if (index < 0) return;
+        this.queue.splice(index, 1);
+        reject(new DOMException('aborted', 'AbortError'));
+        this.schedule(); // 앞을 막던 요청이 빠졌다 — 뒤의 요청이 얻을 수 있는지 다시 본다
+      }, { once: true });
       this.schedule();
     });
   }

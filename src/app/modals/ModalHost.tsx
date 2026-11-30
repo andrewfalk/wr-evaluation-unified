@@ -42,7 +42,7 @@ const PresetBrowseModal = lazyWithReload<ComponentProps<typeof PresetBrowseModal
 
 export function ModalHost() {
   const {
-    session, settings, integrationStatus, syncState, syncNow, handleLogout,
+    session, settings, integrationStatus, syncState, syncNow, handleLogout, handleClearLocalData,
     patients, activePatient, steps,
     setActiveId, setCurrentStepIndex, setShowHome,
     dirtyAssessmentPatientId, blockedByUnsavedDraftAlert,
@@ -110,6 +110,7 @@ export function ModalHost() {
           onLogout={handleLogout}
           onMigrate={() => { setShowSettings(false); setShowMigrationReport(true); }}
           onPresetsImported={reloadPresets}
+          onClearLocalData={handleClearLocalData}
         />
       )}
       {showMigrationReport && (

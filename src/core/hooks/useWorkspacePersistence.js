@@ -3,7 +3,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { showAlert, showConfirm } from '../../platform/dialogs';
 import { getLegacyImportBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
-import { confirmLocalDataCurrent, isLocalDataStaleError } from '../storage/localDataGate';
+import { confirmLocalDataCurrent, isLocalDataStale, isLocalDataStaleError, reloadIfLocalDataStale } from '../storage/localDataGate';
 import { isLocalWorkspaceItem } from '../services/localWorkspaceItems';
 import {
   clearAutoSavedWorkspace,
@@ -88,6 +88,9 @@ export function useWorkspacePersistence({
   // 진행 중인 자동저장 복원(읽기 → 확인창 → 수락이면 복원 목록 커밋까지). 로그인 직전 로컬 보존(useLocalWorkBeforeLogin)이
   // 이것이 끝날 때까지 기다린다 — 복원이 끝나기 전에 보존이 끝나 로그인하면 복원 목록이 저장되지 않은 채 사라진다.
   const restorePendingRef = useRef(null);
+  // 화면에 올리는 불러오기(자동저장 복원·수동 불러오기)의 번호 — 나중 것이 시작되면 앞의 것은 확인 뒤 기다림에서 돌아와도
+  // 올리지 않는다(게이트 D — 나중 결과를 덮지 않게).
+  const loadSeqRef = useRef(0);
   const endRestore = (entry) => {
     if (!entry) return;
     entry.resolve();
@@ -153,13 +156,15 @@ export function useWorkspacePersistence({
         if (!stillCurrent()) { endRestore(entry); return; }
         // 확인창에 머무는 사이 다른 탭이 이 브라우저의 데이터를 삭제했으면 올리지도 지우지도 않는다(게이트 D 규칙 4).
         // (재확인이 잠금을 기다리는 사이 복원이 끝나거나 대체됐을 수 있어 다시 본다.)
-        if (!(await confirmLocalDataCurrent()) || !stillCurrent()) { endRestore(entry); return; }
+        const seq = ++loadSeqRef.current;
+        if (!(await confirmLocalDataCurrent()) || !stillCurrent() || seq !== loadSeqRef.current) { endRestore(entry); return; }
         if (ok && saved.patients?.length) {
           const loadResult = getLoadablePatientsFromSnapshot(saved.patients, { session });
           setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
           setActiveId(loadResult.patients[0]?.id || null);
           setCurrentStepIndex(0);
           setRestoreClearRequest({ options, entry }); // 같은 배치 — 저장본 삭제는 복원 목록이 커밋된 뒤(아래 layout effect)
+          if (reloadIfLocalDataStale()) return; // 올린 직후에도 다시 본다 — 낡았으면 곧바로 새로고침(게이트 D 개정 2)
           await showLoadFailureNotice(loadResult, alertAlive);
           return;
         }
@@ -266,23 +271,32 @@ export function useWorkspacePersistence({
     }
   });
 
+  // 최신 미저장 초안(확인 뒤 기다리는 사이 편집이 시작될 수 있다 — 기다림에서 돌아와 다시 본다, 게이트 D)
+  const dirtyDraftRef = useRef(dirtyAssessmentPatientId);
+  useLayoutEffect(() => { dirtyDraftRef.current = dirtyAssessmentPatientId; });
   const handleLoad = async (item, mode = 'overwrite') => {
     // 저장된 스냅샷을 불러오면 환자 목록·활성 환자가 통째로 바뀐다 — 지금 종합소견을
     // 편집 중이면 어느 환자 기준으로 저장될지 불명확해지므로 먼저 마무리하게 한다.
     if (dirtyAssessmentPatientId) { onBlockedByUnsavedDraft?.(); return; }
+    // 나중 불러오기가 시작되면 앞의 불러오기는 확인 뒤 기다림에서 돌아와도 올리지 않는다(게이트 D — 나중 결과를 덮지 않게).
+    const seq = ++loadSeqRef.current;
+    // 이 브라우저에서 읽은 목록(로컬 저장 목록 — 인트라넷의 로컬 폴백 포함 · 옛 앱 목록)이면 아직 같은 세대인지 본다(게이트 D).
+    const fromThisBrowser = !intranetWorkspaceMode || isLocalWorkspaceItem(item) || legacyItems?.includes(item);
     let loadResultForNotice = null;
     if (mode === 'overwrite') {
       const confirmed = await confirmAlive('현재 데이터를 덮어쓰시겠습니까?');
       if (!confirmed) return;
-      // 이 브라우저에서 읽은 목록(로컬 저장 목록 — 인트라넷의 로컬 폴백 포함 · 옛 앱 목록)이면 확인창 뒤에 아직 같은 세대인지
-      // 본다(게이트 D 규칙 4).
-      const fromThisBrowser = !intranetWorkspaceMode || isLocalWorkspaceItem(item) || legacyItems?.includes(item);
+      // 확인창 뒤에 다시 본다(규칙 4·개정 2).
       if (fromThisBrowser && !(await confirmLocalDataCurrent())) return;
+      if (seq !== loadSeqRef.current) return;
+      if (dirtyDraftRef.current) { onBlockedByUnsavedDraft?.(); return; }
       const loadResult = getLoadablePatientsFromSnapshot(item.patients || [], { session });
       setPatients(patientTx.replacedAll({ patients: loadResult.patients }));
       setActiveId(loadResult.patients[0]?.id || null);
+      if (fromThisBrowser && reloadIfLocalDataStale()) return; // 올린 직후에도 다시 본다(게이트 D 개정 2)
       loadResultForNotice = loadResult;
     } else {
+      if (fromThisBrowser && isLocalDataStale()) return; // 확인창이 없는 길 — 지금 세대만 본다
       const loadResult = getLoadablePatientsFromSnapshot(item.patients || [], { session });
       const newPatients = loadResult.patients
         .map(p => clonePatientRecordForImport(p, { session }))

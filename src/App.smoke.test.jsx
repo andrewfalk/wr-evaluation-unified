@@ -13,6 +13,10 @@ import { renderApp, resetAppEnvironment } from './testing/renderApp';
 import { createFetchRouter } from './testing/fetchRouter';
 import { makeBridgeStub } from './testing/bridgeStub';
 import goldenPatients from './core/fixtures/goldenPatients.json';
+import { installFakeLocks, uninstallFakeLocks } from './testing/fakeLocks';
+import { setReloadImplementation } from './platform/reload';
+import { resetLocalDataEpochForTests } from './core/storage/localDataEpoch';
+import { resetLocalDataGateForTests } from './core/storage/localDataGate';
 
 // 다른 테스트 파일(다른 vitest worker)의 BroadcastChannel('wr-auth') 메시지가 이 앱에 닿지 않게 — Node 내장 채널은
 // worker 사이에도 전달돼, 전체 스위트에서 authChannel 테스트의 LOGOUT이 G9b-2를 로그인 화면으로 되돌렸다(P2-09).
@@ -189,6 +193,57 @@ const BOOT_CSRF_LIMIT = 2;
 async function settle() {
   await new Promise((r) => setTimeout(r, 50));
 }
+
+describe('G9a-6 — 이 브라우저에 저장된 데이터 삭제(게이트 D)', () => {
+  const MANAGED = ['wrEvalUnifiedAutoSave', 'wrEvalUnifiedSavedItems', 'wrEvaluationSavedItems', 'wrEvalUnifiedSettings', 'wrEvalUnifiedCustomPresets', 'wrEvalUnifiedAuthSession'];
+  const managedLeft = () => MANAGED.filter((k) => localStorage.getItem(k) !== null);
+
+  afterEach(() => {
+    vi.useRealTimers();
+    uninstallFakeLocks();
+  });
+
+  it('설정 창에서 삭제 → 관리 키 0 · 안내 뒤 새로고침 · 자동저장 주기를 넘겨도 다시 생기지 않음 · 다시 띄우면 복원 확인창 없음', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    installFakeLocks();
+    const reload = vi.fn();
+    setReloadImplementation(reload);
+    localStorage.setItem('wrEvalUnifiedSettings', JSON.stringify({ autoSaveInterval: 15, hospitalName: '시험 병원' }));
+    localStorage.setItem('wrEvalUnifiedCustomPresets', JSON.stringify([{ id: 'c1', jobName: '용접공', category: '제조업', modules: {} }]));
+    localStorage.setItem('wrEvaluationSavedItems', JSON.stringify([{ id: 'old', name: '옛 앱', patients: [] }]));
+    seedAutoSave(goldenPatients.slice(0, 3));
+    const app = renderApp({ router: webLocalRouter(), confirm: () => true });
+    await waitFor(() => expect(patientList().textContent).toBe('환자 목록 (3)'));
+    await vi.advanceTimersByTimeAsync(16_000); // 자동저장 주기가 돈다(삭제 전)
+    await waitFor(() => expect(localStorage.getItem(AUTO_SAVE_KEY)).not.toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: '설정' }));
+    fireEvent.click(await screen.findByRole('button', { name: '이 브라우저에 저장된 데이터 삭제' }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(app.dialogs.confirms.at(-1)).toBe('이 브라우저에 저장된 환자 데이터(자동 저장·저장 목록), 설정, 내 직업 프리셋을 모두 삭제합니다.\n삭제한 데이터는 복구할 수 없습니다.\n이 브라우저에서 이 프로그램을 연 다른 탭·창의 작업도 함께 사라집니다.\n\n계속하시겠습니까?');
+    expect(app.dialogs.alerts.at(-1)).toBe('이 브라우저에 저장된 데이터를 삭제했습니다. 화면을 새로 고칩니다.');
+    expect(managedLeft()).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(40_000); // 자동저장 주기를 두 번 넘긴다
+    expect(managedLeft()).toEqual([]);
+
+    // 다시 띄운다(새로고침 = 새 모듈 상태) — 복원 확인창이 뜨지 않는다
+    app.unmount();
+    resetLocalDataEpochForTests();
+    resetLocalDataGateForTests();
+    const again = renderApp({ router: webLocalRouter(), confirm: () => true });
+    await screen.findByRole('button', { name: '+ 새환자' });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(again.dialogs.confirms).toEqual([]);
+    expect(screen.queryByText(/^환자 목록 \(\d+\)$/)).toBeNull();
+  }, 20000);
+
+  it('랜딩의 주의 한 줄(버튼 목록은 그대로)', async () => {
+    renderApp({ router: webLocalRouter() });
+    await screen.findByRole('button', { name: '+ 새환자' });
+    expect(screen.getByText("입력한 환자 정보는 이 브라우저에 저장됩니다. 여럿이 쓰는 PC에서는 작업을 마친 뒤 [설정]에서 '이 브라우저에 저장된 데이터 삭제'를 실행하세요.")).toBeTruthy();
+  });
+});
 
 describe('G9b — 인트라넷(웹)', () => {
   it('G9b-1 저장된 세션 없음: "서버에 연결 중" → 로그인 화면', async () => {

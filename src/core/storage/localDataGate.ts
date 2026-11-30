@@ -19,6 +19,8 @@
 import { STORAGE_KEYS } from './keys';
 import { getBootEpochRaw, readLocalDataEpochRaw } from './localDataEpoch';
 import { withExclusiveLocalDataLock, withSharedLocalDataLock } from './localDataLocks';
+import { getFsBridge } from '../../platform/bridge';
+import { reloadPage } from '../../platform/reload';
 
 /** 이 브라우저의 데이터 삭제가 지우는 키(기기 식별 값·인증 프로토콜 키·sessionStorage 키는 넣지 않는다). */
 export const MANAGED_KEYS = [
@@ -142,15 +144,44 @@ export function skipIfLocalDataStale(error: unknown): void {
 }
 
 /**
- * 확인창 뒤 재확인(계획 규칙 4) — 저장소에서 읽은 것을 확인창 뒤에 화면에 올리기 전에, 공유 잠금을 거쳐 아직 같은 세대인지
- * 본다. 아니면 false(올리지 않는다).
+ * 확인창 뒤 재확인의 기다리는 시간(계획 개정 2) — 브라우저 기본 확인창이 떠 있는 동안 탭이 멈춰 다른 탭의 저장소 변경을 받지
+ * 못하고, 돌아온 직후에는 잠금을 한 번 거친 뒤에도 옛 값이 읽힌다(실제 Chromium에서 약 0.08초 뒤에야 새 값). 그만큼 기다린 뒤
+ * 다시 읽는다. 시점에 기대는 보강이다.
  */
-export function confirmLocalDataCurrent(): Promise<boolean> {
-  return withSharedLocalDataLock(() => {
-    if (!isLocalDataStale()) return true;
-    notifyStale();
-    return false;
-  });
+export const LOCAL_DATA_RECHECK_DELAY_MS = 200;
+let recheckDelayMs = LOCAL_DATA_RECHECK_DELAY_MS;
+
+/** 테스트용 — 재확인의 기다리는 시간(null이면 기본값). */
+export function setLocalDataRecheckDelayForTests(ms: number | null): void {
+  recheckDelayMs = ms ?? LOCAL_DATA_RECHECK_DELAY_MS;
+}
+
+function staleNow(): boolean {
+  if (!isLocalDataStale()) return false;
+  notifyStale();
+  return true;
+}
+
+/**
+ * 확인창 뒤 재확인(계획 규칙 4·개정 2) — 저장소에서 읽은 것을 확인창 뒤에 화면에 올리기 전에, 공유 잠금 → 정해진 시간 기다림 →
+ * 세대를 다시 읽어 아직 같은 세대인지 본다. 아니면 false(올리지 않는다). 기다림은 브라우저 저장소 경로에만 둔다(독립형은
+ * 파일 저장소라 그대로).
+ */
+export async function confirmLocalDataCurrent(): Promise<boolean> {
+  if (await withSharedLocalDataLock(staleNow)) return false;
+  if (getFsBridge() || recheckDelayMs <= 0) return true;
+  await new Promise((resolve) => { setTimeout(resolve, recheckDelayMs); });
+  return !staleNow();
+}
+
+/**
+ * 화면에 올린 직후의 뒷받침(계획 개정 2) — 그사이 세대가 바뀐 것이 보이면 되돌리려 하지 않고 곧바로 새로고침한다(미저장 초안
+ * 경고 없이 — 낡은 탭의 강제 새로고침과 같다). 새로고침했으면 true.
+ */
+export function reloadIfLocalDataStale(): boolean {
+  if (getFsBridge() || !isLocalDataStale()) return false;
+  reloadPage({ skipUnloadGuard: true });
+  return true;
 }
 
 /** 삭제 절차 전용(localDataClear.ts) — 세대 검사·쓰기 차단 없이 쓴다. */
@@ -167,4 +198,5 @@ export function removeManagedItemForClear(key: ManagedKey): void {
 export function resetLocalDataGateForTests(): void {
   staleListeners.clear();
   writesBlocked = false;
+  recheckDelayMs = LOCAL_DATA_RECHECK_DELAY_MS;
 }

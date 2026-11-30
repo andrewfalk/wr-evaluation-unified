@@ -55,6 +55,9 @@ function render({ onSetPatients } = {}) {
   }, { wrapper: StrictMode });
 }
 
+// 확인창 뒤 재확인의 기다림(게이트 D 개정 2, 0.2초)이 지나도록 기다린다 — 그 뒤 화면에 올리는 커밋이 이 act에서 흘러간다.
+const passRecheckDelay = () => act(async () => { await new Promise((r) => { setTimeout(r, 300); }); });
+
 async function flush(rounds = 10) {
   for (let i = 0; i < rounds; i += 1) await act(async () => { await Promise.resolve(); });
 }
@@ -94,6 +97,7 @@ describe('R19 — 자동저장 복원 중 화면이 내려가면 저장본을 �
     let view;
     view = render({ onSetPatients: () => { view.unmount(); } });
     await flush();
+    await passRecheckDelay();
     expect(showConfirm).toHaveBeenCalledTimes(1);
     expect(clearAutoSavedWorkspace).not.toHaveBeenCalled();
   });
@@ -189,6 +193,7 @@ describe('자동저장 복원이 다시 시작되면 이전 복원은 끝나고 
     const waiting = view.result.current.wait().then(() => { settled = true; });
     await act(async () => { reads[1].resolve(fresh); reads[0].resolve(old); });
     await flush();
+    await passRecheckDelay();
     await act(async () => { await waiting; });
 
     expect(settled).toBe(true);

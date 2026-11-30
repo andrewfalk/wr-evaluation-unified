@@ -17,6 +17,10 @@ import { renderApp, resetAppEnvironment } from './testing/renderApp';
 import { createFetchRouter } from './testing/fetchRouter';
 import { DEFAULT_SETTINGS } from './core/utils/data';
 import goldenPatients from './core/fixtures/goldenPatients.json';
+import { installFakeLocks, uninstallFakeLocks } from './testing/fakeLocks';
+import { setReloadImplementation } from './platform/reload';
+import { resetLocalDataEpochForTests } from './core/storage/localDataEpoch';
+import { resetLocalDataGateForTests } from './core/storage/localDataGate';
 
 configure({ asyncUtilTimeout: 5000 });
 
@@ -99,5 +103,30 @@ describe('R9 — 인트라넷 기본 빌드에서 로컬 전환', () => {
     expect(screen.queryByRole('heading', { name: '인트라넷 로그인' })).toBeNull();
     expect(screen.queryByText(KIM.data.shared.name)).toBeNull();
     expect(screen.queryByText(LEE.data.shared.name)).toBeNull();
+  }, 20000);
+});
+
+describe('게이트 D — 인트라넷 기본 빌드의 로컬 모드에서 이 브라우저의 데이터 삭제', () => {
+  afterEach(() => { uninstallFakeLocks(); });
+
+  it('로컬 전환 → 설정 창에서 삭제 → 새로고침 → 다시 띄우면 로그인 화면', async () => {
+    installFakeLocks();
+    const reload = vi.fn();
+    setReloadImplementation(reload);
+    const app = renderApp({ router: router(), confirm: () => true });
+    await screen.findByRole('heading', { name: '인트라넷 로그인' });
+    fireEvent.click(screen.getByRole('button', { name: /로컬 모드로 전환/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '설정' }));
+    fireEvent.click(await screen.findByRole('button', { name: '이 브라우저에 저장된 데이터 삭제' }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(app.dialogs.alerts.at(-1)).toBe('이 브라우저에 저장된 데이터를 삭제했습니다. 화면을 새로 고칩니다.');
+    expect(localStorage.getItem(SETTINGS_KEY)).toBeNull();
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+
+    app.unmount();
+    resetLocalDataEpochForTests();
+    resetLocalDataGateForTests();
+    renderApp({ router: router(), confirm: () => true });
+    await screen.findByRole('heading', { name: '인트라넷 로그인' });
   }, 20000);
 });

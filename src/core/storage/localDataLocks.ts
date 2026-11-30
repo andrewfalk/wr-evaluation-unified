@@ -14,7 +14,7 @@ import { LOCAL_DATA_PROTOCOL } from './keys';
 type LockMode = 'exclusive' | 'shared';
 
 interface LockManagerLike {
-  request(name: string, options: { mode: LockMode }, callback: () => unknown): Promise<unknown>;
+  request(name: string, options: { mode: LockMode; signal?: AbortSignal }, callback: () => unknown): Promise<unknown>;
 }
 
 function lockManager(): LockManagerLike | null {
@@ -86,8 +86,9 @@ export function withSharedLocalDataLock<T>(fn: () => T): Promise<T> {
 }
 
 /** 배타 잠금 안에서 fn(동기)을 돌린다. 잠금이 없는 환경이면 null(돌리지 않는다). */
-export function withExclusiveLocalDataLock<T>(fn: () => T): Promise<T> | null {
+export function withExclusiveLocalDataLock<T>(fn: () => T, options: { signal?: AbortSignal } = {}): Promise<T> | null {
   const locks = lockManager();
   if (!locks) return null;
-  return track(locks.request(LOCAL_DATA_PROTOCOL.lockName, { mode: 'exclusive' }, () => fn()) as Promise<T>);
+  const request = options.signal ? { mode: 'exclusive' as const, signal: options.signal } : { mode: 'exclusive' as const };
+  return track(locks.request(LOCAL_DATA_PROTOCOL.lockName, request, () => fn()) as Promise<T>);
 }

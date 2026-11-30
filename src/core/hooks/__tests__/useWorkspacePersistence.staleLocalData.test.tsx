@@ -25,6 +25,7 @@ import { LOCAL_DATA_STALE_MESSAGE, resetLocalDataGateForTests } from '../../stor
 import goldenPatients from '../../fixtures/goldenPatients.json';
 import { installFakeLocks, uninstallFakeLocks } from '../../../testing/fakeLocks';
 import { loadSavedWorkspaces } from '../../services/workspaceRepository';
+import { resetReloadForTests, setReloadImplementation } from '../../../platform/reload';
 
 type Item = { id: string; name: string; patients: unknown[] };
 interface Api {
@@ -85,6 +86,19 @@ function render({ autoSaveInterval = 0, initialPatients = [] as unknown[], conte
   return { view, setPatientsCalls: () => calls };
 }
 
+// 확인창 뒤 재확인의 기다림(개정 2, 0.2초)이 지나도록 기다린다.
+const passRecheckDelay = () => act(async () => { await new Promise((r) => { setTimeout(r, 300); }); });
+
+// 실제 Chromium에서 본 것의 흉내 — 확인창에 멈춰 있던 탭은 돌아온 직후 세대 키를 몇 번 옛 값(null)으로 읽는다.
+function staleEpochReads(count: number) {
+  const original = Storage.prototype.getItem;
+  let left = count;
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function getItem(this: globalThis.Storage, key: string) {
+    if (key === STORAGE_KEYS.localDataEpoch && left > 0) { left -= 1; return null; }
+    return original.call(this, key);
+  });
+}
+
 async function flush(rounds = 10) {
   for (let i = 0; i < rounds; i += 1) await act(async () => { await Promise.resolve(); });
 }
@@ -122,6 +136,7 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     const before = setPatientsCalls();
     await act(async () => { answer.resolve(accept); });
     await flush();
+    await passRecheckDelay();
     expect(setPatientsCalls()).toBe(before);
     expect(localStorage.getItem(AUTO)).toBe(fresh);
   });
@@ -142,8 +157,54 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     const before = setPatientsCalls();
     release();
     await flush();
+    await passRecheckDelay();
     expect(setPatientsCalls()).toBe(before);
     expect(localStorage.getItem(AUTO)).toBe(stored);
+  });
+
+  it('재확인의 기다림 사이 다른 탭의 삭제가 보이면 복원을 올리지 않는다(개정 2)', async () => {
+    const stored = JSON.stringify({ savedAt: '2026-11-01T00:00:00.000Z', patients: [P1], epoch: 'genesis' });
+    localStorage.setItem(AUTO, stored);
+    const answer = deferred<boolean>();
+    confirmMock.mockImplementation(() => answer.promise);
+    const { setPatientsCalls } = render();
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    otherTabClears(); // 다른 탭의 삭제 — 이 탭은 확인창 직후 잠시 옛 값을 읽는다
+    staleEpochReads(1);
+    const before = setPatientsCalls();
+    await act(async () => { answer.resolve(true); });
+    await flush();
+    await passRecheckDelay();
+    expect(setPatientsCalls()).toBe(before);
+    expect(localStorage.getItem(AUTO)).toBe(stored);
+  });
+
+  it.each(['복원', '불러오기'])('%s: 기다린 뒤에도 옛 값이 읽혀 화면에 올렸으면, 올린 직후 다시 보고 곧바로 새로고침한다(개정 2)', async (kind) => {
+    const reload = vi.fn();
+    setReloadImplementation(reload);
+    try {
+      if (kind === '복원') {
+        localStorage.setItem(AUTO, JSON.stringify({ savedAt: '2026-11-01T00:00:00.000Z', patients: [P1], epoch: 'genesis' }));
+        const answer = deferred<boolean>();
+        confirmMock.mockImplementation(() => answer.promise);
+        render();
+        await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+        otherTabClears();
+        staleEpochReads(2); // 재확인의 두 번 읽기 모두 옛 값
+        await act(async () => { answer.resolve(true); });
+        await flush();
+        await passRecheckDelay();
+      } else {
+        const { view } = render();
+        await flush();
+        otherTabClears();
+        staleEpochReads(2);
+        await act(async () => { await view.result.current.persistence.handleLoad({ id: 's1', name: '저장본', patients: [P1] }, 'overwrite'); });
+      }
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      resetReloadForTests();
+    }
   });
 
   it('같은 세대면 복원 수락이 예전처럼 목록을 올리고 저장본을 지운다', async () => {
@@ -185,6 +246,73 @@ describe('확인창 뒤 재확인(규칙 4)', () => {
     const serverItem: Item = { id: 'srv-1', name: '서버', patients: [P1] }; // 서버 목록에서 온 항목(표식 없음)
     await act(async () => { await view.result.current.persistence.handleLoad(serverItem, 'overwrite'); });
     expect(setPatientsCalls()).toBe(before + 1);
+  });
+
+  it('불러오기(추가): 인트라넷 문맥의 로컬 폴백 항목은 낡은 탭이면 올리지 않는다 · 같은 세대면 예전처럼 올린다', async () => {
+    localStorage.setItem(SAVED, JSON.stringify([{ id: 's1', name: '로컬', count: 1, savedAt: 'x', patients: [P1], epoch: 'genesis' }]));
+    const [localItem] = await (loadSavedWorkspaces as unknown as (o: object) => Promise<Item[]>)(INTRANET);
+    const { view, setPatientsCalls } = render({ context: INTRANET });
+    await flush();
+    await act(async () => { await view.result.current.persistence.handleLoad(localItem, 'append'); });
+    const afterFirst = setPatientsCalls();
+    expect(view.result.current.patients).toHaveLength(1);
+    otherTabClears();
+    await act(async () => { await view.result.current.persistence.handleLoad(localItem, 'append'); });
+    expect(setPatientsCalls()).toBe(afterFirst);
+    expect(view.result.current.patients).toHaveLength(1);
+  });
+
+  it('덮어쓰기가 확인 뒤 기다리는 사이 추가 불러오기를 하면 나중 결과(추가)가 남는다', async () => {
+    const { view } = render();
+    await flush();
+    const overwrite = view.result.current.persistence.handleLoad({ id: 'a', name: 'A', patients: [P1] }, 'overwrite');
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); }); // 확인창 통과 — 재확인의 기다림 중
+    await act(async () => { await view.result.current.persistence.handleLoad({ id: 'b', name: 'B', patients: [P2] }, 'append'); });
+    await act(async () => { await overwrite; });
+    const names = (view.result.current.patients as { data: { shared: { name: string } } }[]).map((p) => p.data.shared.name);
+    expect(names).toEqual([P2.data.shared.name]);
+  });
+
+  it('자동저장 복원이 확인 뒤 기다리는 사이 추가 불러오기를 하면 나중 결과(추가)가 남고 저장본은 지우지 않는다', async () => {
+    const stored = JSON.stringify({ savedAt: '2026-11-01T00:00:00.000Z', patients: [P1], epoch: 'genesis' });
+    localStorage.setItem(AUTO, stored);
+    const answer = deferred<boolean>();
+    confirmMock.mockImplementation(() => answer.promise);
+    const { view } = render();
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    confirmMock.mockImplementation(async () => true);
+    await act(async () => { answer.resolve(true); await Promise.resolve(); await Promise.resolve(); }); // 복원 수락 — 재확인의 기다림 중
+    await act(async () => { await view.result.current.persistence.handleLoad({ id: 'b', name: 'B', patients: [P2] }, 'append'); });
+    await passRecheckDelay();
+    const names = (view.result.current.patients as { data: { shared: { name: string } } }[]).map((p) => p.data.shared.name);
+    expect(names).toEqual([P2.data.shared.name]);
+    expect(localStorage.getItem(AUTO)).toBe(stored);
+  });
+
+  it('덮어쓰기가 확인 뒤 기다리는 사이 미저장 초안이 생기면 올리지 않고 초안 경고를 띄운다', async () => {
+    const onBlocked = vi.fn();
+    let calls = 0;
+    const view = renderHook(({ dirty }: { dirty: string | null }) => {
+      const [patients, setPatientsState] = useState<unknown[]>([P2]);
+      const setPatients = (tx: unknown) => { calls += 1; setPatientsState(tx as never); };
+      const persistence = usePersistence({
+        patients, setPatients,
+        session: { mode: 'local' }, settings: { autoSaveInterval: 0 }, serverConfig: {},
+        setActiveId: vi.fn(), setCurrentStepIndex: vi.fn(), setIntakeShared: vi.fn(), setShowHome: vi.fn(),
+        setShowSaveModal: vi.fn(), setShowLoadModal: vi.fn(),
+        disabled: false,
+        dirtyAssessmentPatientId: dirty, onBlockedByUnsavedDraft: onBlocked,
+      });
+      return { patients, persistence };
+    }, { wrapper: StrictMode, initialProps: { dirty: null as string | null } });
+    await flush();
+    const before = calls;
+    const load = view.result.current.persistence.handleLoad({ id: 'a', name: 'A', patients: [P1] }, 'overwrite');
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); }); // 확인창 통과 — 재확인의 기다림 중
+    view.rerender({ dirty: 'p2' }); // 그사이 종합소견 편집 시작
+    await act(async () => { await load; });
+    expect(calls).toBe(before);
+    expect(onBlocked).toHaveBeenCalledTimes(1);
   });
 
   it('불러오기(덮어쓰기): 같은 세대면 예전처럼 올린다', async () => {

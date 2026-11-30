@@ -8,6 +8,7 @@ import { Suspense } from 'react';
 import type { StatisticsWorkbenchProps } from '../../core/components/statistics/StatisticsWorkbench';
 import { lazyWithReload } from '../../core/components/lazyWithReload';
 import { hasIntranetSession } from '../../platform/dataMode';
+import { localDataText, shouldShowLocalDataControls } from '../../core/components/settings/localDataText';
 import { ModalHost } from '../modals/ModalHost';
 import { useWorkspace } from '../providers/WorkspaceContext';
 import { WorkspaceScreen } from '../screens/WorkspaceScreen';
@@ -21,7 +22,7 @@ const StatisticsWorkbench = lazyWithReload<StatisticsWorkbenchProps>(() => impor
 
 export function ScreenRouter({ screen }: { screen: RoutedScreen }) {
   const {
-    session, serverConfig, statsAvailable, refetchConfig, statsConfigRefreshing, statsConfigRefreshError, handleCloseStatistics,
+    session, settings, serverConfig, statsAvailable, refetchConfig, statsConfigRefreshing, statsConfigRefreshError, handleCloseStatistics,
     patients, handleStartIntake, openLoadModal, setShowSaveModal, setShowBatchImport, handleLoadTestData, setShowSettings,
     handleOpenStatistics, setShowHome, handleResetPatients, guardedSelectPatient, effectiveDashboardScope, setDashboardScope,
     setPatientScope, canUseDashboardScope, doctorRoster, isDashboardScopeLoading, showPatientList, syncState,
@@ -76,6 +77,7 @@ export function ScreenRouter({ screen }: { screen: RoutedScreen }) {
           onResetPatients={handleResetPatients}
           onSelectPatient={(id: string) => guardedSelectPatient(id)}
           hasIntranetSession={hasIntranetSession(session)}
+          localDataNotice={shouldShowLocalDataControls({ session, settings }) ? localDataText().landingNotice : null}
           session={session}
           dashboardScope={effectiveDashboardScope}
           onDashboardScopeChange={(s: string) => {
