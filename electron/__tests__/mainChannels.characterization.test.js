@@ -52,4 +52,16 @@ describe('메인 프로세스의 타깃별 IPC 채널 집합(골든)', () => {
     expect(c).toEqual(a);
     expect(b.afterReady.handle).not.toEqual(a.afterReady.handle);
   });
+
+  it('타깃별 등록 집합 = 채널 → 타깃 표의 공통 + 그 타깃 전용(창별 등록인 quit-logout-done 제외)', async () => {
+    const { CHANNEL_TARGETS } = require('../ipcGuard.js');
+    for (const target of ['standalone', 'intranet']) {
+      const { afterReady } = await channelsOf(target);
+      const registered = [...afterReady.handle, ...afterReady.on].sort();
+      const expected = Object.keys(CHANNEL_TARGETS)
+        .filter((c) => c !== 'quit-logout-done' && (CHANNEL_TARGETS[c] === 'common' || CHANNEL_TARGETS[c] === target))
+        .sort();
+      expect(registered, target).toEqual(expected);
+    }
+  });
 });

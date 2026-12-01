@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { STANDALONE_ONLY_CHANNELS } from '../ipcGuard.js';
+import { CHANNEL_TARGETS, INTRANET_ONLY_CHANNELS, STANDALONE_ONLY_CHANNELS } from '../ipcGuard.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(DIR, file), 'utf8');
@@ -48,6 +48,18 @@ describe('main.js의 IPC 등록 (HF3)', () => {
     const intranet = preloadChannels('preload-intranet.js');
     const standaloneOnly = [...standalone].filter((c) => !intranet.has(c)).sort();
     expect(standaloneOnly).toEqual([...STANDALONE_ONLY_CHANNELS].sort());
+  });
+
+  it('인트라넷 전용 채널 목록 = 인트라넷 preload만 부르는 채널(인트라넷 preload − 독립형 preload) — P3-12 대칭 검사', () => {
+    const standalone = preloadChannels('preload-standalone.js');
+    const intranet = preloadChannels('preload-intranet.js');
+    const intranetOnly = [...intranet].filter((c) => !standalone.has(c)).sort();
+    expect(intranetOnly).toEqual([...INTRANET_ONLY_CHANNELS].sort());
+  });
+
+  it('채널 → 타깃 표는 메인 프로세스가 등록하는 채널 전부(+ 창별 quit-logout-done)와 같다', () => {
+    const registered = [...new Set([...registeredViaRegistrar, 'quit-logout-done'])].sort();
+    expect(registered).toEqual(Object.keys(CHANNEL_TARGETS).sort());
   });
 
   it('main.js에 등록된 fs-* · analyze-ai · load-legacy-data는 모두 독립형 전용 목록에 있다', () => {
