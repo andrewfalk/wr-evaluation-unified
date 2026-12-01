@@ -304,6 +304,7 @@ updates/
 ```
 
 - **`enabled: false` 또는 파일 없음/파싱 실패 → 업데이트 체크 자체를 안 함(평상시 기본 상태).** 이게 기본값이어야 합니다.
+- **파일은 BOM 없는 UTF-8로 씁니다.** 설치본은 이 파일을 JSON으로 읽으므로, 맨 앞에 BOM이 붙으면 파싱에 실패해 **아무 표시 없이 꺼짐**으로 처리됩니다. Windows PowerShell 5.1의 `Set-Content -Encoding UTF8`·`Out-File`은 BOM을 붙이므로 쓰지 말고, `[System.IO.File]::WriteAllText("<updates 폴더>\update-policy.json", '{"enabled":true,"channels":["latest"]}')`처럼 씁니다(PowerShell 2.0 이상, BOM 없음 — v7.3.4 리허설에서 확인). 켠 뒤에는 한 PC의 설치본을 다시 실행해 그 PC의 `%APPDATA%\wr-evaluation-unified\updater.log`에 `checking-for-update` 줄이 새로 생기는지 봅니다(안 생기면 꺼진 것으로 읽히고 있습니다).
 - **`channels`는 필수이며 명시적 배열이어야 합니다.** 문자열(`"channels": "canary"` 같은 오타)이나 생략, 빈 배열, 알 수 없는 채널값이 하나라도 섞이면 **전체가 비활성으로 처리**됩니다 — 안전 경계이므로 형식이 조금이라도 어긋나면 무조건 꺼지는 쪽으로 설계돼 있습니다. "생략하면 전체 허용" 같은 관대한 해석은 없습니다.
 - 클라이언트는 이 파일을 15분~4시간 주기로 폴링합니다(첫 확인은 앱 시작 시 즉시). **정책을 켜도 바로 반영되지 않을 수 있습니다** — canary 검증처럼 빠른 반영이 필요하면 대상 PC의 앱을 재시작하세요.
 - 정책을 `enabled:false`로 되돌려도 **이미 진행 중인 다운로드나 이미 표시된 설치 확인 다이얼로그는 취소되지 않습니다.** 롤아웃을 즉시 중단해야 한다면 메타데이터 파일 자체를 내리세요.
