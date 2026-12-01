@@ -1,0 +1,127 @@
+{
+  "noToken": {
+    "result": {
+      "value": {
+        "savedItems": [],
+        "indexedPatients": [],
+        "autoSave": null,
+        "customPresets": [],
+        "denied": true,
+        "reason": "not_authenticated"
+      }
+    },
+    "dialogs": []
+  },
+  "foreignSenderPage": {
+    "result": {
+      "value": {
+        "savedItems": [],
+        "indexedPatients": [],
+        "autoSave": null,
+        "customPresets": [],
+        "denied": true,
+        "reason": "origin_not_allowed"
+      }
+    },
+    "dialogs": []
+  },
+  "userCanceled": {
+    "result": {
+      "value": {
+        "savedItems": [],
+        "indexedPatients": [],
+        "autoSave": null,
+        "customPresets": [],
+        "denied": true,
+        "reason": "user_canceled"
+      }
+    },
+    "dialogs": [
+      {
+        "type": "dialog.showMessageBox",
+        "window": 1,
+        "options": {
+          "type": "warning",
+          "buttons": [
+            "취소",
+            "계속"
+          ],
+          "defaultId": 0,
+          "cancelId": 0,
+          "title": "로컬 데이터 마이그레이션",
+          "message": "이 PC의 로컬 환자 데이터를 서버 이전 목적으로 읽습니다.",
+          "detail": "계속하시면 저장된 환자 데이터가 메모리로 로드된 후 서버에 업로드됩니다."
+        },
+        "response": 0
+      }
+    ]
+  },
+  "proceed": {
+    "result": {
+      "value": {
+        "savedItems": [
+          {
+            "id": "s-1",
+            "savedAt": "2026-01-01T00:00:00.000Z",
+            "patients": []
+          }
+        ],
+        "indexedPatients": [
+          {
+            "id": "p-1",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          }
+        ],
+        "autoSave": {
+          "patients": [
+            {
+              "id": "p-1",
+              "data": {
+                "shared": {
+                  "name": "시험환자1"
+                },
+                "modules": {},
+                "activeModules": []
+              }
+            }
+          ]
+        },
+        "customPresets": [
+          {
+            "id": "preset-1"
+          }
+        ],
+        "summary": {
+          "savedItemCount": 1,
+          "indexedPatientCount": 1,
+          "hasAutosave": true
+        }
+      }
+    },
+    "dialogs": [
+      {
+        "type": "dialog.showMessageBox",
+        "window": 1,
+        "options": {
+          "type": "warning",
+          "buttons": [
+            "취소",
+            "계속"
+          ],
+          "defaultId": 0,
+          "cancelId": 0,
+          "title": "로컬 데이터 마이그레이션",
+          "message": "이 PC의 로컬 환자 데이터를 서버 이전 목적으로 읽습니다.",
+          "detail": "계속하시면 저장된 환자 데이터가 메모리로 로드된 후 서버에 업로드됩니다."
+        },
+        "response": 1
+      }
+    ]
+  }
+}
