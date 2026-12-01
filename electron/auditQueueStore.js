@@ -183,17 +183,27 @@ function createAuditQueueStore(options) {
     const name = `${spoolBase}${process.pid}-${now()}-${(seq += 1)}`;
     const tmp = path.join(dir, `${name}.tmp`);
     fs.writeFileSync(tmp, line, 'utf-8');
-    syncToDisk(tmp); // 게시(이름 바꾸기) 전에 내용을 디스크에
+    trySyncToDisk(tmp); // 게시(이름 바꾸기) 전에 내용을 디스크에(실패해도 게시한다 — 기록을 남기는 것이 먼저)
     fs.renameSync(tmp, path.join(dir, `${name}.enc`));
   }
 
-  // 쓴 내용을 디스크까지 내린다(fsync — REFACTORING_ROADMAP Phase 3 E8, P3-19). 실패하면 던진다 — 쓰기 실패와 같게 처리된다.
+  // 쓴 내용을 디스크까지 내린다(fsync — REFACTORING_ROADMAP Phase 3 E8, P3-19). 실패하면 던진다.
   function syncToDisk(target) {
     const fd = fs.openSync(target, 'r+');
     try {
       fs.fsyncSync(fd);
     } finally {
       fs.closeSync(fd);
+    }
+  }
+
+  // 쓰기는 이미 끝났고 fsync만 실패한 경우를 쓰기 실패로 다루지 않는다 — 덧붙이기·보조 파일에서 그렇게 다루면 같은 기록이
+  // 대기열과 보조 파일에 함께 남아 두 번 나간다. 경고만 남긴다.
+  function trySyncToDisk(target) {
+    try {
+      syncToDisk(target);
+    } catch (err) {
+      log.warn('[auditQueue] fsync failed (data written, durability not confirmed):', err.code || err.message);
     }
   }
 
@@ -250,7 +260,7 @@ function createAuditQueueStore(options) {
       if (err.code !== 'ENOENT') throw err;
     }
     fs.appendFileSync(target, prefix + text, 'utf-8');
-    syncToDisk(target);
+    trySyncToDisk(target); // 덧붙이기는 끝났다 — fsync 실패는 경고만(같은 줄을 보조 파일에 다시 쓰지 않게)
   }
 
   // 실패하면 평문으로 쓰지 않고 버린다(fail-closed). Windows(EMR 대상)에서는 항상 쓸 수 있다.

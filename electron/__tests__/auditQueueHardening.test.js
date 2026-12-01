@@ -178,13 +178,46 @@ describe('쓰기 뒤 fsync', () => {
     expect(seq.map((ev) => ev[0])).toEqual(['write', 'fsync', 'rename']);
   });
 
-  it('fsync가 실패해도 예외가 enqueue 밖으로 나가지 않고, 덧붙인 기록은 대기열 파일에 남는다', () => {
+  const spoolFiles = (dir) => fs.readdirSync(dir).filter((n) => n.includes('.spool-'));
+
+  it('덧붙인 뒤 fsync만 한 번 실패해도 같은 기록을 보조 파일에 다시 쓰지 않는다 — 한 번만 보낸다', async () => {
+    const dir = tempDir();
+    let failNext = true;
+    const fsProxy = { ...fs, fsyncSync: (fd) => { if (failNext) { failNext = false; throw Object.assign(new Error('EIO'), { code: 'EIO' }); } return fs.fsyncSync(fd); } };
+    const store = makeStore(dir, { fs: fsProxy });
+    expect(() => store.enqueue(e(1))).not.toThrow();
+    expect(fileLines(dir)).toHaveLength(1);
+    expect(spoolFiles(dir)).toEqual([]);
+    const sent = [];
+    await store.flush(async (entry) => { sent.push(entry.targetId); return 'ok'; });
+    expect(sent).toEqual(['t1']);
+    expect(fileLines(dir)).toEqual([]);
+  });
+
+  it('fsync가 계속 실패해도 기록마다 한 번만 보내고, 보조 파일·대기열에 다시 생기지 않는다', async () => {
     const dir = tempDir();
     const fsProxy = { ...fs, fsyncSync: () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); } };
     const store = makeStore(dir, { fs: fsProxy });
-    expect(() => store.enqueue(e(1))).not.toThrow();
-    // 덧붙이기는 됐고 fsync만 실패 → 덧붙이기 실패와 같은 길(보조 파일)로 가지만 보조 파일 게시도 fsync에서 실패한다 —
-    // 그래도 대기열 파일에 덧붙인 줄은 남는다(다음 회차가 보낸다).
-    expect(fileLines(dir)).toHaveLength(1);
+    store.enqueue(e(1));
+    store.enqueue(e(2));
+    expect(fileLines(dir)).toHaveLength(2);
+    expect(spoolFiles(dir)).toEqual([]);
+    const sent = [];
+    // 첫 회차: 둘 다 보냈지만 교체용 임시 파일의 fsync가 실패 → 원본을 그대로 두고 보낸 줄을 기억한다
+    await store.flush(async (entry) => { sent.push(entry.targetId); return 'ok'; });
+    expect(fs.existsSync(path.join(dir, `${QUEUE}.tmp`))).toBe(false);
+    // 다음 회차: 보낸 줄은 다시 보내지 않는다(남길 줄이 없으면 지우기는 fsync와 무관)
+    await store.flush(async (entry) => { sent.push(entry.targetId); return 'ok'; });
+    expect(sent).toEqual(['t1', 't2']);
+    expect(fileLines(dir)).toEqual([]);
+    expect(spoolFiles(dir)).toEqual([]);
+  });
+
+  it('잠금을 못 잡은 추가는 보조 파일의 fsync가 실패해도 게시한다(기록을 남기는 것이 먼저)', () => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, `${QUEUE}.lock`), `${process.ppid}:live`);
+    const fsProxy = { ...fs, fsyncSync: () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); } };
+    makeStore(dir, { fs: fsProxy, now: (() => { let t = Date.now(); return () => (t += 1000); })() }).enqueue(e(1));
+    expect(spoolFiles(dir).filter((n) => n.endsWith('.enc'))).toHaveLength(1);
   });
 });
