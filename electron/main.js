@@ -13,88 +13,93 @@ const state = require('./main/state');
 const { registerIpc } = require('./main/ipc');
 const { initAutoUpdater } = require('./main/updater');
 const { createWindow } = require('./main/windows');
-const { registerLifecycle } = require('./main/lifecycle');
+const { registerLifecycle, acquireSingleInstance } = require('./main/lifecycle');
 
-// IPC — 타깃에 맞는 묶음만 등록한다(관문·채널 → 타깃 표: electron/main/ipc/index.js · electron/ipcGuard.js)
-registerIpc({ target: IS_INTRANET_BUILD ? 'intranet' : 'standalone' });
+// 단일 실행(패키지된 앱 — electron/main/lifecycle.js): 이미 실행 중인 앱이 있으면 이 프로세스는 기존 창을 앞으로 가져오게 하고 끝난다.
+if (acquireSingleInstance()) startMainProcess();
 
-// Windows 7/8 호환성 (Electron 22 — 마지막 Win7 지원 버전)
-if (process.platform === 'win32') {
-  const ver = os.release();
-  if (ver.startsWith('6.1') || ver.startsWith('6.2') || ver.startsWith('6.3')) {
-    // Windows 7(6.1), 8(6.2), 8.1(6.3) — sandbox 비활성화 필수
-    app.commandLine.appendSwitch('no-sandbox');
-    app.commandLine.appendSwitch('disable-gpu');
-    app.commandLine.appendSwitch('disable-gpu-compositing');
-  }
-}
+function startMainProcess() {
+  // IPC — 타깃에 맞는 묶음만 등록한다(관문·채널 → 타깃 표: electron/main/ipc/index.js · electron/ipcGuard.js)
+  registerIpc({ target: IS_INTRANET_BUILD ? 'intranet' : 'standalone' });
 
-
-// 이번 변경(Electron 로그인 = 세션 쿠키) 이전에 발급된 영구 wr_refresh 쿠키를 정리한다.
-// session === false(만료시각이 있는 영구 쿠키)일 때만 제거한다 — 이미 session === true
-// (세션 쿠키)인 경우는 건드리지 않는다. 다른 실행 중인 인스턴스의 정상 세션이거나
-// 이미 새 정책으로 로그인된 세션일 수 있기 때문이다.
-async function clearLegacyPersistentRefreshCookie() {
-  if (!IS_INTRANET_BUILD || !INTRANET_URL) return;
-  try {
-    const cookies = await session.defaultSession.cookies.get({ url: INTRANET_URL, name: 'wr_refresh' });
-    if (cookies.some(c => c.session === false)) {
-      await session.defaultSession.cookies.remove(INTRANET_URL, 'wr_refresh');
+  // Windows 7/8 호환성 (Electron 22 — 마지막 Win7 지원 버전)
+  if (process.platform === 'win32') {
+    const ver = os.release();
+    if (ver.startsWith('6.1') || ver.startsWith('6.2') || ver.startsWith('6.3')) {
+      // Windows 7(6.1), 8(6.2), 8.1(6.3) — sandbox 비활성화 필수
+      app.commandLine.appendSwitch('no-sandbox');
+      app.commandLine.appendSwitch('disable-gpu');
+      app.commandLine.appendSwitch('disable-gpu-compositing');
     }
-  } catch (e) {
-    console.warn('[auth] legacy wr_refresh cookie cleanup failed:', e instanceof Error ? e.message : String(e));
   }
-}
 
-app.whenReady().then(async () => {
-  // ─ Intranet proxy bypass ────────────────────────────────────────────────
-  // 일부 병원은 PAC(Proxy Auto-Config)를 강제 적용해 인트라넷 도메인까지
-  // 외부 프록시로 보낸다(ERR_PROXY_CONNECTION_FAILED).
-  //
-  // 이전 시도: mode='system' + proxyBypassRules. Chromium이 system PAC를
-  // 우선 평가하면서 bypassRules를 무시하는 케이스가 있어 PAC 환경에서 실패.
-  //
-  // 현재 방식: mode='direct'로 PAC를 완전히 우회한다. 인트라넷 빌드는 오직
-  // 인트라넷 서버에만 접속하므로(will-navigate + setWindowOpenHandler에서
-  // 외부 origin 차단) PAC를 거칠 필요가 없다. 시스템 PAC는 다른 앱에는
-  // 그대로 적용되므로 영향 없음.
-  if (IS_INTRANET_BUILD && INTRANET_URL) {
+
+  // 이번 변경(Electron 로그인 = 세션 쿠키) 이전에 발급된 영구 wr_refresh 쿠키를 정리한다.
+  // session === false(만료시각이 있는 영구 쿠키)일 때만 제거한다 — 이미 session === true
+  // (세션 쿠키)인 경우는 건드리지 않는다. 다른 실행 중인 인스턴스의 정상 세션이거나
+  // 이미 새 정책으로 로그인된 세션일 수 있기 때문이다.
+  async function clearLegacyPersistentRefreshCookie() {
+    if (!IS_INTRANET_BUILD || !INTRANET_URL) return;
     try {
-      await session.defaultSession.setProxy({ mode: 'direct' });
-      console.log('[proxy] mode=direct (intranet build bypasses system PAC)');
+      const cookies = await session.defaultSession.cookies.get({ url: INTRANET_URL, name: 'wr_refresh' });
+      if (cookies.some(c => c.session === false)) {
+        await session.defaultSession.cookies.remove(INTRANET_URL, 'wr_refresh');
+      }
     } catch (e) {
-      console.error('[proxy] setProxy failed:', e.message);
+      console.warn('[auth] legacy wr_refresh cookie cleanup failed:', e instanceof Error ? e.message : String(e));
     }
   }
 
-  // HF9: 세션 권한은 기본이 "전부 허용"이다 — 앱이 쓰는 것(permissionPolicy.js)만 허용하고 나머지는 거부.
-  // 창을 만들기 전에 걸어야 첫 페이지의 권한 요청부터 적용된다.
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(isPermissionAllowed(permission));
+  app.whenReady().then(async () => {
+    // ─ Intranet proxy bypass ────────────────────────────────────────────────
+    // 일부 병원은 PAC(Proxy Auto-Config)를 강제 적용해 인트라넷 도메인까지
+    // 외부 프록시로 보낸다(ERR_PROXY_CONNECTION_FAILED).
+    //
+    // 이전 시도: mode='system' + proxyBypassRules. Chromium이 system PAC를
+    // 우선 평가하면서 bypassRules를 무시하는 케이스가 있어 PAC 환경에서 실패.
+    //
+    // 현재 방식: mode='direct'로 PAC를 완전히 우회한다. 인트라넷 빌드는 오직
+    // 인트라넷 서버에만 접속하므로(will-navigate + setWindowOpenHandler에서
+    // 외부 origin 차단) PAC를 거칠 필요가 없다. 시스템 PAC는 다른 앱에는
+    // 그대로 적용되므로 영향 없음.
+    if (IS_INTRANET_BUILD && INTRANET_URL) {
+      try {
+        await session.defaultSession.setProxy({ mode: 'direct' });
+        console.log('[proxy] mode=direct (intranet build bypasses system PAC)');
+      } catch (e) {
+        console.error('[proxy] setProxy failed:', e.message);
+      }
+    }
+
+    // HF9: 세션 권한은 기본이 "전부 허용"이다 — 앱이 쓰는 것(permissionPolicy.js)만 허용하고 나머지는 거부.
+    // 창을 만들기 전에 걸어야 첫 페이지의 권한 요청부터 적용된다.
+    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+      callback(isPermissionAllowed(permission));
+    });
+    session.defaultSession.setPermissionCheckHandler((_webContents, permission) => isPermissionAllowed(permission));
+
+    await clearLegacyPersistentRefreshCookie();
+    createWindow();
+
+    if (IS_INTRANET_BUILD) {
+      await audit.initAudit({
+        getAccessToken: () => state.accessToken,
+        apiBaseUrl: INTRANET_URL,
+      }).catch(e => console.error('[audit] initAudit error:', e.message));
+
+      // 5-minute queue flush interval
+      setInterval(() => {
+        audit.flushQueue().catch(e => console.error('[audit] flush interval:', e.message));
+      }, 5 * 60 * 1000);
+
+      // app.isPackaged 가드 — electron-updater는 언패키지 실행(electron:dev:intranet)에서
+      // 부르면 throw한다. dev-app-update.yml/forceDevUpdateConfig는 의도적으로 도입하지 않음.
+      // await — initAutoUpdater 내부에서 netSession 프록시 설정이 첫 checkForUpdates()보다
+      // 먼저 끝나야 하므로(레이스 방지), 호출부도 완료를 기다린다.
+      if (app.isPackaged) await initAutoUpdater();
+    }
   });
-  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => isPermissionAllowed(permission));
 
-  await clearLegacyPersistentRefreshCookie();
-  createWindow();
-
-  if (IS_INTRANET_BUILD) {
-    await audit.initAudit({
-      getAccessToken: () => state.accessToken,
-      apiBaseUrl: INTRANET_URL,
-    }).catch(e => console.error('[audit] initAudit error:', e.message));
-
-    // 5-minute queue flush interval
-    setInterval(() => {
-      audit.flushQueue().catch(e => console.error('[audit] flush interval:', e.message));
-    }, 5 * 60 * 1000);
-
-    // app.isPackaged 가드 — electron-updater는 언패키지 실행(electron:dev:intranet)에서
-    // 부르면 throw한다. dev-app-update.yml/forceDevUpdateConfig는 의도적으로 도입하지 않음.
-    // await — initAutoUpdater 내부에서 netSession 프록시 설정이 첫 checkForUpdates()보다
-    // 먼저 끝나야 하므로(레이스 방지), 호출부도 완료를 기다린다.
-    if (app.isPackaged) await initAutoUpdater();
-  }
-});
-
-// 창이 모두 닫힘·다시 활성화 — electron/main/lifecycle.js
-registerLifecycle();
+  // 창이 모두 닫힘·다시 활성화 — electron/main/lifecycle.js
+  registerLifecycle();
+}
