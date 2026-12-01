@@ -2,7 +2,7 @@
 // scripts/check-asar-contents.mjs — 설치본 asar 내용 검사(REFACTORING_ROADMAP Phase 3 E4, P3-15)
 //
 //   npm run verify:asar            # 공유 패키지·화면 묶음·EMR 헬퍼를 만든 뒤 두 타깃
-//   node scripts/check-asar-contents.mjs [--target standalone|intranet] [--skip-build]
+//   node scripts/check-asar-contents.mjs [--target standalone|intranet] [--out <폴더> [--skip-build]]
 //
 // 타깃마다 `electron-builder --dir`로 **release/ 밖의 임시 폴더**(타깃별로 따로)에 풀린 앱을 만들고 app.asar를 검사한다.
 // 설치 파일(NSIS)·서명된 피드는 만들지 않는다. `npm run check`에는 넣지 않는다(빌드가 1분 넘게 걸린다).
@@ -38,9 +38,12 @@ const args = process.argv.slice(2);
 const targetArg = args.includes('--target') ? args[args.indexOf('--target') + 1] : 'both';
 const targets = targetArg === 'both' ? ['standalone', 'intranet'] : [targetArg];
 const skipBuild = args.includes('--skip-build');
+const outArg = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
 for (const t of targets) if (!['standalone', 'intranet'].includes(t)) { console.error(`알 수 없는 타깃: ${t}`); process.exit(2); }
+if (skipBuild && !outArg) { console.error('--skip-build는 앞서 만든 출력 폴더(--out <폴더>)와 함께 쓴다'); process.exit(2); }
 
-const OUT_ROOT = path.join(os.tmpdir(), 'wr-verify-asar');
+// 출력 폴더: 실행마다 새 임시 폴더(같은 PC의 다른 실행·체크아웃과 섞이지 않게) — --out으로 정하면 그 폴더(지우지 않고 남긴다).
+const OUT_ROOT = outArg ? path.resolve(outArg) : fs.mkdtempSync(path.join(os.tmpdir(), 'wr-verify-asar-'));
 if (path.resolve(OUT_ROOT).toLowerCase().startsWith(path.join(REPO, 'release').toLowerCase())) throw new Error('출력 폴더가 release/ 안이다');
 
 // 닿지 않지만 남겨 두는 패키지(node_modules 기준 경로) — electron-builder의 제외 패턴(!node_modules/<이름>/**)이 같은 이름의
@@ -56,6 +59,7 @@ const packageName = (spec) => (spec.startsWith('@') ? spec.split('/').slice(0, 2
 function collectEntryPackages(root, entries) {
   const seen = new Set();
   const packages = new Set();
+  const specs = []; // 메인 코드가 실제로 쓰는 require 문자열 — 진입 파일까지 풀리는지 본다
   const stack = [...entries];
   while (stack.length) {
     const file = stack.pop();
@@ -72,9 +76,10 @@ function collectEntryPackages(root, entries) {
         continue;
       }
       packages.add(packageName(spec));
+      specs.push({ spec, from: file });
     }
   }
-  return { packages, files: seen };
+  return { packages, specs, files: seen };
 }
 
 /** 패키지 dependencies를 풀린 앱 안에서 해석해 닫힌 집합(패키지 폴더 경로)을 만든다. */
@@ -179,7 +184,13 @@ function check(target) {
     };
     walkCode('electron');
     walkCode('shared/dist');
-    const { packages } = collectEntryPackages(root, codeFiles);
+    const { packages, specs } = collectEntryPackages(root, codeFiles);
+    // 메인 코드의 require가 패키지 폴더만이 아니라 진입 파일까지 풀리는지(package.json만 남고 실행 파일이 빠진 경우를 잡는다)
+    for (const { spec, from } of specs) {
+      let resolved = null;
+      try { resolved = createRequire(from).resolve(spec); } catch { /* 아래에서 보고 */ }
+      if (!resolved || !resolved.startsWith(root) || !fs.existsSync(resolved)) problems.push(`require('${spec}')가 풀리지 않는다(${path.relative(root, from).replace(/\\/g, '/')})`);
+    }
     const { dirs: reachable, missing } = packageClosure(root, path.join(root, 'electron', 'main.js'), packages);
     for (const m of missing) problems.push(`메인 프로세스가 부르는 패키지가 없다: ${m}`);
     const installed = installedPackages(root);
@@ -207,4 +218,5 @@ for (const target of targets) {
   console.log(`  실린 패키지(${r.packages.length}): ${r.packages.join(', ')}`);
   if (r.problems.length) { failed = true; for (const p of r.problems) console.log(`  ✗ ${p}`); } else console.log('  ✓ 통과');
 }
+if (!outArg) fs.rmSync(OUT_ROOT, { recursive: true, force: true }); // 이 실행의 임시 출력 폴더
 process.exit(failed ? 1 : 0);
