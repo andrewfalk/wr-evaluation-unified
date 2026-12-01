@@ -59,14 +59,20 @@ function walFragmented(batchBuf, pieces = 3) {
   return Buffer.concat(out);
 }
 
-/** 배치 하나를 블록 경계에 걸치게: 첫 블록을 FIRST로 꽉 채우고 나머지는 다음 블록의 LAST로. */
+/**
+ * 배치 하나를 여러 블록에 걸치게: 블록마다 레코드 하나가 블록을 꽉 채우고(FIRST · MIDDLE…), 마지막 조각은 LAST.
+ * 실제 LevelDB처럼 어떤 레코드도 32KB 블록 경계를 넘지 않는다.
+ */
 function walAcrossBlocks(batchBuf) {
-  const firstLen = BLOCK_SIZE - HEADER_SIZE;
-  if (batchBuf.length <= firstLen) throw new Error('levelDbFixture: 블록을 넘길 만큼 긴 배치가 필요하다');
-  return Buffer.concat([
-    record(RECORD.FIRST, batchBuf.subarray(0, firstLen)),
-    record(RECORD.LAST, batchBuf.subarray(firstLen)),
-  ]);
+  const perBlock = BLOCK_SIZE - HEADER_SIZE;
+  if (batchBuf.length <= perBlock * 2) throw new Error('levelDbFixture: 세 블록 이상에 걸칠 만큼 긴 배치가 필요하다');
+  const out = [];
+  for (let start = 0; start < batchBuf.length; start += perBlock) {
+    const end = Math.min(start + perBlock, batchBuf.length);
+    const type = start === 0 ? RECORD.FIRST : end === batchBuf.length ? RECORD.LAST : RECORD.MIDDLE;
+    out.push(record(type, batchBuf.subarray(start, end)));
+  }
+  return Buffer.concat(out);
 }
 
 /** .ldb(SSTable) 흉내: 앞뒤 잡음 사이에 키 글자와 UTF-16LE 값. */

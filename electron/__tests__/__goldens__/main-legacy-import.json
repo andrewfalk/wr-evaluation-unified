@@ -86,7 +86,7 @@
         "path: <appData>/wr-evaluation/Local Storage/leveldb",
         "exists: true",
         "files: log=1 ldb=0 (000003.log)",
-        "000003.log: 80434 bytes",
+        "000003.log: 80441 bytes",
         "000003.log: value=found(40185 chars)",
         "parsed OK: 400 items"
       ],
