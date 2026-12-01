@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_INTRANET_URL } from '../connectionStatus';
 
-const SHELL_FILES = ['electron/main.js', 'electron/preload-intranet.js'];
+const SHELL_FILES = ['electron/main/buildTarget.js', 'electron/preload-intranet.js'];
 
 function readShellDefault(file: string): string {
   const source = readFileSync(file, 'utf8');
@@ -24,6 +24,6 @@ describe('기본 인트라넷 주소 — 설정 창과 Electron 셸이 같다', 
 
   it('셸 두 파일의 기본 주소도 서로 같다', () => {
     const [main, preload] = SHELL_FILES.map(readShellDefault);
-    expect(main === preload, 'electron/main.js와 electron/preload-intranet.js의 기본 주소가 다르다').toBe(true);
+    expect(main === preload, 'electron/main/buildTarget.js와 electron/preload-intranet.js의 기본 주소가 다르다').toBe(true);
   });
 });

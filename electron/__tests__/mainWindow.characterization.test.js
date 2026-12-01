@@ -92,6 +92,23 @@ describe('하네스 골든의 공개 저장소 규칙', () => {
   });
 });
 
+describe('시작부 전 activate', () => {
+  // 메인 창 변수의 초기값은 "아직 만든 적 없음"(undefined)이고, activate는 창이 닫힌 뒤(null)에만 새로 만든다 —
+  // 시작부(whenReady)가 프록시·쿠키 정리를 기다리는 동안 온 activate가 창을 하나 더 만들지 않는다.
+  it.each(['standalone', 'intranet'])('%s: 시작부 전 activate는 창을 만들지 않고, 창을 닫은 뒤의 activate는 새로 만든다', async (target) => {
+    const h = loadMain({ target, userDataDir: tempUserData() });
+    h.emitApp('activate');
+    expect(h.windows).toHaveLength(0);
+    await h.ready();
+    expect(h.windows).toHaveLength(1);
+    if (target === 'standalone') {
+      h.mainWindow().close();
+      h.emitApp('activate');
+      expect(h.windows).toHaveLength(2);
+    }
+  });
+});
+
 describe('하네스 — 동시 실행 거부', () => {
   it('두 하네스의 ready를 겹쳐 부르면 뒤의 것을 거부하고, 끝나면 환경변수·setInterval이 원래대로다', async () => {
     const before = { target: process.env.WR_BUILD_TARGET, url: process.env.WR_INTRANET_URL, nodeEnv: process.env.NODE_ENV, setInterval: global.setInterval };
