@@ -67,9 +67,26 @@ function surface(file) {
 }
 
 describe('G10 — preload window.electron surface', () => {
-  it.each(PRELOADS)('%s exposes the 11 common keys', (file) => {
+  it.each(PRELOADS)('%s exposes the 12 common keys', (file) => {
     const { api } = loadPreload(file);
     for (const key of COMMON_KEYS) expect(api, `${file}: ${key}`).toHaveProperty(key);
+  });
+
+  // E3 축소(REFACTORING_ROADMAP Phase 3 P3-13): 두 preload는 샌드박스라 로컬 모듈을 공유할 수 없어 공통 함수를 각자 인라인으로
+  // 갖는다 — 공통 키 가운데 함수인 9키가 두 파일에서 같은 IPC 호출(방법·채널·넘기는 인자)과 같은 해제 함수 반환을 내는지 고정한다.
+  it('공통 함수 9키는 두 preload에서 같은 IPC 호출을 낸다(값인 platform·version·buildTarget 제외)', () => {
+    const VALUE_KEYS = ['platform', 'version', 'buildTarget'];
+    const functionKeys = COMMON_KEYS.filter((k) => !VALUE_KEYS.includes(k));
+    expect(functionKeys).toEqual([
+      'onMenuNew', 'onGotoModule', 'onOpenStatistics', 'setStatsAvailable',
+      'showAlert', 'showConfirm', 'injectEMR', 'extractRecord', 'extractConsultation',
+    ]);
+    const intranet = surface('preload-intranet.js');
+    const standalone = surface('preload-standalone.js');
+    for (const key of functionKeys) {
+      expect(intranet[key], key).toHaveProperty('calls');
+      expect(standalone[key], key).toEqual(intranet[key]);
+    }
   });
 
   it('intranet preload on a foreign origin exposes an empty object', () => {
