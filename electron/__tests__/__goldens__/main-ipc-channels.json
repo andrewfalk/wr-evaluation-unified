@@ -1,0 +1,52 @@
+{
+  "standalone": {
+    "handle": [
+      "analyze-ai",
+      "emr-extract-consultation",
+      "emr-extract-record",
+      "emr-inject",
+      "fs-clear-autosave",
+      "fs-delete-item",
+      "fs-delete-patient",
+      "fs-load-all-patients",
+      "fs-load-autosave",
+      "fs-load-custom-presets",
+      "fs-load-items",
+      "fs-load-patient",
+      "fs-load-settings",
+      "fs-migrate",
+      "fs-save-all-patients",
+      "fs-save-autosave",
+      "fs-save-custom-presets",
+      "fs-save-item",
+      "fs-save-patient",
+      "fs-save-settings",
+      "load-legacy-data",
+      "migration-load-local-data",
+      "show-alert",
+      "show-confirm"
+    ],
+    "on": [
+      "get-app-version",
+      "set-access-token",
+      "set-has-unsaved-draft",
+      "set-stats-available"
+    ]
+  },
+  "intranet": {
+    "handle": [
+      "emr-extract-consultation",
+      "emr-extract-record",
+      "emr-inject",
+      "migration-load-local-data",
+      "show-alert",
+      "show-confirm"
+    ],
+    "on": [
+      "get-app-version",
+      "set-access-token",
+      "set-has-unsaved-draft",
+      "set-stats-available"
+    ]
+  }
+}

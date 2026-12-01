@@ -1,0 +1,382 @@
+'use strict';
+// scripts/lib/mainHarness.cjs
+// 설치본 메인 프로세스(electron/main.js와 그것이 부르는 electron/main/**)를 Electron 없이 Node에서 통째로 불러
+// 등록된 IPC 핸들러·창·메뉴·대화상자를 가짜로 기록하는 시험용 하네스(REFACTORING_ROADMAP Phase 3 P3-01).
+// 채널 집합 골든과 G7 스냅샷(electron/__tests__/main*.characterization.test.js)이 쓴다. 시험용이다.
+//
+// - require('electron')        → 가짜(app 수명주기·ipcMain·BrowserWindow·Menu·dialog·session + fakeElectron.cjs의 net·safeStorage)
+// - require('electron-updater') → 가짜 autoUpdater(EventEmitter)
+// - electron/ 아래 코드의 require('child_process') → 넘긴 execFile 대본(옵션)
+// - electron/audit.js          → 호출을 기록하는 가짜(옵션 audit로 승인 상태를 정한다)
+// - 타깃은 환경변수(WR_BUILD_TARGET·WR_INTRANET_URL)로 고른다 — 개발 PC에 남은 electron/build-target.json은 읽히지 않는다.
+// - 불러오는 동안만 require를 가로챈다(loadShellModule과 같은 방식). 불러올 때마다 electron/ 아래 모듈 캐시를 비운다.
+//
+// 기록(h.log)에는 PC마다 다른 값이 들어가지 않게 경로를 바꿔 적는다(normalize: 저장소 → <repo>, userData → <userData> 등).
+const Module = require('module');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { EventEmitter } = require('events');
+const { createFakeElectron } = require('./fakeElectron.cjs');
+
+const REPO_DIR = path.resolve(__dirname, '..', '..');
+const ELECTRON_DIR = path.join(REPO_DIR, 'electron');
+const AUDIT_FILE = path.join(ELECTRON_DIR, 'audit.js');
+const MAIN_FILE = path.join(ELECTRON_DIR, 'main.js');
+const TEST_INTRANET_URL = 'https://wr.test:8443';
+
+const flushAsync = () => new Promise((resolve) => setImmediate(resolve));
+
+function createNormalizer(dirs) {
+  // 긴 경로부터 바꾼다(userData가 저장소 안에 있지 않지만, 순서로 안전하게).
+  const pairs = Object.entries(dirs)
+    .filter(([, dir]) => dir)
+    .map(([label, dir]) => [path.resolve(dir), `<${label}>`])
+    .sort((a, b) => b[0].length - a[0].length);
+  const normalizeString = (s) => {
+    let out = s;
+    for (const [dir, label] of pairs) {
+      // 같은 경로가 대소문자·구분자만 다르게 나올 수 있어(Windows) 둘 다 바꾼다.
+      for (const variant of new Set([dir, dir.replace(/\\/g, '/')])) out = out.split(variant).join(label);
+    }
+    return out.replace(/\\/g, '/');
+  };
+  const normalize = (value) => {
+    if (typeof value === 'string') return normalizeString(value);
+    if (Array.isArray(value)) return value.map(normalize);
+    if (value && typeof value === 'object') {
+      const out = {};
+      for (const [k, v] of Object.entries(value)) out[k] = normalize(v);
+      return out;
+    }
+    return value;
+  };
+  return normalize;
+}
+
+/**
+ * @param {{
+ *   target: 'standalone' | 'intranet',
+ *   userDataDir: string,
+ *   appDataDir?: string,
+ *   intranetUrl?: string,               인트라넷 주소(기본 TEST_INTRANET_URL). ''이면 환경변수를 비운다.
+ *   isPackaged?: boolean,
+ *   resourcesPath?: string,             process.resourcesPath(패키지된 앱의 헬퍼 위치)
+ *   env?: Record<string, string>,       불러오는 동안 더할 환경변수
+ *   execFile?: (call) => { error?, stdout?, stderr? } | Promise<…>,  가짜 child_process.execFile의 대본
+ *   audit?: { gate?: { allowed: boolean, reason?: string } },
+ *   dialogResponses?: number[],         showMessageBox가 차례로 돌려줄 response(없으면 0)
+ *   send?: Function,                    net.request 대본(fakeElectron.cjs와 같은 모양)
+ * }} options
+ */
+function loadMain(options) {
+  const target = options.target;
+  const userDataDir = options.userDataDir;
+  const appDataDir = options.appDataDir ?? path.join(userDataDir, '..', 'appData');
+  const intranetUrl = options.intranetUrl ?? TEST_INTRANET_URL;
+  const normalize = createNormalizer({
+    repo: REPO_DIR, userData: userDataDir, appData: appDataDir, tmp: os.tmpdir(), resources: options.resourcesPath,
+  });
+  const log = [];
+  const record = (type, data = {}) => { log.push(normalize({ type, ...data })); };
+
+  // ── app ───────────────────────────────────────────────────────────────────
+  let readyCallback = null;
+  const appEvents = new EventEmitter();
+  const app = {
+    isPackaged: !!options.isPackaged,
+    getPath(name) {
+      if (name === 'userData') return userDataDir;
+      if (name === 'appData') return appDataDir;
+      throw new Error(`main harness: app.getPath('${name}') is not supported`);
+    },
+    getVersion: () => '0.0.0-harness',
+    whenReady() {
+      // main은 app.whenReady().then(cb)로 시작부를 건다 — 콜백을 잡아 두고 h.ready()가 부른다.
+      return { then(cb) { readyCallback = cb; return Promise.resolve(); } };
+    },
+    on(event, fn) { record('app.on', { event }); appEvents.on(event, fn); return app; },
+    quit() { record('app.quit'); },
+    commandLine: { appendSwitch(name, value) { record('app.commandLine.appendSwitch', { name, ...(value !== undefined ? { value } : {}) }); } },
+  };
+
+  // ── ipcMain ───────────────────────────────────────────────────────────────
+  const handlers = new Map();
+  const listeners = new Map();
+  const ipcMain = {
+    handle(channel, fn) {
+      if (handlers.has(channel)) throw new Error(`Attempted to register a second handler for '${channel}'`);
+      handlers.set(channel, fn);
+    },
+    on(channel, fn) {
+      if (!listeners.has(channel)) listeners.set(channel, []);
+      listeners.get(channel).push(fn);
+      return ipcMain;
+    },
+    removeListener(channel, fn) {
+      const list = listeners.get(channel) ?? [];
+      const at = list.indexOf(fn);
+      if (at >= 0) list.splice(at, 1);
+      if (list.length === 0) listeners.delete(channel);
+      return ipcMain;
+    },
+  };
+
+  // ── 창 ────────────────────────────────────────────────────────────────────
+  const windows = [];
+  let windowSeq = 0;
+  class FakeWebContents extends EventEmitter {
+    constructor(win) {
+      super();
+      this.win = win;
+      this.zoomLevel = 0;
+      this.url = '';
+      this.mainFrame = { url: '' };
+      this.windowOpenHandler = null;
+    }
+    send(channel, ...args) { record('webContents.send', { window: this.win.id, channel, args }); }
+    setWindowOpenHandler(fn) { this.windowOpenHandler = fn; record('webContents.setWindowOpenHandler', { window: this.win.id }); }
+    openDevTools() { record('webContents.openDevTools', { window: this.win.id }); }
+    isDestroyed() { return this.win.destroyed; }
+    getURL() { return this.url; }
+    getZoomLevel() { return this.zoomLevel; }
+    setZoomLevel(level) { this.zoomLevel = level; record('webContents.setZoomLevel', { window: this.win.id, level }); }
+    on(event, fn) { record('webContents.on', { window: this.win.id, event }); return super.on(event, fn); }
+  }
+  class FakeBrowserWindow extends EventEmitter {
+    constructor(opts) {
+      super();
+      windowSeq += 1;
+      this.id = windowSeq;
+      this.destroyed = false;
+      this.fullScreen = false;
+      this.webContents = new FakeWebContents(this);
+      windows.push(this);
+      record('BrowserWindow.new', { window: this.id, options: opts });
+    }
+    static fromWebContents(wc) { return windows.find((w) => w.webContents === wc) ?? null; }
+    loadURL(url) {
+      this.webContents.url = url;
+      this.webContents.mainFrame.url = url;
+      record('window.loadURL', { window: this.id, url });
+      return Promise.resolve();
+    }
+    loadFile(file) {
+      const url = `file:///${String(file).replace(/\\/g, '/')}`;
+      this.webContents.url = url;
+      this.webContents.mainFrame.url = url;
+      record('window.loadFile', { window: this.id, file });
+      return Promise.resolve();
+    }
+    reload() { record('window.reload', { window: this.id }); }
+    isDestroyed() { return this.destroyed; }
+    setFullScreen(v) { this.fullScreen = !!v; record('window.setFullScreen', { window: this.id, value: !!v }); }
+    isFullScreen() { return this.fullScreen; }
+    close() {
+      record('window.close', { window: this.id });
+      if (this.destroyed) return;
+      let prevented = false;
+      this.emit('close', { preventDefault() { prevented = true; } });
+      if (prevented) { record('window.close.prevented', { window: this.id }); return; }
+      this.destroyed = true;
+      this.emit('closed');
+    }
+  }
+
+  // ── 메뉴 · 대화상자 · 세션 ──────────────────────────────────────────────────
+  let applicationMenu = null;
+  const Menu = {
+    buildFromTemplate(template) { return { template }; },
+    setApplicationMenu(menu) { applicationMenu = menu; record('Menu.setApplicationMenu'); },
+  };
+  const dialogResponses = [...(options.dialogResponses ?? [])];
+  const dialog = {
+    showMessageBox(win, opts) {
+      const response = dialogResponses.length ? dialogResponses.shift() : 0;
+      record('dialog.showMessageBox', { window: win?.id ?? null, options: opts, response });
+      return Promise.resolve({ response });
+    },
+    showErrorBox(title, content) { record('dialog.showErrorBox', { title, content }); },
+  };
+  const cookies = [];
+  const session = {
+    defaultSession: {
+      setProxy(config) { record('session.setProxy', { config }); return Promise.resolve(); },
+      setPermissionRequestHandler(fn) { session.permissionRequestHandler = fn; record('session.setPermissionRequestHandler'); },
+      setPermissionCheckHandler(fn) { session.permissionCheckHandler = fn; record('session.setPermissionCheckHandler'); },
+      cookies: {
+        get(filter) { record('cookies.get', { filter }); return Promise.resolve(cookies.filter((c) => !filter.name || c.name === filter.name)); },
+        remove(url, name) { record('cookies.remove', { url, name }); return Promise.resolve(); },
+      },
+    },
+  };
+
+  const base = createFakeElectron({
+    userDataDir,
+    send: options.send ?? (() => Promise.reject(new Error('main harness: no network'))),
+  });
+  const fakeElectron = { app, ipcMain, BrowserWindow: FakeBrowserWindow, Menu, dialog, session, net: base.net, safeStorage: base.safeStorage };
+
+  // ── electron-updater ──────────────────────────────────────────────────────
+  const autoUpdater = new EventEmitter();
+  Object.assign(autoUpdater, {
+    autoInstallOnAppQuit: true,
+    autoDownload: true,
+    netSession: { setProxy: (config) => { record('autoUpdater.netSession.setProxy', { config }); return Promise.resolve(); } },
+    setFeedURL(feed) { record('autoUpdater.setFeedURL', { feed }); },
+    checkForUpdates() { record('autoUpdater.checkForUpdates'); return Promise.resolve(null); },
+    downloadUpdate() { record('autoUpdater.downloadUpdate'); return Promise.resolve([]); },
+    quitAndInstall() { record('autoUpdater.quitAndInstall'); },
+  });
+
+  // ── child_process(EMR 헬퍼 실행) ───────────────────────────────────────────
+  const fakeChildProcess = {
+    execFile(file, args, opts, cb) {
+      const call = { file, args: [...args], options: { ...opts } };
+      // 실행 인자로 넘긴 임시 파일은 실행 시점의 내용을 기록한다(실행 뒤 삭제되는지도 h.log로 본다).
+      const tempFiles = args.filter((a) => typeof a === 'string' && path.isAbsolute(a) && fs.existsSync(a));
+      const entry = { file, args, options: opts };
+      if (tempFiles.length) entry.argFiles = tempFiles.map((f) => ({ path: f, content: fs.readFileSync(f, 'utf8') }));
+      const child = new EventEmitter();
+      child.stdinWrites = [];
+      child.stdin = Object.assign(new EventEmitter(), {
+        write(chunk) { child.stdinWrites.push(String(chunk)); return true; },
+        end(chunk) { if (chunk !== undefined) child.stdinWrites.push(String(chunk)); entry.stdin = child.stdinWrites.join(''); record('child_process.stdin.end', { stdin: entry.stdin }); },
+      });
+      record('child_process.execFile', entry);
+      Promise.resolve()
+        .then(() => (options.execFile ? options.execFile(call) : { error: Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' }) }))
+        .then((r) => setImmediate(() => cb(r.error ?? null, r.stdout ?? '', r.stderr ?? '')));
+      return child;
+    },
+  };
+
+  // ── 가짜 audit ────────────────────────────────────────────────────────────
+  let contextSeq = 0;
+  const auditGate = { allowed: true, ...(options.audit?.gate ?? {}) };
+  const fakeAudit = {
+    initAudit(opts) { record('audit.initAudit', { apiBaseUrl: opts?.apiBaseUrl, hasGetAccessToken: typeof opts?.getAccessToken === 'function' }); return Promise.resolve(); },
+    getDeviceStatus() { return 'approved'; },
+    getEmrGate() { record('audit.getEmrGate'); return { ...auditGate }; },
+    tryRegister() { record('audit.tryRegister'); return Promise.resolve(); },
+    captureAuditContext() { contextSeq += 1; record('audit.captureAuditContext', { context: contextSeq }); return { harnessContext: contextSeq }; },
+    recordAudit(entry, context) { record('audit.recordAudit', { entry, context: context ?? null }); return Promise.resolve(); },
+    flushQueue() { record('audit.flushQueue'); return Promise.resolve(); },
+  };
+
+  // ── 불러오기 ──────────────────────────────────────────────────────────────
+  // 불러올 때·시작부·핸들러 실행 때 같은 환경을 쓴다(NODE_ENV처럼 실행 시점에 읽는 값이 있다). 끝나면 되돌린다.
+  function applyEnvironment() {
+    const envBefore = { ...process.env };
+    const resourcesBefore = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
+    const platformBefore = Object.getOwnPropertyDescriptor(process, 'platform');
+    process.env.WR_BUILD_TARGET = target;
+    if (intranetUrl) process.env.WR_INTRANET_URL = intranetUrl; else delete process.env.WR_INTRANET_URL;
+    delete process.env.WR_UPDATE_CHANNEL;
+    delete process.env.NODE_ENV;
+    Object.assign(process.env, options.env ?? {});
+    Object.defineProperty(process, 'resourcesPath', { value: options.resourcesPath, configurable: true, writable: true });
+    Object.defineProperty(process, 'platform', { value: options.platform ?? 'win32', configurable: true });
+    return () => {
+      for (const key of Object.keys(process.env)) if (!(key in envBefore)) delete process.env[key];
+      Object.assign(process.env, envBefore);
+      if (resourcesBefore) Object.defineProperty(process, 'resourcesPath', resourcesBefore); else delete process.resourcesPath;
+      Object.defineProperty(process, 'platform', platformBefore);
+    };
+  }
+  async function inEnvironment(fn) {
+    const restore = applyEnvironment();
+    try { return await fn(); } finally { restore(); }
+  }
+
+  for (const key of Object.keys(require.cache)) if (key.startsWith(ELECTRON_DIR + path.sep)) delete require.cache[key];
+  const restoreEnvironment = applyEnvironment();
+
+  const isElectronSource = (file) => file && file.startsWith(ELECTRON_DIR + path.sep) && !file.includes(`${path.sep}node_modules${path.sep}`);
+  const originalLoad = Module._load;
+  Module._load = function load(request, parent, isMain) {
+    if (request === 'electron') return fakeElectron;
+    if (request === 'electron-updater') return { autoUpdater };
+    if (request === 'child_process' && isElectronSource(parent?.filename)) return fakeChildProcess;
+    if (request.startsWith('.') && isElectronSource(parent?.filename)) {
+      let resolved = null;
+      try { resolved = Module._resolveFilename(request, parent, isMain); } catch { /* 아래 원래 로더가 오류를 낸다 */ }
+      if (resolved === AUDIT_FILE) return fakeAudit;
+    }
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  try {
+    require(MAIN_FILE);
+  } finally {
+    Module._load = originalLoad;
+    restoreEnvironment();
+  }
+
+  // ── 하네스 조작 ───────────────────────────────────────────────────────────
+  const mainWindow = () => windows.filter((w) => !w.destroyed).at(-1) ?? null;
+
+  /** 신뢰되는 sender의 이벤트(독립형: 메인 창 최상위 프레임, 인트라넷: 허용 origin의 페이지). */
+  function trustedEvent() {
+    if (target === 'intranet') {
+      const url = `${intranetUrl}/`;
+      const win = mainWindow();
+      return { sender: win ? win.webContents : { getURL: () => url }, senderFrame: { url } };
+    }
+    const win = mainWindow();
+    if (!win) throw new Error('main harness: 독립형 sender는 창이 있어야 한다(h.ready() 먼저)');
+    return { sender: win.webContents, senderFrame: win.webContents.mainFrame };
+  }
+
+  return {
+    log,
+    normalize,
+    handlers,
+    listeners,
+    windows,
+    autoUpdater,
+    session,
+    mainWindow,
+    trustedEvent,
+    get applicationMenu() { return applicationMenu; },
+    /** 등록된 채널 — { handle: [...], on: [...] } (이름순) */
+    channels() {
+      return { handle: [...handlers.keys()].sort(), on: [...listeners.keys()].sort() };
+    },
+    /** app.whenReady() 뒤의 시작부를 실행한다. 그동안 setInterval은 기록만 한다. */
+    async ready() {
+      if (!readyCallback) throw new Error('main harness: app.whenReady().then(...)이 등록되지 않았다');
+      const realSetInterval = global.setInterval;
+      global.setInterval = (fn, ms) => { record('setInterval', { ms }); return { harnessInterval: true }; };
+      try {
+        await inEnvironment(() => readyCallback());
+        await flushAsync();
+      } finally {
+        global.setInterval = realSetInterval;
+      }
+    },
+    /** ipcMain.handle 핸들러 호출(가드 포함). 던지면 { thrown: message }. */
+    async invoke(channel, args = [], event = trustedEvent()) {
+      const fn = handlers.get(channel);
+      if (!fn) throw new Error(`main harness: '${channel}' 핸들러가 없다`);
+      return inEnvironment(async () => {
+        try { return { value: await fn(event, ...args) }; } catch (err) { return { thrown: err.message }; }
+      });
+    },
+    /** ipcMain.on 리스너 호출. sendSync의 returnValue를 돌려준다. */
+    emit(channel, args = [], event = trustedEvent()) {
+      const list = listeners.get(channel);
+      if (!list) throw new Error(`main harness: '${channel}' 리스너가 없다`);
+      const ev = { ...event, returnValue: undefined };
+      const restore = applyEnvironment();
+      try { for (const fn of [...list]) fn(ev, ...args); } finally { restore(); }
+      return ev.returnValue;
+    },
+    /** app 이벤트(window-all-closed·activate 등)를 낸다. */
+    emitApp(event, ...args) {
+      const restore = applyEnvironment();
+      try { appEvents.emit(event, ...args); } finally { restore(); }
+    },
+  };
+}
+
+module.exports = { loadMain, TEST_INTRANET_URL, REPO_DIR, ELECTRON_DIR };

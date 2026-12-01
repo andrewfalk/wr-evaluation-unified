@@ -8,16 +8,33 @@ import { STANDALONE_ONLY_CHANNELS } from '../ipcGuard.js';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(DIR, file), 'utf8');
-const MAIN = read('main.js');
+// 메인 프로세스 소스 = electron/main.js + electron/main/** 전부(REFACTORING_ROADMAP Phase 3 — main.js를 나눠도 같은 검사가
+// 옮긴 파일까지 본다). main.js를 맨 앞에, 나머지는 경로 순으로 이어 붙인다.
+function mainSourceFiles() {
+  const out = ['main.js'];
+  const walk = (rel) => {
+    const abs = path.join(DIR, rel);
+    if (!fs.existsSync(abs)) return;
+    for (const entry of fs.readdirSync(abs, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name, 'en'))) {
+      const child = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) walk(child);
+      else if (entry.name.endsWith('.js')) out.push(child);
+    }
+  };
+  walk('main');
+  return out;
+}
+const MAIN = mainSourceFiles().map(read).join('\n');
 
 const matchAll = (source, re) => [...source.matchAll(re)].map((m) => m[1]);
 // preload가 main을 부르는 채널: invoke / send / sendSync
 const preloadChannels = (file) => new Set(matchAll(read(file), /ipcRenderer\.(?:invoke|send|sendSync)\(\s*'([^']+)'/g));
-const registeredViaRegistrar = new Set(matchAll(MAIN, /^ipc\.(?:handle|on)\(\s*'([^']+)'/gm));
+const registeredViaRegistrar = new Set(matchAll(MAIN, /^[ \t]*ipc\.(?:handle|on)\(\s*'([^']+)'/gm));
 
 describe('main.js의 IPC 등록 (HF3)', () => {
   it('최상위 IPC 채널은 전부 ipc.handle / ipc.on 레지스트리로 등록한다 — 날 것의 ipcMain.handle/on이 없다', () => {
-    expect(MAIN.match(/^ipcMain\.(?:handle|on)\(/gm)).toBeNull();
+    // 들여 쓴 등록(나눈 파일의 등록 함수 안)도 본다 — 창마다 붙였다 떼는 quit-logout-done만 예외(아래 테스트).
+    expect(MAIN.match(/^[ \t]*ipcMain\.(?:handle|on)\((?!\s*'quit-logout-done')/gm)).toBeNull();
     expect(MAIN).toMatch(/createIpcRegistrar\(\{[\s\S]*?isIntranetBuild: IS_INTRANET_BUILD/);
   });
 
