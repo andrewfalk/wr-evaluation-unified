@@ -15,6 +15,8 @@ const RESEND_GAP_MS = 20;
 const REQUEST_TIMEOUT_MS = 30 * 1000;
 // 429에 Retry-After가 없을 때 다음 회차까지 기다리는 시간.
 const DEFAULT_RETRY_AFTER_MS = 60 * 1000;
+// 서버의 Retry-After가 이보다 길면 이 값까지만 기다린다(REFACTORING_ROADMAP Phase 3 E8, P3-19).
+const MAX_RETRY_AFTER_MS = 30 * 60 * 1000;
 
 /** 서버로 보내는 본문: action·outcome, 있을 때만 targetId·extra. */
 function buildAuditBody(entry) {
@@ -129,7 +131,7 @@ function createAuditContext(token, deps = {}) {
  * 감사 전송 실패의 분류(토큰 없이 한 번 더 보낸 뒤의 실패):
  *  - 'quarantine': 그 항목만의 문제(400 INVALID_BODY, 413) — 격리하고 다음 항목을 보낸다.
  *  - 'device_problem': 장치 문제 401 — 회차를 멈추고 장치 상태를 다시 묻는다.
- *  - 'stop'(기본): 429(retryAfterMs), 5xx, 네트워크 오류·시간 초과, 403, 형식을 알 수 없는 응답 — 회차를 멈추고 항목을 남긴다.
+ *  - 'stop'(기본): 429(retryAfterMs — 상한 MAX_RETRY_AFTER_MS), 5xx, 네트워크 오류·시간 초과, 403, 형식을 알 수 없는 응답 — 회차를 멈추고 항목을 남긴다.
  */
 function classifySendFailure(err) {
   const status = err?.status;
@@ -137,7 +139,8 @@ function classifySendFailure(err) {
   if (status === 413) return { kind: 'quarantine' };
   if (status === 401 && !TOKEN_EXPIRY_CODES.has(err.code)) return { kind: 'device_problem' };
   if (status === 429) {
-    return { kind: 'stop', retryAfterMs: typeof err.retryAfterSec === 'number' ? err.retryAfterSec * 1000 : DEFAULT_RETRY_AFTER_MS };
+    const asked = typeof err.retryAfterSec === 'number' ? err.retryAfterSec * 1000 : DEFAULT_RETRY_AFTER_MS;
+    return { kind: 'stop', retryAfterMs: Math.min(asked, MAX_RETRY_AFTER_MS) };
   }
   return { kind: 'stop' };
 }
@@ -171,6 +174,7 @@ module.exports = {
   RESEND_GAP_MS,
   REQUEST_TIMEOUT_MS,
   DEFAULT_RETRY_AFTER_MS,
+  MAX_RETRY_AFTER_MS,
   classifySendFailure,
   SHELL_AUDIT_MARKER,
   createAuditContext,
