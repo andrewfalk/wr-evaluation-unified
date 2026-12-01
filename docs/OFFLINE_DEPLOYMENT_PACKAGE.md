@@ -865,13 +865,13 @@ cat release-manifest.json
 - 서버 인증서 신뢰 등록이 완료되어야 합니다.
 - 기존 standalone 데이터를 가진 **같은 Windows 사용자 계정**으로 앱을 실행해야 합니다.
 
-마이그레이션이 읽는 주요 로컬 파일:
+마이그레이션이 읽는 주요 로컬 파일(설치본의 데이터 폴더는 제품 이름이 아니라 `%APPDATA%\wr-evaluation-unified`다 — 7.1.4부터 같다):
 
 ```text
-%APPDATA%\직업성 질환 통합 평가 프로그램\wr-eval-data\patients\
-%APPDATA%\직업성 질환 통합 평가 프로그램\wr-eval-data\index.json
-%APPDATA%\직업성 질환 통합 평가 프로그램\wr-eval-data\autosave.json
-%APPDATA%\직업성 질환 통합 평가 프로그램\wr-eval-data\custom-presets.json
+%APPDATA%\wr-evaluation-unified\wr-eval-data\patients\
+%APPDATA%\wr-evaluation-unified\wr-eval-data\index.json
+%APPDATA%\wr-evaluation-unified\wr-eval-data\autosave.json
+%APPDATA%\wr-evaluation-unified\wr-eval-data\custom-presets.json
 ```
 
 ### 12-2. 실행 절차
