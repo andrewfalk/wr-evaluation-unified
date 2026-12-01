@@ -3,15 +3,40 @@ productName: 직업성 질환 통합 평가 프로그램
 directories:
   output: release
 files:
+  # 무엇을 싣는지는 scripts/check-asar-contents.mjs(npm run verify:asar)가 지킨다(REFACTORING_ROADMAP Phase 3 E4, P3-15).
   - dist/electron/**/*
   - electron/**/*
   # 옛 빌드 타깃 파일(set-build-target이 쓰던 것)이 개발 PC에 남아 있어도 싣지 않는다 — 타깃은 extraMetadata(P3-14)
   - "!electron/build-target.json"
-  - public/**/*
+  # 테스트와 EMR 헬퍼 소스·빌드 폴더는 싣지 않는다(실행 파일은 아래 extraResources로 따로)
+  - "!electron/**/__tests__/**"
+  - "!electron/emr-helper/**"
+  # 메인 프로세스가 쓰는 것은 창 아이콘 하나(화면이 쓰는 public/은 화면 묶음 dist/electron에 이미 들어 있다)
+  - public/icon.ico
   # 독립형 AI 호출(electron/aiRequest.js)이 require하는 공유 계약(CJS)만 넣는다. zod는 루트 dependencies라 node_modules로 함께 들어간다.
   - shared/dist/aiModels.cjs
   - shared/dist/aiAnalysis.cjs
   - shared/dist/aiPrompt.cjs
+  # 화면 전용(react·xlsx·jszip)·웹 함수 전용(@upstash/*) 패키지와 그 전이 의존은 메인 프로세스가 부르지 않는다 — asar에서만 뺀다.
+  # package.json의 의존성 자리는 그대로 둔다(의존성 감사 --omit=dev 범위 유지).
+  - "!node_modules/react/**"
+  - "!node_modules/react-dom/**"
+  - "!node_modules/scheduler/**"
+  - "!node_modules/loose-envify/**"
+  - "!node_modules/js-tokens/**"
+  - "!node_modules/xlsx/**"
+  - "!node_modules/jszip/**"
+  - "!node_modules/lie/**"
+  - "!node_modules/immediate/**"
+  - "!node_modules/setimmediate/**"
+  - "!node_modules/safe-buffer/**"
+  - "!node_modules/core-util-is/**"
+  - "!node_modules/inherits/**"
+  - "!node_modules/isarray/**"
+  - "!node_modules/process-nextick-args/**"
+  - "!node_modules/util-deprecate/**"
+  - "!node_modules/@upstash/**"
+  - "!node_modules/uncrypto/**"
 extraResources:
   - from: electron/emr-helper/bin/Release/EmrHelper.exe
     to: emr-helper/EmrHelper.exe

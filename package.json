@@ -63,6 +63,7 @@
     "verify:version": "node scripts/check-version-consistency.mjs",
     "verify:audit": "node scripts/verify-audit.mjs",
     "verify:secrets": "node scripts/verify-secrets.mjs",
+    "verify:asar": "node scripts/prebuild-shared.mjs && npm run build:emr-helper && npm run build:electron && node scripts/check-asar-contents.mjs",
     "verify:electron-smoke": "node scripts/prebuild-shared.mjs && node scripts/prebuild-analytics-core.mjs && npm run build:electron && node scripts/electron-smoke.mjs"
   },
   "dependencies": {
