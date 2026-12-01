@@ -10,23 +10,13 @@ const audit = require('./audit');
 const { isPermissionAllowed } = require('./permissionPolicy');
 const { IS_INTRANET_BUILD, INTRANET_URL } = require('./main/buildTarget');
 const state = require('./main/state');
-const { createIpc } = require('./main/ipc');
-const { registerSessionIpc } = require('./main/ipc/session');
-const { registerUiIpc } = require('./main/ipc/ui');
-const { registerAiIpc } = require('./main/ipc/ai');
-const { registerLegacyImportIpc } = require('./main/ipc/legacyImport');
-const { registerFsIpc } = require('./main/ipc/fs');
-const { registerMigrationIpc } = require('./main/ipc/migration');
-const { registerEmrIpc } = require('./main/ipc/emr');
+const { registerIpc } = require('./main/ipc');
 const { initAutoUpdater } = require('./main/updater');
 const { createWindow } = require('./main/windows');
 const { registerLifecycle } = require('./main/lifecycle');
 
-// IPC 등록 관문(HF3) — electron/main/ipc/index.js
-const ipc = createIpc();
-
-// 세션 상태(액세스 토큰 · 미저장 초안) — electron/main/ipc/session.js
-registerSessionIpc(ipc);
+// IPC — 타깃에 맞는 묶음만 등록한다(관문·채널 → 타깃 표: electron/main/ipc/index.js · electron/ipcGuard.js)
+registerIpc({ target: IS_INTRANET_BUILD ? 'intranet' : 'standalone' });
 
 // Windows 7/8 호환성 (Electron 22 — 마지막 Win7 지원 버전)
 if (process.platform === 'win32') {
@@ -105,26 +95,6 @@ app.whenReady().then(async () => {
     if (app.isPackaged) await initAutoUpdater();
   }
 });
-
-// 화면 보조(통계 메뉴 가용성 · 앱 버전 · 알림/확인 창) — electron/main/ipc/ui.js
-registerUiIpc(ipc);
-
-// 독립형 AI 분석 — electron/main/ipc/ai.js
-registerAiIpc(ipc);
-
-// IPC: 구형 무릎 프로그램 저장 데이터 읽기 — electron/main/ipc/legacyImport.js
-registerLegacyImportIpc(ipc);
-
-// ======================================================
-// 파일 기반 저장소(독립형 fs-* 16채널) — electron/main/ipc/fs.js · electron/main/fs/jsonStore.js
-// ======================================================
-registerFsIpc(ipc);
-
-// 인트라넷 이관용 로컬 데이터 읽기 — electron/main/ipc/migration.js
-registerMigrationIpc(ipc);
-
-// EMR 3채널(EmrHelper.exe) — electron/main/ipc/emr.js · electron/main/emr/{helperRunner,gate}.js
-registerEmrIpc(ipc);
 
 // 창이 모두 닫힘·다시 활성화 — electron/main/lifecycle.js
 registerLifecycle();

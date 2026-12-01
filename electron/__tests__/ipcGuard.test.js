@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createIpcRegistrar, STANDALONE_ONLY_CHANNELS } from '../ipcGuard.js';
+import { createIpcRegistrar, STANDALONE_ONLY_CHANNELS, INTRANET_ONLY_CHANNELS, CHANNEL_TARGETS } from '../ipcGuard.js';
 
 const ORIGIN = 'https://wr.test:8443';
 const isAllowedSender = (url) => {
@@ -132,6 +132,45 @@ describe('createIpcRegistrar — 독립형 빌드', () => {
       ipc.handle('fs-save-patient', fn);
       expect(() => ipcMain.handlers.get('handle:fs-save-patient')({ sender: webContents, senderFrame: mainFrame })).toThrow();
       expect(fn).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('createIpcRegistrar — 채널 → 타깃 표(P3-12)', () => {
+  const make = (isIntranetBuild) => {
+    const ipcMain = fakeIpcMain();
+    const ipc = createIpcRegistrar({ ipcMain, isIntranetBuild, isAllowedSender, getMainWindow: () => null });
+    return { ipcMain, ipc };
+  };
+
+  it('인트라넷 전용 채널(set-access-token·set-has-unsaved-draft·migration-load-local-data)은 독립형 빌드에서 등록하지 않는다', () => {
+    const { ipcMain, ipc } = make(false);
+    ipc.on('set-access-token', () => {});
+    ipc.on('set-has-unsaved-draft', () => {});
+    ipc.handle('migration-load-local-data', () => {});
+    expect(ipcMain.handlers.size).toBe(0);
+  });
+
+  it('인트라넷 빌드는 인트라넷 전용 채널을 등록한다', () => {
+    const { ipcMain, ipc } = make(true);
+    ipc.on('set-access-token', () => {});
+    ipc.on('set-has-unsaved-draft', () => {});
+    ipc.handle('migration-load-local-data', () => {});
+    expect([...ipcMain.handlers.keys()].sort()).toEqual(['handle:migration-load-local-data', 'on:set-access-token', 'on:set-has-unsaved-draft']);
+  });
+
+  it('표는 공통·독립형 전용·인트라넷 전용으로 나뉘고, 창별 등록인 quit-logout-done은 인트라넷 전용이다', () => {
+    expect(new Set(Object.values(CHANNEL_TARGETS))).toEqual(new Set(['common', 'standalone', 'intranet']));
+    expect([...INTRANET_ONLY_CHANNELS].sort()).toEqual(['migration-load-local-data', 'quit-logout-done', 'set-access-token', 'set-has-unsaved-draft']);
+    expect(STANDALONE_ONLY_CHANNELS.size).toBe(18);
+    for (const channel of STANDALONE_ONLY_CHANNELS) expect(CHANNEL_TARGETS[channel]).toBe('standalone');
+  });
+
+  it('표에 없는 채널은 공통으로 보고 두 빌드 모두 등록한다(표와 실제 등록이 같은지는 ipcRegistration·채널 집합 골든이 지킨다)', () => {
+    for (const isIntranetBuild of [true, false]) {
+      const { ipcMain, ipc } = make(isIntranetBuild);
+      ipc.handle('not-in-table', () => {});
+      expect([...ipcMain.handlers.keys()]).toEqual(['handle:not-in-table']);
     }
   });
 });
