@@ -4,11 +4,11 @@
 //   electron/main/appPaths.js      셸이 쓰는 파일 경로(기준 폴더 electron/ 한 곳)
 //   electron/main/ipc/*.js         IPC 등록 관문(index.js)과 묶음별 채널
 //   electron/main/windows.js · menu.js · lifecycle.js · updater.js   창(종료·설치 흐름) · 메뉴 · 수명주기 · 자동 업데이트
-const { app, session } = require('electron');
+const { app, dialog, session } = require('electron');
 const os = require('os');
 const audit = require('./audit');
 const { isPermissionAllowed } = require('./permissionPolicy');
-const { IS_INTRANET_BUILD, INTRANET_URL } = require('./main/buildTarget');
+const { IS_INTRANET_BUILD, INTRANET_URL, BUILD_TARGET_ERROR } = require('./main/buildTarget');
 const state = require('./main/state');
 const { registerIpc } = require('./main/ipc');
 const { initAutoUpdater } = require('./main/updater');
@@ -16,7 +16,13 @@ const { createWindow } = require('./main/windows');
 const { registerLifecycle, acquireSingleInstance } = require('./main/lifecycle');
 
 // 단일 실행(패키지된 앱 — electron/main/lifecycle.js): 이미 실행 중인 앱이 있으면 이 프로세스는 기존 창을 앞으로 가져오게 하고 끝난다.
-if (acquireSingleInstance()) startMainProcess();
+if (BUILD_TARGET_ERROR) {
+  // 패키지된 설치본에 빌드 종류 정보가 없다(P3-14) — 독립형으로 넘어가지 않고 끝낸다.
+  dialog.showErrorBox('설치 파일 오류', '이 설치본에는 빌드 종류 정보가 없어 실행할 수 없습니다. 관리자에게 문의하세요.');
+  app.exit(1);
+} else if (acquireSingleInstance()) {
+  startMainProcess();
+}
 
 function startMainProcess() {
   // IPC — 타깃에 맞는 묶음만 등록한다(관문·채널 → 타깃 표: electron/main/ipc/index.js · electron/ipcGuard.js)

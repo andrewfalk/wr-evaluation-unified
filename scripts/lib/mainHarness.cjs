@@ -23,6 +23,7 @@ const REPO_DIR = path.resolve(__dirname, '..', '..');
 const ELECTRON_DIR = path.join(REPO_DIR, 'electron');
 const AUDIT_FILE = path.join(ELECTRON_DIR, 'audit.js');
 const MAIN_FILE = path.join(ELECTRON_DIR, 'main.js');
+const PACKAGE_JSON = path.join(REPO_DIR, 'package.json');
 const TEST_INTRANET_URL = 'https://wr.test:8443';
 
 const flushAsync = () => new Promise((resolve) => setImmediate(resolve));
@@ -71,6 +72,7 @@ function createNormalizer(dirs) {
  *   env?: Record<string, string>,       불러오는 동안 더할 환경변수
  *   execFile?: (call) => { error?, stdout?, stderr? } | Promise<…>,  가짜 child_process.execFile의 대본
  *   audit?: { gate?: { allowed: boolean, reason?: string } },
+ *   packageBuildTarget?: string | null,  패키지 메타의 buildTarget(기본 = target, null이면 메타 없음)
  *   singleInstanceLock?: boolean,       app.requestSingleInstanceLock()의 결과(기본 true)
  *   dialogResponses?: number[],         showMessageBox가 차례로 돌려줄 response(없으면 0)
  *   send?: Function,                    net.request 대본(fakeElectron.cjs와 같은 모양)
@@ -104,6 +106,7 @@ function loadMain(options) {
     },
     on(event, fn) { record('app.on', { event }); appEvents.on(event, fn); return app; },
     quit() { record('app.quit'); },
+    exit(code) { record('app.exit', { code }); },
     // 단일 실행 잠금(P3-18) — options.singleInstanceLock(기본 true)이 결과
     requestSingleInstanceLock() { record('app.requestSingleInstanceLock'); return options.singleInstanceLock ?? true; },
     commandLine: { appendSwitch(name, value) { record('app.commandLine.appendSwitch', { name, ...(value !== undefined ? { value } : {}) }); } },
@@ -265,6 +268,13 @@ function loadMain(options) {
     },
   };
 
+  // ── 패키지 메타(패키지된 앱의 빌드 타깃 — P3-14) ────────────────────────────
+  // electron/ 코드가 require하는 package.json에 buildTarget을 넣는다(packageBuildTarget이 null이면 넣지 않는다 — 메타 없는 설치본).
+  const packageJson = { ...JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8')) };
+  delete packageJson.buildTarget;
+  const packageBuildTarget = options.packageBuildTarget === undefined ? target : options.packageBuildTarget;
+  if (packageBuildTarget !== null) packageJson.buildTarget = packageBuildTarget;
+
   // ── 가짜 audit ────────────────────────────────────────────────────────────
   let contextSeq = 0;
   const auditGate = { allowed: true, ...(options.audit?.gate ?? {}) };
@@ -320,6 +330,7 @@ function loadMain(options) {
       let resolved = null;
       try { resolved = Module._resolveFilename(request, parent, isMain); } catch { /* 아래 원래 로더가 오류를 낸다 */ }
       if (resolved === AUDIT_FILE) return fakeAudit;
+      if (resolved === PACKAGE_JSON) return packageJson;
     }
     return originalLoad.call(this, request, parent, isMain);
   };

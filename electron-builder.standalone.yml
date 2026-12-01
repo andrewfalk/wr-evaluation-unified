@@ -1,0 +1,7 @@
+extends: electron-builder.base.yml
+# 독립형 설치본(REFACTORING_ROADMAP Phase 3 E5, P3-14). 빌드 타깃은 패키지 메타(package.json의 buildTarget)로 싣는다 —
+# 패키지된 앱은 이 값만 따른다(electron/main/buildTarget.js). 인트라넷 설치본과 파일 이름이 겹치지 않게 구분한다.
+extraMetadata:
+  buildTarget: standalone
+nsis:
+  artifactName: "${productName} Standalone Setup ${version}.${ext}"
