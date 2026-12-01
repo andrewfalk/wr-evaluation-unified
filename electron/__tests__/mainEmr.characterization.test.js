@@ -1,6 +1,6 @@
 // G7-기타: EMR 3채널(REFACTORING_ROADMAP Phase 3 P3-03) — emr-inject · emr-extract-record · emr-extract-consultation을
 // 메인 프로세스 그대로(scripts/lib/mainHarness.cjs, 가짜 child_process·가짜 audit) 실행해 얼린다:
-// 헬퍼 실행 인자·옵션, 결과 모양(성공·실패·시간 초과·파싱 실패·출력 없음·실행 오류·실행 파일 없음), 임시 파일의 내용과 삭제,
+// 헬퍼 실행 인자·옵션·표준 입력으로 넘긴 요청(P3-20 — 그 전에는 임시 파일), 결과 모양(성공·실패·시간 초과·파싱 실패·출력 없음·실행 오류·실행 파일 없음),
 // 감사 기록 호출(행위자 맥락 포함), emrGate의 출처 검사와 승인 상태별 문구.
 // main.js를 나누는 PR에서는 바뀌면 안 된다. 의도한 변경은 EMR 전달 방식(P3-20)의 실행 인자·임시 파일 항목뿐 —
 // `npx vitest run -u electron/__tests__/mainEmr.characterization.test.js` + PR에 diff와 이유.
