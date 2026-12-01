@@ -17,7 +17,7 @@ export interface Runtime {
 }
 
 /**
- * 구 셸 폴백(현장 설치본에는 preload의 buildTarget이 없다 — E0 배포는 Phase 3): 노출된 키로 빌드 타깃을 추측한다.
+ * 구 셸 폴백(preload의 buildTarget은 7.3.1 셸부터 있다 — 현장 7.3.2 셸에도 있지만 그 전 설치본에는 없다): 노출된 키로 빌드 타깃을 추측한다.
  * 이 함수가 키 존재 추측의 유일한 자리다(사용자 결정 4 — 폴백 1벌 유지).
  *   fsLoadAllPatients → standalone / setAccessToken·onQuitRequested·loadLocalMigrationData → intranet /
  *   그 밖(허용 안 된 origin의 {} 포함) → unknown.
