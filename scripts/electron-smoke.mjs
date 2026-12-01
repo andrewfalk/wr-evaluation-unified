@@ -13,7 +13,10 @@
 // - 인트라넷 타깃은 이 스크립트가 띄운 로컬 정적 서버(127.0.0.1, 임의 포트)를 WR_INTRANET_URL로 준다 — 운영·검증 스택에
 //   붙지 않는다. 화면 묶음(dist/electron)을 내주고 /api/*는 404다(로그인 화면까지만 본다).
 // - 실패 기준: 창이 안 뜸 · 화면(#root)이 비어 있음 · preload 키가 골든과 다름 · buildTarget이 다름 · 화면의 잡히지 않은
-//   오류(pageerror) · 콘솔 오류(인트라넷의 /api 404 응답에서 나는 자원 오류는 뺀다) · 메인 프로세스의 잡히지 않은 오류.
+//   오류(pageerror) · 콘솔 오류(인트라넷은 이 스크립트 서버의 /api/ 주소에서 난 404 자원 오류만 뺀다) · 메인 프로세스의
+//   잡히지 않은 오류.
+// - 기동 첫 순간의 오류도 본다: 메인 프로세스는 main.js보다 먼저 실리는 훅(`-r`)이 기록하고, 화면은 수집기를 붙인 뒤 첫 창을
+//   한 번 다시 불러 기동 과정 전체를 그 수집기 아래에서 본다.
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -73,18 +76,40 @@ async function smoke(target) {
   const server = target === 'intranet' ? await startStaticServer() : null;
   const intranetUrl = server ? `http://127.0.0.1:${server.address().port}` : null;
 
-  const env = { ...process.env, WR_BUILD_TARGET: target };
+  // 메인 프로세스의 잡히지 않은 오류는 main.js보다 먼저 실리는 훅(Electron 인자 `-r <훅>` — Playwright도 같은 방식으로 자기
+  // 로더를 싣고 NODE_OPTIONS는 지운다)이 파일에 적는다 — 기동 첫 순간의 오류도 놓치지 않는다. 훅이 실렸다는 표시(loaded)가
+  // 없으면 확인하지 못한 것으로 실패한다.
+  const mainErrorLog = path.join(tempRoot, 'main-errors.jsonl');
+  const hookFile = path.join(tempRoot, 'main-error-hook.cjs');
+  fs.writeFileSync(hookFile, [
+    "'use strict';",
+    "const fs = require('fs');",
+    'const out = process.env.WR_SMOKE_MAIN_ERRORS;',
+    "const write = (kind, err) => { try { fs.appendFileSync(out, JSON.stringify({ kind, message: String((err && err.stack) || err) }) + '\\n'); } catch { /* 기록 실패는 아래 loaded 확인으로 드러난다 */ } };",
+    "write('loaded', '');",
+    "process.on('uncaughtException', (err) => write('uncaughtException', err));",
+    "process.on('unhandledRejection', (err) => write('unhandledRejection', err));",
+    '',
+  ].join('\n'));
+
+  const env = { ...process.env, WR_BUILD_TARGET: target, WR_SMOKE_MAIN_ERRORS: mainErrorLog };
   delete env.NODE_ENV; // development면 독립형이 개발 서버(localhost:3000)를 띄운다
   delete env.WR_UPDATE_CHANNEL;
   if (intranetUrl) env.WR_INTRANET_URL = intranetUrl; else delete env.WR_INTRANET_URL;
 
   let app = null;
   try {
-    app = await electron.launch({ args: ['.', `--user-data-dir=${userDataDir}`], cwd: REPO, env, timeout: 60_000 });
-    const mainErrors = [];
-    app.process().stderr?.on('data', (chunk) => {
-      for (const line of String(chunk).split(/\r?\n/)) if (/Uncaught|UnhandledPromiseRejection|TypeError|ReferenceError|SyntaxError/.test(line)) mainErrors.push(line.trim());
-    });
+    app = await electron.launch({ args: ['-r', hookFile, '.', `--user-data-dir=${userDataDir}`], cwd: REPO, env, timeout: 60_000 });
+
+    // 화면 오류·콘솔 오류는 띄운 직후 모든 창에 붙이고, 붙인 뒤 첫 창을 한 번 다시 불러 기동 과정 전체를 이 수집기 아래에서 본다.
+    const consoleErrors = [];
+    const pageErrors = [];
+    const attach = (page) => {
+      page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push({ text: msg.text(), url: msg.location()?.url ?? '' }); });
+      page.on('pageerror', (err) => pageErrors.push(String(err?.message ?? err)));
+    };
+    app.on('window', attach);
+    for (const page of app.windows()) attach(page);
 
     const actualUserData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
     if (path.resolve(actualUserData).toLowerCase() !== path.resolve(userDataDir).toLowerCase()) {
@@ -92,13 +117,13 @@ async function smoke(target) {
     }
 
     const win = await app.firstWindow({ timeout: 60_000 });
-    const consoleErrors = [];
-    const pageErrors = [];
-    win.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
-    win.on('pageerror', (err) => pageErrors.push(String(err?.message ?? err)));
-
-    await win.waitForLoadState('load', { timeout: 60_000 });
-    await win.waitForFunction(() => (document.querySelector('#root')?.children.length ?? 0) > 0, null, { timeout: 30_000 });
+    const waitForApp = async () => {
+      await win.waitForLoadState('load', { timeout: 60_000 });
+      await win.waitForFunction(() => (document.querySelector('#root')?.children.length ?? 0) > 0, null, { timeout: 30_000 });
+    };
+    await waitForApp();
+    await win.reload();
+    await waitForApp();
     await win.waitForTimeout(3_000); // 늦게 나는 오류까지
 
     const keys = await win.evaluate(() => Object.keys(window.electron ?? {}).sort());
@@ -110,11 +135,13 @@ async function smoke(target) {
     if (buildTarget !== target) problems.push(`buildTarget=${buildTarget}`);
     notes.push(`창 제목 "${await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getTitle() ?? '')}"`, `preload 키 ${keys.length}개`, `주소 ${new URL(win.url()).protocol}`);
 
-    // 인트라넷: 이 스크립트의 서버는 /api를 404로 답한다 — 그 응답에서 나는 자원 오류만 뺀다.
-    const relevantConsole = consoleErrors.filter((text) => !(target === 'intranet' && /Failed to load resource: the server responded with a status of 404/.test(text)));
+    // 인트라넷: 이 스크립트의 서버는 /api를 404로 답한다 — 그 서버의 /api/ 주소에서 난 404 자원 오류만 뺀다.
+    const isExpectedApi404 = (e) => target === 'intranet'
+      && e.url.startsWith(`${intranetUrl}/api/`)
+      && /Failed to load resource: the server responded with a status of 404/.test(e.text);
+    const relevantConsole = consoleErrors.filter((e) => !isExpectedApi404(e));
     for (const e of pageErrors) problems.push(`화면 오류: ${e}`);
-    for (const e of relevantConsole) problems.push(`콘솔 오류: ${e}`);
-    for (const e of mainErrors) problems.push(`메인 프로세스 오류: ${e}`);
+    for (const e of relevantConsole) problems.push(`콘솔 오류: ${e.text}${e.url ? ` (${e.url})` : ''}`);
     if (consoleErrors.length !== relevantConsole.length) notes.push(`/api 404 자원 오류 ${consoleErrors.length - relevantConsole.length}건(예상)`);
   } catch (err) {
     problems.push(`기동 실패: ${err?.message ?? err}`);
@@ -127,6 +154,12 @@ async function smoke(target) {
         app.process().kill();
       }
     }
+    // 메인 프로세스 오류(앱을 닫은 뒤 — 종료 중의 오류까지)
+    const mainLines = fs.existsSync(mainErrorLog)
+      ? fs.readFileSync(mainErrorLog, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+      : [];
+    if (app && !mainLines.some((l) => l.kind === 'loaded')) problems.push('메인 프로세스 오류 수집 훅이 실리지 않았다(확인하지 못함)');
+    for (const l of mainLines.filter((x) => x.kind !== 'loaded')) problems.push(`메인 프로세스 오류(${l.kind}): ${l.message.split('\n')[0]}`);
     server?.close();
     removeTempDir(tempRoot);
   }
