@@ -211,12 +211,18 @@ function check(target) {
 }
 
 let failed = false;
-for (const target of targets) {
-  const r = check(target);
-  console.log(`▶ ${target}: app.asar ${(r.size / 1024 / 1024).toFixed(2)} MB (${r.size} B, 상한 ${SIZE_LIMIT_BYTES[target]}) · 항목 ${r.entries}`);
-  console.log(`  메인 코드가 직접 부르는 패키지: ${r.entryPackages.join(', ')}`);
-  console.log(`  실린 패키지(${r.packages.length}): ${r.packages.join(', ')}`);
-  if (r.problems.length) { failed = true; for (const p of r.problems) console.log(`  ✗ ${p}`); } else console.log('  ✓ 통과');
+try {
+  for (const target of targets) {
+    const r = check(target);
+    console.log(`▶ ${target}: app.asar ${(r.size / 1024 / 1024).toFixed(2)} MB (${r.size} B, 상한 ${SIZE_LIMIT_BYTES[target]}) · 항목 ${r.entries}`);
+    console.log(`  메인 코드가 직접 부르는 패키지: ${r.entryPackages.join(', ')}`);
+    console.log(`  실린 패키지(${r.packages.length}): ${r.packages.join(', ')}`);
+    if (r.problems.length) { failed = true; for (const p of r.problems) console.log(`  ✗ ${p}`); } else console.log('  ✓ 통과');
+  }
+} catch (err) {
+  failed = true;
+  console.log(`  ✗ ${err?.message ?? err}`);
+} finally {
+  if (!outArg) fs.rmSync(OUT_ROOT, { recursive: true, force: true }); // 이 실행의 임시 출력 폴더(예외가 나도)
 }
-if (!outArg) fs.rmSync(OUT_ROOT, { recursive: true, force: true }); // 이 실행의 임시 출력 폴더
 process.exit(failed ? 1 : 0);
