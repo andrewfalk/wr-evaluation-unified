@@ -71,6 +71,7 @@ function createNormalizer(dirs) {
  *   env?: Record<string, string>,       불러오는 동안 더할 환경변수
  *   execFile?: (call) => { error?, stdout?, stderr? } | Promise<…>,  가짜 child_process.execFile의 대본
  *   audit?: { gate?: { allowed: boolean, reason?: string } },
+ *   singleInstanceLock?: boolean,       app.requestSingleInstanceLock()의 결과(기본 true)
  *   dialogResponses?: number[],         showMessageBox가 차례로 돌려줄 response(없으면 0)
  *   send?: Function,                    net.request 대본(fakeElectron.cjs와 같은 모양)
  * }} options
@@ -103,6 +104,8 @@ function loadMain(options) {
     },
     on(event, fn) { record('app.on', { event }); appEvents.on(event, fn); return app; },
     quit() { record('app.quit'); },
+    // 단일 실행 잠금(P3-18) — options.singleInstanceLock(기본 true)이 결과
+    requestSingleInstanceLock() { record('app.requestSingleInstanceLock'); return options.singleInstanceLock ?? true; },
     commandLine: { appendSwitch(name, value) { record('app.commandLine.appendSwitch', { name, ...(value !== undefined ? { value } : {}) }); } },
   };
 
@@ -178,6 +181,11 @@ function loadMain(options) {
     isDestroyed() { return this.destroyed; }
     setFullScreen(v) { this.fullScreen = !!v; record('window.setFullScreen', { window: this.id, value: !!v }); }
     isFullScreen() { return this.fullScreen; }
+    isMinimized() { return !!this.minimized; }
+    minimize() { this.minimized = true; record('window.minimize', { window: this.id }); }
+    restore() { this.minimized = false; record('window.restore', { window: this.id }); }
+    show() { record('window.show', { window: this.id }); }
+    focus() { record('window.focus', { window: this.id }); }
     close() {
       record('window.close', { window: this.id });
       if (this.destroyed) return;
