@@ -60,6 +60,7 @@
     "verify:browser-compat": "node scripts/verify-browser-compat.mjs",
     "verify:css-rules": "node scripts/verify-css-rules.mjs",
     "verify:migrations-immutable": "node scripts/check-migrations-immutable.mjs",
+    "verify:version": "node scripts/check-version-consistency.mjs",
     "verify:audit": "node scripts/verify-audit.mjs",
     "verify:secrets": "node scripts/verify-secrets.mjs",
     "verify:electron-smoke": "node scripts/prebuild-shared.mjs && node scripts/prebuild-analytics-core.mjs && npm run build:electron && node scripts/electron-smoke.mjs"
