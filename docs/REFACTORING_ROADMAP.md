@@ -59,7 +59,7 @@
 | **0** | 안전망: CI·lint·checkJs·workspaces·줄끝·골든 G1–G10·서버 하네스·Python 핀 — ✅ **완료(2026-11-06~07, 실제 26 PR #186~#211)** | 20–25 | 2–3주 | H 배포 후 착수 권장(병행 가능) |
 | **1** | 서버: 에러/인가 조합/라우트 분할/`patient_records` 단일 경로/stats 폴더/큐/종료/체크섬 + 보안 bundle | 35–45 | 4–6주 | 0 |
 | **2** | 클라이언트: 플랫폼 어댑터/요청 계층/App 분해/스토어/매니페스트/경계/서술/쌍둥이/거대 컴포넌트/CSS/TS — ✅ **완료(2026-11-14 ~ 12-01, P2-00 ~ P2-101, 종료 릴리스 7.3.3 운영 배포 2026-12-01)** | 45–60 | 6–8주 | 0, E0 |
-| **3** | Electron·패키징: main 분할/조건부 IPC/preload base/asar/build-target/버전 스크립트 | 12–15 | 2–3주 | 0(E0는 즉시) |
+| **3** | Electron·패키징: main 분할/조건부 IPC/preload base/asar/build-target/버전 스크립트 — **세부 계획 승인(2026-12-01, 31 PR · 설치본 릴리스 2회 — 아래 Phase 3 절 "세부 계획")** | 12–15 → 31 | 2–3주 | 0(E0는 완료) |
 | **4** | 계약·Python: zod→JSON Schema 단일 소스/카탈로그 가드/analytics-core 쌍둥이/tsup glob | 8–10 | 2주 | 0 |
 | **5** | 문서·위생: ADR/stale 문서/CHANGELOG/dead 삭제/계획서 인용 치환 | 8–10 | 1–2주 | 각 Phase 뒤 |
 | **P** | **성능 트랙(횡단)**: 기준선 측정(P0-13) → 압축·캐시 헤더/지연 로딩(quick win 21·22) → 리팩터링 부산물 효과 명시(C4·E4) → 변경분 upsert·delta sync·상주 워커·PDF 교체(선택) | 6–10 | 해당 Phase에 병행 | 0(측정) |
@@ -779,17 +779,44 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 
 | # | 목표 | 파일/내용 | 선행 | 위험/크기 | 검증 |
 |---|---|---|---|---|---|
-| E0 | preload에 `buildTarget` 리터럴 노출(추가만) | `preload-{intranet,standalone}.js` | – | L/S | G10 |
-| E1 | `main.js` `move` 분할 | `electron/main/{bootstrap,buildTarget,windows,menu,updater,dialogs,exitFlow,lifecycle}.js`, `main/ipc/{index,ui,ai,fs,legacyImport,emr,migration,auth}.js`, `main/emr/{helperRunner,phiTempFile,payload}.js`(`execEmrInject`가 `runHelper` 재구현 → 통합), `main/legacyImport/levelDbReader.js`(:794–956 순수), AI 프록시는 `@wr/contracts`의 `aiAnalysis/aiPrompt/aiModels`(`api/analyze.js`·서버와 공용 — HF7에서 도입)와 HF7이 만든 `electron/aiRequest.js`(요청 봉투 검증)만 호출하는 얇은 `main/ipc/ai.js`; main.js ≤150줄; PR마다 G7 | G7 | M/L(≈6 PR) | 82 테스트 + 두 타깃 `electron:dev` 스모크 |
+| E0 | preload에 `buildTarget` 리터럴 노출(추가만) | `preload-{intranet,standalone}.js` | – | L/S | G10 — ✅ 완료(P2-09 #289, 2026-11-14 · 현장 7.3.2 셸에도 들어 있다) |
+| E1 | `main.js` `move` 분할 | `electron/main/{bootstrap,buildTarget,windows,menu,updater,dialogs,exitFlow,lifecycle}.js`, `main/ipc/{index,ui,ai,fs,legacyImport,emr,migration,auth}.js`, `main/emr/{helperRunner,phiTempFile,payload}.js`(`execEmrInject`가 `runHelper` 재구현 → 통합), `main/legacyImport/levelDbReader.js`(지금 `main.js:842-955` 순수), AI 프록시는 `@wr/contracts`의 `aiAnalysis/aiPrompt/aiModels`(`api/analyze.js`·서버와 공용 — HF7에서 도입)와 HF7이 만든 `electron/aiRequest.js`(요청 봉투 검증)만 호출하는 얇은 `main/ipc/ai.js`; main.js ≤150줄; PR마다 G7 | G7 | M/L(≈6 PR) | 82 테스트 + 두 타깃 `electron:dev` 스모크 |
 | E2 | 조건부 IPC + sender 검증(HF3를 구조화 — HF3가 `electron/ipcGuard.js`의 `createIpcRegistrar`로 먼저 도입했고, E2는 `main/ipc/*` 분할에 맞춰 `registerIpc`로 재구성) | `registerIpc({target, deps})`: 공통(ui, emr) / standalone(fs 16, ai, legacyImport) / intranet(auth, migration); `guardedHandle(channel, {allowedOrigin}, fn)`; `ipcRegistration.test.js` | E1 | M/S | 채널 집합 테스트 |
 | E3 | preload base 공유 | sandbox preload는 로컬 `require` 불가 → `scripts/build-preload.mjs`(esbuild, vite 동봉) → `electron/preload/{base,standalone,intranet}.js` → `electron/dist/preload-*.js`; 브리지 인터페이스(`BridgeBase` + `StandaloneBridge`/`IntranetBridge`, 네임스페이스 `fs/ai/emr/auth/migration`), 평탄 키는 1릴리스 호환 | E1, C1 | M/M | 두 타깃 스모크 |
 | E4 | asar 내용 | `electron-builder.base.yml` `files`: `!electron/__tests__/**`, `!electron/emr-helper/**`(exe는 extraResources), `!public/**`(아이콘 경로 `main.js:378`), 렌더러 전용 deps(react/xlsx/jszip) → devDependencies — **`zod`·`js-yaml`은 dependencies에 유지**(`js-yaml`은 HF8의 업데이트 피드 검증이 Electron main에서 런타임에 `require`; zod는 Codex 지적: Electron main이 HF7의 `shared/dist/*.cjs` 계약을 통해 런타임에 `require('zod')`; 대안은 계약을 esbuild로 main용 단일 파일에 번들); `scripts/check-asar-contents.mjs` CI(`__tests__`·`.cs`·`obj/` 0, `shared/dist/aiPrompt.cjs`·`node_modules/zod`·`node_modules/js-yaml` 존재, <40MB) | P0-7(c), HF7 | M/S | `electron-builder --dir` + 검사 + **설치본에서 AI 호출 1회 실측** |
 | E5 | `build-target.json` 제거 | 각 builder yml `extraMetadata.buildTarget` → `require('../package.json').buildTarget ?? WR_BUILD_TARGET`, `set-build-target.mjs` 삭제 | E1 | L/S | asar extract 확인 |
 | E6 | 버전 일관성 스크립트 | `scripts/bump-version.mjs`(package.json·lock·README.md:3·docs/PRD.md:3-4·`UPDATE_<v>.md` 스텁) + `check-version-consistency.mjs` CI | – | L/S | CI |
-| E7 | 백업 export 스크립트 출하 | `export-offline-package.ps1` 복사 목록(≈:409·:432)에 `export-backup-snapshot.ps1`·`register-backup-export-task.ps1`·`docs/BACKUP_EXPORT_OPS.md` | – | L/S | 패키지 manifest 테스트 |
+| E7 | 백업 export 스크립트 출하 | `export-offline-package.ps1` 복사 목록에 `export-backup-snapshot.ps1`·`register-backup-export-task.ps1`(✅ 이미 들어 있다 — `:485`)·`docs/BACKUP_EXPORT_OPS.md`(남음 — 문서 목록 `:503-510`) | – | L/S | 패키지 manifest 테스트 |
 | E8 | 설치본 EMR 감사 대기열의 남은 한계(EA-14 독립 검토 — 7.1.4 대비 퇴행 아님, 사용자 결정 2026-11-24로 Phase 3) | 잠금을 넘겨받은 뒤 대기열 교체 직전에 잠금 소유를 다시 확인 · 잠금 대기를 비동기로(메인 프로세스 동기 대기 제거) · 서버 `Retry-After`에 상한 · 대기열 쓰기 뒤 fsync · Electron 단일 인스턴스 잠금(`requestSingleInstanceLock`) 검토. 같은 기록의 중복 전송은 서버가 거른다(C7-a FX-6) | EA-8·EA-14, E1 | M/M | Tier-3 `emr-audit-smoke.mjs` + 대기열 단위 시험 |
 
 보안 bundle(Phase 3): L8 EMR 헬퍼 대상 창 host allowlist(`EmrHelper.cs:437-455`) + PHI를 stdin(`--json-stdin`)으로(1차: `userData/tmp/emr-<uuid>.json` 0600 + finally 삭제) · M5/M6 safeStorage 저장소 · L9 잔여(모델명 검증) · H5 Win7 `no-sandbox` 위험 문서화 + 최신 Windows용 현행 Electron 빌드 검토(ADR).
+
+> 위 표와 보안 bundle은 2026-10 진단 기준의 밑그림이다. 실행은 아래 "세부 계획"을 따른다.
+
+### Phase 3 세부 계획 (사용자 승인 2026-12-01, main `8eb22e0` 기준)
+
+**지금 상태(위 표와 달라진 것)**: E0 완료(P2-09) · `electron/main.js` 1,422줄(`electron/main/` 없음, 이미 밖으로 나간 모듈 18개 — 그 자리는 옮기지 않는다) · `createIpcRegistrar`가 전 채널에 sender 검증을 걸고 독립형 전용 18채널을 인트라넷에서 등록하지 않는다(E2 절반 완료) · asar는 이미 28.3MB(7.3.2 인트라넷 빌드 — E4는 크기 목표 대신 내용 검사와 상한 잠금) · E7은 백업 스크립트 2종이 이미 패키지에 들어 있고 `docs/BACKUP_EXPORT_OPS.md`와 내용물 테스트만 남았다 · E8 서술은 그대로 · L9는 main의 모델 허용 목록 검사까지 끝났다 · `electron/__tests__` 21파일(위 표의 "82 테스트"는 낡은 수).
+
+**사용자 결정(2026-12-01)**: ① 독립형 기존 데이터는 자동 이전 + 안내서 + 이전 전 원본 보관 ② M5·M6 = API 키와 독립형 환자 저장본을 모두 암호화 + 설정 화면의 백업 파일 내보내기·가져오기(새 기능) ③ 설치본 릴리스 두 번 — 중간 R3a(구조·패키징·대기열·EMR 전달, 독립형은 Phase 2 화면이 여기서 처음 나감)와 종료 R3b(저장본 암호화·백업), 번호는 patch ④ H5는 ADR만(Electron 22 유지) ⑤ 백업 파일은 비밀번호 필수 ⑥ 평문 원본은 보관 폴더에 14일 뒤 자동 삭제(설정 화면에 표시·즉시 삭제) ⑦ L8은 전달 방식만(표준 입력) — EMR 대상 창 주소 제한은 서버 설정이 필요한 별도 기능으로 이번에 하지 않는다 ⑧ 두 번 실행하면 기존 창을 앞으로(두 설치본 모두 단일 실행) ⑨ 구간 B는 착수 직전에 그때의 코드로 다시 계획한다(게이트 S).
+
+**위 표와 다르게 하는 것**: E3은 preload를 묶는 빌드 단계·네임스페이스 키를 들이지 않고 두 preload의 공통 함수 키가 같은 IPC 호출을 낸다는 테스트로 대신한다(평탄 키가 정본, `window.electron`은 추가만) · E1은 공유 상태·타깃 판정을 첫 분할 PR로 당기고 `phiTempFile`은 만들지 않는다(L8에서 임시 파일 자체를 없앤다) · G7은 `main.js`를 가짜 `electron`으로 통째로 불러 등록된 핸들러를 실행하는 하네스로 먼저 만들고 분할 내내 불변 · E4는 `package.json`의 의존성 자리를 옮기지 않고(의존성 감사 `--omit=dev` 범위 유지) asar에서만 제외 · E5는 패키지된 설치본이 빌드 메타만 따르고 없으면 실행하지 않으며 독립형 설치 파일 이름을 구분 · E8은 잠금 대기를 비동기로 바꾸지 않고(단일 실행 잠금으로 대신) 교체 직전 재확인·`Retry-After` 상한 30분·fsync만 · 암호화 저장본은 `.json`이 아닌 이름.
+
+| 구간 | PR | 내용 | 상태 |
+|---|---|---|---|
+| 0 안전망 | P3-00 | 로드맵 반영 · `runtime.ts` 낡은 주석 정정 | 진행 중 |
+| | P3-01 | main 로드 하네스(`scripts/lib`) · 타깃별 채널 집합 골든 · `ipcRegistration.test.js` 대상 범위 | |
+| | P3-02 · 03 | G7 스냅샷 — fs 16채널 / 옛 앱 가져오기 · EMR 3채널 · 메뉴 · UI | |
+| | P3-04 | 설치본 기동 스모크 시도(Playwright Electron) | |
+| A1 분할 | P3-05 ~ 11 | 기반(타깃·상태·경로·등록 관문) → 옛 앱 가져오기 → fs → EMR → 업데이터 → 창·메뉴·종료·설치 흐름 → 나머지 IPC(`main.js` ≤150줄) | |
+| A2 | P3-12 · 13 | 타깃별 IPC 등록(flagged) · preload 공통 함수 키 고정 | |
+| A3 패키징 | P3-14 ~ 17 | 빌드 타깃 메타(flagged) · asar 내용 검사 `verify:asar` · 버전 스크립트 · 오프라인 패키지 문서 목록 | |
+| A4 | P3-18 ~ 21 | 단일 실행(flagged) · 대기열 보강(flagged) · EMR 실행 통합과 표준 입력 전달(flagged) · ADR 0003 | |
+| 릴리스 | P3-22 | 중간 릴리스 R3a(예정 7.3.4) — 릴리스 계획 따로 | |
+| ◆게이트 S | — | 구간 B 재계획(플랜 모드 + Codex) | |
+| B | P3-23 ~ 29 | 암호화 저장소 → fs 연결·평문 이전 → API 키 경로(M5)·L9 잔여 → 이관 리더 → 백업 내보내기·가져오기 → 설정 화면 → 문서 | |
+| 릴리스 | P3-30 | 종료 릴리스 R3b(예정 7.3.5) — 릴리스 계획 따로 | |
+
+옮기는 PR(P3-05 ~ 11)은 동작 불변이다 — 채널 집합 골든·G7 스냅샷·G10·기존 테스트의 기대값이 그대로여야 하고, 허용하는 변경은 ① `main.js` 본문을 문자열로 읽는 테스트 3종의 대상 파일 범위 ② 옮긴 빈 `catch {}`의 이유 주석과 `eslint-suppressions.json` 정리 ③ `__dirname` 기준 경로를 한 모듈로 ④ 문서의 파일 위치 안내뿐이다. 동작이 바뀌는 것은 flagged PR(P3-12·14·15·18·19·20, 구간 B)뿐이다.
 
 ---
 
@@ -1026,6 +1053,7 @@ shared/contracts/{aiAnalysis,aiPrompt,aiModels}.ts  # AI 입력 계약(.strict) 
 25. **게이트 D — 이 브라우저에 저장된 데이터 삭제 · 공용 PC 주의 문구(P2-98a ~ docs-D) 완료(#539 ~ #544 + 이 기록, 2026-11-30)** — Phase 2 절 "게이트 D 현황". 웹 로컬 모드의 설정 창에 "이 브라우저에 저장된 데이터 삭제"와 랜딩·대시보드의 주의 한 줄을 더하고, 삭제 세대와 기록 태그로 같은 브라우저의 다른 탭·늦은 쓰기가 지운 데이터를 되살리지 못하게 했다(ADR 0002). 계획 6개 + 잠금과 브라우저 기본 창 수정 1개(#543). 되돌리기 운영 규칙(공개 웹은 P2-98b 이후 버전까지만)과 R2b 안내서 항목은 그 절에. **다음** = 계획 세션의 독립 확인 → (사용자 지시 시) 종료 릴리스 R2b(P2-101 — 따로 계획).
 26. **종료 릴리스 R2b = 7.3.3(P2-101) — 버전 범프(#546)·운영 안내서 `docs/UPDATE_7.3.3.md`·서버 전용 오프라인 패키지·패키지 스택 리허설 완료(2026-11-30)** — Phase 2 절 "종료 릴리스 R2b = 7.3.3(P2-101) 현황". 남은 것 = 사용자 점검·태그·운영 배포(배포 뒤 "Phase 2 완료" 기록). 운영 7.3.2 대비 서버 1건(FX-6)·운영 도구 1건(FX-7)·화면 변경, 새 DB 마이그레이션 0, 설치본 교체 없음.
 27. **7.3.3 운영 배포 완료(2026-12-01, 사용자 보고) = Phase 2 완료** — Phase 2 절 "7.3.3 배포 기록 · Phase 2 완료". 사용자 점검(7.3.2 설치본으로 리허설 서버)·태그 `v7.3.3`(`7b3422f`)·운영 배포·호스트 Caddy 응답 압축·Win7 Chrome 109 글꼴 확인까지 끝났다. 남은 것 = 사용자(`release/7.3.2` 가지 닫기). **다음** = (사용자 지시 시) 다음 Phase 세부 계획 — Phase 3(Electron·패키징)·Phase 4(계약·Python)는 서로 독립이고, 독립형 설치본은 Phase 3 릴리스까지 옛 화면이다.
+28. **Phase 3(Electron·패키징) 세부 계획 승인(2026-12-01)** — Phase 3 절 "세부 계획"(31 PR · 설치본 릴리스 R3a·R3b · 사용자 결정 9건). 구현은 0단계 + 구간 A(P3-00 ~ P3-21)부터, R3a 릴리스 PR(P3-22) 앞에서 멈춘다. 구간 B(독립형 저장본 암호화·백업)는 R3a 뒤 게이트 S에서 다시 계획한다. Phase 4(계약·Python)와는 서로 독립이다.
 
 ---
 
