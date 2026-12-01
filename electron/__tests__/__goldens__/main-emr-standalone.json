@@ -1,0 +1,258 @@
+{
+  "success": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": true,
+          "message": "ok",
+          "filled": 3
+        }
+      },
+      "log": [
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": true,
+          "message": "ok",
+          "filled": 3
+        }
+      },
+      "log": [
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": true,
+          "message": "ok",
+          "filled": 3
+        }
+      },
+      "log": [
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        }
+      ]
+    }
+  },
+  "timeout": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper timeout (15s)",
+          "errorCode": null
+        }
+      },
+      "log": [
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper timeout (120s)",
+          "errorCode": null
+        }
+      },
+      "log": [
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper timeout (15s)",
+          "errorCode": null
+        }
+      },
+      "log": [
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        }
+      ]
+    }
+  },
+  "parseError": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper response parse error",
+          "rawStdout": "not json",
+          "rawStderr": "warn line",
+          "errorCode": null
+        }
+      },
+      "log": [
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper response parse error",
+          "rawStdout": "not json",
+          "rawStderr": "warn line"
+        }
+      },
+      "log": [
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper response parse error",
+          "rawStdout": "not json",
+          "rawStderr": "warn line"
+        }
+      },
+      "log": [
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        }
+      ]
+    }
+  }
+}

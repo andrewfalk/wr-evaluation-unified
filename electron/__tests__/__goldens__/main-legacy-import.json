@@ -1,0 +1,199 @@
+{
+  "noFolder": {
+    "value": {
+      "debug": [
+        "path: <appData>/wr-evaluation/Local Storage/leveldb",
+        "exists: false"
+      ],
+      "data": null
+    }
+  },
+  "walFull": {
+    "value": {
+      "debug": [
+        "path: <appData>/wr-evaluation/Local Storage/leveldb",
+        "exists: true",
+        "files: log=1 ldb=0 (000003.log)",
+        "000003.log: 474 bytes",
+        "000003.log: value=found(195 chars)",
+        "parsed OK: 2 items"
+      ],
+      "data": {
+        "savedItems": [
+          {
+            "id": "legacy-1",
+            "name": "시험 저장본 1",
+            "savedAt": "2025-05-01T00:00:00.000Z",
+            "data": {
+              "memo": "가가가가가"
+            }
+          },
+          {
+            "id": "legacy-2",
+            "name": "시험 저장본 2",
+            "savedAt": "2025-05-01T00:00:00.000Z",
+            "data": {
+              "memo": "가가가가가"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "walFragmented": {
+    "value": {
+      "debug": [
+        "path: <appData>/wr-evaluation/Local Storage/leveldb",
+        "exists: true",
+        "files: log=1 ldb=0 (000003.log)",
+        "000003.log: 654 bytes",
+        "000003.log: value=found(292 chars)",
+        "parsed OK: 3 items"
+      ],
+      "data": {
+        "savedItems": [
+          {
+            "id": "legacy-1",
+            "name": "시험 저장본 1",
+            "savedAt": "2025-05-01T00:00:00.000Z",
+            "data": {
+              "memo": "가가가가가"
+            }
+          },
+          {
+            "id": "legacy-2",
+            "name": "시험 저장본 2",
+            "savedAt": "2025-05-01T00:00:00.000Z",
+            "data": {
+              "memo": "가가가가가"
+            }
+          },
+          {
+            "id": "legacy-3",
+            "name": "시험 저장본 3",
+            "savedAt": "2025-05-01T00:00:00.000Z",
+            "data": {
+              "memo": "가가가가가"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "walAcrossBlocks": {
+    "value": {
+      "debug": [
+        "path: <appData>/wr-evaluation/Local Storage/leveldb",
+        "exists: true",
+        "files: log=1 ldb=0 (000003.log)",
+        "000003.log: 80434 bytes",
+        "000003.log: value=found(40185 chars)",
+        "parsed OK: 400 items"
+      ],
+      "data": {
+        "savedItemsCount": 400
+      }
+    }
+  },
+  "walDeleteThenPut": {
+    "value": {
+      "debug": [
+        "path: <appData>/wr-evaluation/Local Storage/leveldb",
+        "exists: true",
+        "files: log=1 ldb=0 (000003.log)",
+        "000003.log: 272 bytes",
+        "000003.log: value=found(98 chars)",
+        "parsed OK: 1 items"
+      ],
+      "data": {
+        "savedItems": [
+          {
+            "id": "legacy-1",
+            "name": "시험 저장본 1",
+            "savedAt": "2025-05-01T00:00:00.000Z",
+            "data": {
+              "memo": "가가가가가"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "brokenWalThenLdb": {
+    "value": {
+      "debug": [
+        "path: <appData>/wr-evaluation/Local Storage/leveldb",
+        "exists: true",
+        "files: log=1 ldb=1 (000003.log, 000005.ldb)",
+        "000003.log: 75 bytes",
+        "000003.log: value=found(10 chars)",
+        "JSON parse error: <message>",
+        "000005.ldb: 423 bytes",
+        "000005.ldb: value=found(195 chars)",
+        "parsed OK: 2 items"
+      ],
+      "data": {
+        "savedItems": [
+          {
+            "id": "legacy-1",
+            "name": "시험 저장본 1",
+            "savedAt": "2025-05-01T00:00:00.000Z",
+            "data": {
+              "memo": "가가가가가"
+            }
+          },
+          {
+            "id": "legacy-2",
+            "name": "시험 저장본 2",
+            "savedAt": "2025-05-01T00:00:00.000Z",
+            "data": {
+              "memo": "가가가가가"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "ldbOnly": {
+    "value": {
+      "debug": [
+        "path: <appData>/wr-evaluation/Local Storage/leveldb",
+        "exists: true",
+        "files: log=0 ldb=1 (000005.ldb)",
+        "000005.ldb: 63 bytes",
+        "000005.ldb: value=found(15 chars)",
+        "parsed OK: object"
+      ],
+      "data": {
+        "savedItems": {
+          "single": true
+        }
+      }
+    }
+  },
+  "emptyFiles": {
+    "value": {
+      "debug": [
+        "path: <appData>/wr-evaluation/Local Storage/leveldb",
+        "exists: true",
+        "files: log=1 ldb=0 (000003.log, CURRENT)",
+        "000003.log: 0 bytes"
+      ],
+      "data": null
+    }
+  },
+  "noValue": {
+    "value": {
+      "debug": [
+        "path: <appData>/wr-evaluation/Local Storage/leveldb",
+        "exists: true",
+        "files: log=1 ldb=1 (000003.log, 000005.ldb)",
+        "000003.log: 51 bytes",
+        "000003.log: value=null",
+        "000005.ldb: 12 bytes",
+        "000005.ldb: value=null"
+      ],
+      "data": null
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "noWindowAlert": {
+    "thrown": "IPC sender not allowed"
+  },
+  "missingUrl": [
+    {
+      "type": "session.setPermissionRequestHandler"
+    },
+    {
+      "type": "session.setPermissionCheckHandler"
+    },
+    {
+      "type": "BrowserWindow.new",
+      "window": 1,
+      "options": {
+        "width": 1600,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 768,
+        "webPreferences": {
+          "nodeIntegration": false,
+          "contextIsolation": true,
+          "sandbox": true,
+          "webSecurity": true,
+          "preload": "<repo>/electron/preload-intranet.js"
+        },
+        "icon": "<repo>/public/icon.ico",
+        "title": "근골격계 질환 업무관련성 평가 및 특별진찰 소견서 작성 도우미"
+      }
+    },
+    {
+      "type": "dialog.showErrorBox",
+      "title": "설정 오류",
+      "content": "WR_INTRANET_URL 환경변수가 설정되지 않았습니다."
+    },
+    {
+      "type": "app.quit"
+    },
+    {
+      "type": "audit.initAudit",
+      "apiBaseUrl": "",
+      "hasGetAccessToken": true
+    },
+    {
+      "type": "setInterval",
+      "ms": 300000
+    }
+  ],
+  "beforeReady": {
+    "alert": {},
+    "confirm": {
+      "value": false
+    },
+    "dialogs": 0
+  }
+}

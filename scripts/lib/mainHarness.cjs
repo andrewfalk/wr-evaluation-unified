@@ -26,20 +26,25 @@ const MAIN_FILE = path.join(ELECTRON_DIR, 'main.js');
 const TEST_INTRANET_URL = 'https://wr.test:8443';
 
 const flushAsync = () => new Promise((resolve) => setImmediate(resolve));
+let environmentBusy = false; // 모든 하네스 인스턴스가 함께 쓰는 표식(applyEnvironment)
 
 function createNormalizer(dirs) {
-  // 긴 경로부터 바꾼다(userData가 저장소 안에 있지 않지만, 순서로 안전하게).
+  // 긴 경로부터 바꾼다(임시 폴더 아래의 userData가 <tmp>보다 먼저).
   const pairs = Object.entries(dirs)
     .filter(([, dir]) => dir)
     .map(([label, dir]) => [path.resolve(dir), `<${label}>`])
     .sort((a, b) => b[0].length - a[0].length);
+  const labels = pairs.map(([, label]) => label.replace(/[<>]/g, '')).join('|');
+  // 바꾼 경로 뒤에 이어지는 경로 조각의 구분자만 '/'로(글자 내용의 역슬래시 — JSON의 \" 등 — 는 건드리지 않는다).
+  // 경로에는 빈칸이 있을 수 있다(예: 'Local Storage') — 줄바꿈·따옴표·구분 기호에서 멈춘다.
+  const pathTail = new RegExp(`<(?:${labels})>[^\\r\\n\\t"'|,;()]*`, 'g');
   const normalizeString = (s) => {
     let out = s;
     for (const [dir, label] of pairs) {
-      // 같은 경로가 대소문자·구분자만 다르게 나올 수 있어(Windows) 둘 다 바꾼다.
+      // 같은 경로가 구분자만 다르게 나올 수 있어(Windows) 둘 다 바꾼다.
       for (const variant of new Set([dir, dir.replace(/\\/g, '/')])) out = out.split(variant).join(label);
     }
-    return out.replace(/\\/g, '/');
+    return labels ? out.replace(pathTail, (m) => m.replace(/\\/g, '/')) : out;
   };
   const normalize = (value) => {
     if (typeof value === 'string') return normalizeString(value);
@@ -59,7 +64,8 @@ function createNormalizer(dirs) {
  *   target: 'standalone' | 'intranet',
  *   userDataDir: string,
  *   appDataDir?: string,
- *   intranetUrl?: string,               인트라넷 주소(기본 TEST_INTRANET_URL). ''이면 환경변수를 비운다.
+ *   intranetUrl?: string,               WR_INTRANET_URL(기본 TEST_INTRANET_URL). 항상 넣는다 — 셸의 기본 주소로 넘어가지 않게.
+ *                                       공백(' ')이면 셸이 trim한 뒤 '주소 없음'이 된다.
  *   isPackaged?: boolean,
  *   resourcesPath?: string,             process.resourcesPath(패키지된 앱의 헬퍼 위치)
  *   env?: Record<string, string>,       불러오는 동안 더할 환경변수
@@ -266,12 +272,15 @@ function loadMain(options) {
 
   // ── 불러오기 ──────────────────────────────────────────────────────────────
   // 불러올 때·시작부·핸들러 실행 때 같은 환경을 쓴다(NODE_ENV처럼 실행 시점에 읽는 값이 있다). 끝나면 되돌린다.
+  // 전역(process.env·platform·setInterval)을 바꾸므로 하네스 작업은 한 번에 하나만 — 겹치면 복원이 꼬이므로 거부한다.
   function applyEnvironment() {
+    if (environmentBusy) throw new Error('main harness: 다른 하네스 작업이 진행 중이다(ready·invoke를 동시에 부르지 않는다)');
+    environmentBusy = true;
     const envBefore = { ...process.env };
     const resourcesBefore = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
     const platformBefore = Object.getOwnPropertyDescriptor(process, 'platform');
     process.env.WR_BUILD_TARGET = target;
-    if (intranetUrl) process.env.WR_INTRANET_URL = intranetUrl; else delete process.env.WR_INTRANET_URL;
+    process.env.WR_INTRANET_URL = intranetUrl;
     delete process.env.WR_UPDATE_CHANNEL;
     delete process.env.NODE_ENV;
     Object.assign(process.env, options.env ?? {});
@@ -282,6 +291,7 @@ function loadMain(options) {
       Object.assign(process.env, envBefore);
       if (resourcesBefore) Object.defineProperty(process, 'resourcesPath', resourcesBefore); else delete process.resourcesPath;
       Object.defineProperty(process, 'platform', platformBefore);
+      environmentBusy = false;
     };
   }
   async function inEnvironment(fn) {
@@ -345,14 +355,16 @@ function loadMain(options) {
     /** app.whenReady() 뒤의 시작부를 실행한다. 그동안 setInterval은 기록만 한다. */
     async ready() {
       if (!readyCallback) throw new Error('main harness: app.whenReady().then(...)이 등록되지 않았다');
-      const realSetInterval = global.setInterval;
-      global.setInterval = (fn, ms) => { record('setInterval', { ms }); return { harnessInterval: true }; };
-      try {
-        await inEnvironment(() => readyCallback());
-        await flushAsync();
-      } finally {
-        global.setInterval = realSetInterval;
-      }
+      await inEnvironment(async () => {
+        const realSetInterval = global.setInterval;
+        global.setInterval = (_fn, ms) => { record('setInterval', { ms }); return { harnessInterval: true }; };
+        try {
+          await readyCallback();
+          await flushAsync();
+        } finally {
+          global.setInterval = realSetInterval;
+        }
+      });
     },
     /** ipcMain.handle 핸들러 호출(가드 포함). 던지면 { thrown: message }. */
     async invoke(channel, args = [], event = trustedEvent()) {

@@ -1,0 +1,144 @@
+{
+  "noDraft_beforeDone": [
+    {
+      "type": "window.close",
+      "window": 1
+    },
+    {
+      "type": "webContents.send",
+      "window": 1,
+      "channel": "app-quit-requested",
+      "args": []
+    },
+    {
+      "type": "window.close.prevented",
+      "window": 1
+    }
+  ],
+  "noDraft": {
+    "log": [
+      {
+        "type": "window.close",
+        "window": 1
+      },
+      {
+        "type": "webContents.send",
+        "window": 1,
+        "channel": "app-quit-requested",
+        "args": []
+      },
+      {
+        "type": "window.close.prevented",
+        "window": 1
+      },
+      {
+        "type": "window.close",
+        "window": 1
+      }
+    ],
+    "listenersWhileWaiting": 1,
+    "listenersAfter": 0
+  },
+  "draftCancelThenProceed": [
+    {
+      "type": "window.close",
+      "window": 1
+    },
+    {
+      "type": "window.close.prevented",
+      "window": 1
+    },
+    {
+      "type": "dialog.showMessageBox",
+      "window": 1,
+      "options": {
+        "type": "warning",
+        "buttons": [
+          "취소",
+          "계속"
+        ],
+        "defaultId": 0,
+        "cancelId": 0,
+        "title": "저장되지 않은 편집 내용",
+        "message": "저장하지 않은 종합소견 편집 내용이 있습니다. 그래도 종료하시겠습니까?",
+        "detail": "계속하면 편집 중인 종합소견 내용은 저장되지 않고 사라집니다."
+      },
+      "response": 0
+    },
+    {
+      "type": "window.close",
+      "window": 1
+    },
+    {
+      "type": "window.close.prevented",
+      "window": 1
+    },
+    {
+      "type": "dialog.showMessageBox",
+      "window": 1,
+      "options": {
+        "type": "warning",
+        "buttons": [
+          "취소",
+          "계속"
+        ],
+        "defaultId": 0,
+        "cancelId": 0,
+        "title": "저장되지 않은 편집 내용",
+        "message": "저장하지 않은 종합소견 편집 내용이 있습니다. 그래도 종료하시겠습니까?",
+        "detail": "계속하면 편집 중인 종합소견 내용은 저장되지 않고 사라집니다."
+      },
+      "response": 1
+    },
+    {
+      "type": "webContents.send",
+      "window": 1,
+      "channel": "app-quit-requested",
+      "args": []
+    },
+    {
+      "type": "window.close",
+      "window": 1
+    }
+  ],
+  "reload": [
+    {
+      "type": "window.reload",
+      "window": 1
+    },
+    {
+      "type": "dialog.showMessageBox",
+      "window": 1,
+      "options": {
+        "type": "warning",
+        "buttons": [
+          "취소",
+          "계속"
+        ],
+        "defaultId": 0,
+        "cancelId": 0,
+        "title": "저장되지 않은 편집 내용",
+        "message": "저장하지 않은 종합소견 편집 내용이 있습니다. 그래도 새로고침하시겠습니까?",
+        "detail": "계속하면 편집 중인 종합소견 내용은 저장되지 않고 사라집니다."
+      },
+      "response": 1
+    },
+    {
+      "type": "window.reload",
+      "window": 1
+    }
+  ],
+  "logoutTimeout": {
+    "beforeTimeout": [
+      "window.close",
+      "webContents.send",
+      "window.close.prevented"
+    ],
+    "after": [
+      "window.close",
+      "webContents.send",
+      "window.close.prevented",
+      "window.close"
+    ]
+  }
+}

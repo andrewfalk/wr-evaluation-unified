@@ -1,0 +1,144 @@
+{
+  "installNow": {
+    "log": [
+      {
+        "type": "Menu.setApplicationMenu"
+      },
+      {
+        "type": "dialog.showMessageBox",
+        "window": 1,
+        "options": {
+          "type": "info",
+          "buttons": [
+            "나중에",
+            "지금 설치"
+          ],
+          "defaultId": 1,
+          "cancelId": 0,
+          "title": "업데이트 준비됨",
+          "message": "업데이트가 준비되었습니다. 지금 설치하시겠습니까?",
+          "detail": "설치 시 프로그램이 재시작됩니다."
+        },
+        "response": 1
+      },
+      {
+        "type": "Menu.setApplicationMenu"
+      },
+      {
+        "type": "webContents.send",
+        "window": 1,
+        "channel": "app-quit-requested",
+        "args": []
+      },
+      {
+        "type": "autoUpdater.quitAndInstall"
+      }
+    ],
+    "installItem": {
+      "id": "install-update",
+      "label": "업데이트 설치 (재시작)",
+      "enabled": false,
+      "click": "<click>"
+    }
+  },
+  "laterThenMenuThenError": {
+    "log": [
+      {
+        "type": "Menu.setApplicationMenu"
+      },
+      {
+        "type": "dialog.showMessageBox",
+        "window": 1,
+        "options": {
+          "type": "info",
+          "buttons": [
+            "나중에",
+            "지금 설치"
+          ],
+          "defaultId": 1,
+          "cancelId": 0,
+          "title": "업데이트 준비됨",
+          "message": "업데이트가 준비되었습니다. 지금 설치하시겠습니까?",
+          "detail": "설치 시 프로그램이 재시작됩니다."
+        },
+        "response": 0
+      },
+      {
+        "type": "dialog.showMessageBox",
+        "window": 1,
+        "options": {
+          "type": "info",
+          "buttons": [
+            "나중에",
+            "지금 설치"
+          ],
+          "defaultId": 1,
+          "cancelId": 0,
+          "title": "업데이트 준비됨",
+          "message": "업데이트가 준비되었습니다. 지금 설치하시겠습니까?",
+          "detail": "설치 시 프로그램이 재시작됩니다."
+        },
+        "response": 1
+      },
+      {
+        "type": "Menu.setApplicationMenu"
+      },
+      {
+        "type": "webContents.send",
+        "window": 1,
+        "channel": "app-quit-requested",
+        "args": []
+      },
+      {
+        "type": "autoUpdater.quitAndInstall"
+      },
+      {
+        "type": "Menu.setApplicationMenu"
+      }
+    ],
+    "laterItem": {
+      "id": "install-update",
+      "label": "업데이트 설치 (재시작)",
+      "enabled": true,
+      "click": "<click>"
+    },
+    "itemAfterError": {
+      "id": "install-update",
+      "label": "업데이트 설치 (재시작)",
+      "enabled": true,
+      "click": "<click>"
+    }
+  },
+  "draftDeclines": [
+    {
+      "type": "Menu.setApplicationMenu"
+    },
+    {
+      "type": "dialog.showMessageBox",
+      "window": 1,
+      "options": {
+        "type": "warning",
+        "buttons": [
+          "취소",
+          "계속"
+        ],
+        "defaultId": 0,
+        "cancelId": 0,
+        "title": "저장되지 않은 편집 내용",
+        "message": "저장하지 않은 종합소견 편집 내용이 있습니다. 그래도 업데이트를 설치하시겠습니까?",
+        "detail": "계속하면 편집 중인 종합소견 내용은 저장되지 않고 사라집니다."
+      },
+      "response": 0
+    }
+  ],
+  "listenersDetachedOnClose": {
+    "before": {
+      "downloaded": 1,
+      "error": 1
+    },
+    "after": {
+      "downloaded": 0,
+      "error": 0
+    }
+  }
+}

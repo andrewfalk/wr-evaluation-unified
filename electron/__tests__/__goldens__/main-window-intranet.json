@@ -1,0 +1,325 @@
+{
+  "loadLog": [
+    {
+      "type": "app.on",
+      "event": "window-all-closed"
+    },
+    {
+      "type": "app.on",
+      "event": "activate"
+    }
+  ],
+  "startup": [
+    {
+      "type": "session.setProxy",
+      "config": {
+        "mode": "direct"
+      }
+    },
+    {
+      "type": "session.setPermissionRequestHandler"
+    },
+    {
+      "type": "session.setPermissionCheckHandler"
+    },
+    {
+      "type": "cookies.get",
+      "filter": {
+        "url": "https://wr.test:8443",
+        "name": "wr_refresh"
+      }
+    },
+    {
+      "type": "BrowserWindow.new",
+      "window": 1,
+      "options": {
+        "width": 1600,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 768,
+        "webPreferences": {
+          "nodeIntegration": false,
+          "contextIsolation": true,
+          "sandbox": true,
+          "webSecurity": true,
+          "preload": "<repo>/electron/preload-intranet.js"
+        },
+        "icon": "<repo>/public/icon.ico",
+        "title": "근골격계 질환 업무관련성 평가 및 특별진찰 소견서 작성 도우미"
+      }
+    },
+    {
+      "type": "webContents.on",
+      "window": 1,
+      "event": "will-navigate"
+    },
+    {
+      "type": "webContents.on",
+      "window": 1,
+      "event": "will-redirect"
+    },
+    {
+      "type": "webContents.setWindowOpenHandler",
+      "window": 1
+    },
+    {
+      "type": "window.loadURL",
+      "window": 1,
+      "url": "https://wr.test:8443"
+    },
+    {
+      "type": "Menu.setApplicationMenu"
+    },
+    {
+      "type": "audit.initAudit",
+      "apiBaseUrl": "https://wr.test:8443",
+      "hasGetAccessToken": true
+    },
+    {
+      "type": "setInterval",
+      "ms": 300000
+    }
+  ],
+  "guards": {
+    "will-navigate": {
+      "https://wr.test:8443/app": "allowed",
+      "https://example.test/": "blocked",
+      "http://localhost:3000/": "blocked"
+    },
+    "will-redirect": {
+      "https://wr.test:8443/app": "allowed",
+      "https://example.test/": "blocked",
+      "http://localhost:3000/": "blocked"
+    },
+    "windowOpen": {
+      "https://wr.test:8443/app": "allow",
+      "https://example.test/": "deny",
+      "http://localhost:3000/": "deny"
+    }
+  },
+  "menu": [
+    {
+      "label": "파일",
+      "submenu": [
+        {
+          "label": "새로 만들기",
+          "accelerator": "CmdOrCtrl+N",
+          "click": "<click>"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "label": "종료",
+          "accelerator": "CmdOrCtrl+Q",
+          "click": "<click>"
+        }
+      ]
+    },
+    {
+      "label": "평가",
+      "submenu": [
+        {
+          "label": "무릎 (슬관절) 평가",
+          "click": "<click>"
+        },
+        {
+          "label": "척추 (요추) 평가",
+          "click": "<click>"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "label": "통계분석 워크벤치",
+          "enabled": false,
+          "click": "<click>"
+        }
+      ]
+    },
+    {
+      "label": "편집",
+      "submenu": [
+        {
+          "label": "실행 취소",
+          "accelerator": "CmdOrCtrl+Z",
+          "role": "undo"
+        },
+        {
+          "label": "다시 실행",
+          "accelerator": "CmdOrCtrl+Y",
+          "role": "redo"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "label": "잘라내기",
+          "accelerator": "CmdOrCtrl+X",
+          "role": "cut"
+        },
+        {
+          "label": "복사",
+          "accelerator": "CmdOrCtrl+C",
+          "role": "copy"
+        },
+        {
+          "label": "붙여넣기",
+          "accelerator": "CmdOrCtrl+V",
+          "role": "paste"
+        }
+      ]
+    },
+    {
+      "label": "보기",
+      "submenu": [
+        {
+          "label": "새로고침",
+          "accelerator": "CmdOrCtrl+R",
+          "click": "<click>"
+        },
+        {
+          "label": "전체 화면",
+          "accelerator": "F11",
+          "click": "<click>"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "label": "확대",
+          "accelerator": "CmdOrCtrl+Plus",
+          "click": "<click>"
+        },
+        {
+          "label": "축소",
+          "accelerator": "CmdOrCtrl+-",
+          "click": "<click>"
+        },
+        {
+          "label": "기본 크기",
+          "accelerator": "CmdOrCtrl+0",
+          "click": "<click>"
+        }
+      ]
+    },
+    {
+      "label": "도움말",
+      "submenu": [
+        {
+          "id": "update-status",
+          "label": "업데이트 상태",
+          "enabled": false,
+          "visible": false
+        },
+        {
+          "id": "install-update",
+          "label": "업데이트 설치 (재시작)",
+          "enabled": false,
+          "click": "<click>"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "label": "버전 정보",
+          "click": "<click>"
+        }
+      ]
+    }
+  ],
+  "menuClicks": {
+    "파일 > 새로 만들기": [
+      {
+        "type": "webContents.send",
+        "window": 1,
+        "channel": "menu-new",
+        "args": []
+      }
+    ],
+    "평가 > 무릎 (슬관절) 평가": [
+      {
+        "type": "webContents.send",
+        "window": 1,
+        "channel": "goto-module",
+        "args": [
+          "knee"
+        ]
+      }
+    ],
+    "평가 > 척추 (요추) 평가": [
+      {
+        "type": "webContents.send",
+        "window": 1,
+        "channel": "goto-module",
+        "args": [
+          "spine"
+        ]
+      }
+    ],
+    "평가 > 통계분석 워크벤치": [
+      {
+        "type": "webContents.send",
+        "window": 1,
+        "channel": "open-statistics",
+        "args": []
+      }
+    ],
+    "보기 > 새로고침": [
+      {
+        "type": "window.reload",
+        "window": 1
+      }
+    ],
+    "보기 > 전체 화면": [
+      {
+        "type": "window.setFullScreen",
+        "window": 1,
+        "value": true
+      }
+    ],
+    "보기 > 확대": [
+      {
+        "type": "webContents.setZoomLevel",
+        "window": 1,
+        "level": 0.5
+      }
+    ],
+    "보기 > 축소": [
+      {
+        "type": "webContents.setZoomLevel",
+        "window": 1,
+        "level": 0
+      }
+    ],
+    "보기 > 기본 크기": [
+      {
+        "type": "webContents.setZoomLevel",
+        "window": 1,
+        "level": 0
+      }
+    ],
+    "도움말 > 버전 정보": [
+      {
+        "type": "dialog.showMessageBox",
+        "window": 1,
+        "options": {
+          "type": "info",
+          "title": "버전 정보",
+          "message": "근골격계 질환 업무관련성 평가 및 특별진찰 소견서 작성 도우미",
+          "detail": "버전: 0.0.0-harness\n\n직업환경의학 전문의를 위한 통합 평가 도구\n(무릎/척추 평가 지원)"
+        },
+        "response": 0
+      }
+    ]
+  },
+  "accessToken": [
+    {
+      "type": "audit.tryRegister"
+    },
+    {
+      "type": "audit.tryRegister"
+    }
+  ],
+  "activateWithWindow": []
+}
