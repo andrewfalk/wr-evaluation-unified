@@ -197,7 +197,7 @@ Get-Content "$upd\update-policy.json"                                   # → {"
 **켠 뒤 확인** — 시범 PC의 설치본을 끝냈다가 다시 실행하고, 그 PC에서:
 
 ```powershell
-Get-Content "$env:APPDATA\wr-evaluation-unified\updater.log" -Tail 3
+Get-Content "$env:APPDATA\wr-evaluation-unified\updater.log" | Select-Object -Last 3     # Windows 7 기본 PowerShell 2.0에서도 된다
 ```
 
 → 방금 시각의 `[updater] checking-for-update`와 `[updater] update-not-available`(시범 PC는 이미 7.3.4)이 있어야 한다. **새 줄이 없으면 스위치가 꺼진 것으로 읽히고 있다** — 파일 내용·BOM을 다시 본다.
