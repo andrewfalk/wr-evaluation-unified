@@ -1,4 +1,8 @@
 extends: electron-builder.base.yml
+# 빌드 타깃은 패키지 메타로 싣는다(REFACTORING_ROADMAP Phase 3 E5, P3-14) — 패키지된 앱은 이 값만 따른다.
+# 설치 파일 이름은 기본값("${productName} Setup ${version}.${ext}") 그대로 — 업데이트 피드와 export-offline-package.ps1이 쓴다.
+extraMetadata:
+  buildTarget: intranet
 publish:
   provider: generic
   url: https://wr.hospital.local:8443/updates

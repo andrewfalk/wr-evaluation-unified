@@ -24,18 +24,18 @@
     "build:electron": "vite build --outDir dist/electron",
     "preview": "vite preview",
     "capture:ui": "node scripts/ui-capture/capture.mjs",
-    "preelectron:dev": "node scripts/prebuild-shared.mjs && node scripts/prebuild-analytics-core.mjs && node scripts/set-build-target.mjs standalone",
-    "electron:dev": "npm run build:emr-helper && vite build --outDir dist/electron && electron .",
-    "preelectron:dev:intranet": "node scripts/prebuild-shared.mjs && node scripts/prebuild-analytics-core.mjs && node scripts/set-build-target.mjs intranet",
-    "electron:dev:intranet": "npm run build:emr-helper && electron .",
-    "preelectron:build": "node scripts/prebuild-shared.mjs && node scripts/set-build-target.mjs standalone",
-    "electron:build": "npm run build:emr-helper && npm run build:electron && electron-builder",
-    "preelectron:build:win32": "node scripts/set-build-target.mjs standalone",
-    "electron:build:win32": "npm run build:emr-helper && npm run build:electron && electron-builder --win --ia32",
-    "preelectron:build:win64": "node scripts/set-build-target.mjs standalone",
-    "electron:build:win64": "npm run build:emr-helper && npm run build:electron && electron-builder --win --x64",
-    "electron:build:standalone": "node scripts/set-build-target.mjs standalone && npm run build:emr-helper && npm run build:electron && electron-builder",
-    "electron:build:intranet": "node scripts/set-build-target.mjs intranet && npm run build:emr-helper && npm run build:electron && electron-builder --config electron-builder.intranet.yml",
+    "preelectron:dev": "node scripts/prebuild-shared.mjs && node scripts/prebuild-analytics-core.mjs",
+    "electron:dev": "npm run build:emr-helper && vite build --outDir dist/electron && node scripts/electron-dev.mjs standalone",
+    "preelectron:dev:intranet": "node scripts/prebuild-shared.mjs && node scripts/prebuild-analytics-core.mjs",
+    "electron:dev:intranet": "npm run build:emr-helper && node scripts/electron-dev.mjs intranet",
+    "preelectron:build": "node scripts/prebuild-shared.mjs",
+    "electron:build": "npm run build:emr-helper && npm run build:electron && electron-builder --config electron-builder.standalone.yml",
+    "preelectron:build:win32": "node scripts/prebuild-shared.mjs",
+    "electron:build:win32": "npm run build:emr-helper && npm run build:electron && electron-builder --config electron-builder.standalone.yml --win --ia32",
+    "preelectron:build:win64": "node scripts/prebuild-shared.mjs",
+    "electron:build:win64": "npm run build:emr-helper && npm run build:electron && electron-builder --config electron-builder.standalone.yml --win --x64",
+    "electron:build:standalone": "node scripts/prebuild-shared.mjs && npm run build:emr-helper && npm run build:electron && electron-builder --config electron-builder.standalone.yml",
+    "electron:build:intranet": "node scripts/prebuild-shared.mjs && npm run build:emr-helper && npm run build:electron && electron-builder --config electron-builder.intranet.yml",
     "prevideo:validate-report": "node scripts/prebuild-shared.mjs",
     "video:validate-report": "node scripts/videoValidateReport.mjs",
     "video:annotations-from-csv": "node scripts/b2AnnotationsFromCsv.mjs",
@@ -104,6 +104,6 @@
     "vitest": "^1.6.0"
   },
   "build": {
-    "extends": "electron-builder.base.yml"
+    "extends": "electron-builder.standalone.yml"
   }
 }

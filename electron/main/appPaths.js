@@ -15,6 +15,4 @@ module.exports = {
   STANDALONE_INDEX_HTML: path.join(ELECTRON_DIR, '../dist/electron/index.html'),
   // EmrHelper.exe — 개발 실행(bin/Release). 패키지된 앱은 process.resourcesPath 아래(extraResources)
   DEV_EMR_HELPER_EXE: path.join(ELECTRON_DIR, 'emr-helper', 'bin', 'Release', 'EmrHelper.exe'),
-  // scripts/set-build-target.mjs가 쓰는 빌드 타깃 파일
-  BUILD_TARGET_FILE: path.join(ELECTRON_DIR, 'build-target.json'),
 };

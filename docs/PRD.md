@@ -41,7 +41,7 @@
 | **Electron Standalone** | 단일 PC 임상 사용, 인터넷 불가 환경 | 사용자 데이터 디렉터리 파일 | 없음 |
 | **Electron Intranet** | 병원 인트라넷, 다중 사용자 | 서버 PostgreSQL | JWT + Device 등록 |
 
-빌드 타깃은 `electron/build-target.json` (`standalone` | `intranet`)으로 분기되며, `npm run electron:build` / `npm run electron:build:intranet`로 각각 빌드한다.
+빌드 타깃은 설치본에 실리는 빌드 메타(`electron-builder.standalone.yml` / `electron-builder.intranet.yml`의 `extraMetadata.buildTarget` — 패키지된 앱은 이 값만 따른다)로 분기되며, `npm run electron:build` / `npm run electron:build:intranet`로 각각 빌드한다(독립형 설치 파일은 `… Standalone Setup <버전>.exe`, 인트라넷은 `… Setup <버전>.exe`). 개발 실행은 `npm run electron:dev` / `electron:dev:intranet`(환경변수 `WR_BUILD_TARGET`).
 
 > **운영 환경 참고 (v5.1.0 이후):** 인트라넷 배포 시 Caddy 호스트 포트는 **8080/8443** (컨테이너 내부 80/443은 그대로). `CORS_ORIGINS` 환경변수에 `:8443` 포함 필요. 방화벽 인바운드 8080/8443 허용.
 
@@ -1061,7 +1061,6 @@ electron/
 ├── main.js                              # Electron 메인 프로세스
 ├── preload-standalone.js                # standalone 빌드 preload
 ├── preload-intranet.js                  # intranet 빌드 preload (device 등록, 감사 서명) — v5.0.0
-├── build-target.json                    # standalone | intranet 분기 설정 — v5.0.0
 ├── audit.js                             # Ed25519 device 키페어 + 감사 서명 — v5.0.0
 ├── auditQueue.js                        # 디스크 큐 (전송 실패 백업) — v5.0.0
 ├── migrationGate.js, migrationDataReader.js   # standalone → intranet 마이그레이션 — v5.0.0
@@ -1112,7 +1111,7 @@ scripts/                                 # 운영 자동화
 ├── export-offline-package.ps1           # 오프라인 패키지 생성
 ├── import-images.ps1 / .sh              # docker load 일괄
 ├── install-prod.ps1                     # Windows 자동 설치
-├── set-build-target.mjs                 # standalone/intranet 빌드 토글
+├── electron-dev.mjs                     # 개발 실행(타깃을 WR_BUILD_TARGET으로) — 빌드 타깃은 빌드 메타(Phase 3 P3-14)
 ├── prebuild-shared.mjs, prebuild-analytics-core.mjs   # @wr/contracts·@wr/analytics-core 선빌드 (v7.0.0)
 ├── verify-browser-compat.mjs            # 브라우저 하한(Chrome 108) 초과 기능 검사 (P0-5, 이전 verify-chart-compat.mjs)
 └── verify-csp.mjs

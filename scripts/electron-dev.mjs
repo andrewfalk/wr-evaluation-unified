@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+// scripts/electron-dev.mjs — 개발 실행(`electron .`)을 타깃을 정해 띄운다(REFACTORING_ROADMAP Phase 3 E5, P3-14).
+//
+//   node scripts/electron-dev.mjs standalone|intranet [electron 인자…]
+//   (npm run electron:dev / electron:dev:intranet이 부른다)
+//
+// 개발 실행의 타깃은 환경변수 WR_BUILD_TARGET 하나로 정한다 — 예전처럼 electron/build-target.json을 쓰지 않는다
+// (패키지된 설치본은 빌드 메타만 따른다: electron/main/buildTarget.js). 인트라넷 주소는 WR_INTRANET_URL을 그대로 넘긴다.
+// 이 PC에 설치본이 깔려 있으면 같은 userData를 쓰게 되므로, 설치본 데이터와 섞지 않으려면 `--user-data-dir=<빈 폴더>`를 넘긴다.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const [target, ...electronArgs] = process.argv.slice(2);
+if (target !== 'standalone' && target !== 'intranet') {
+  console.error('사용: node scripts/electron-dev.mjs standalone|intranet [electron 인자…]');
+  process.exit(2);
+}
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const electronBinary = createRequire(import.meta.url)('electron'); // npm의 electron 패키지는 실행 파일 경로를 내보낸다
+const child = spawn(electronBinary, ['.', ...electronArgs], {
+  cwd: repo,
+  stdio: 'inherit',
+  env: { ...process.env, WR_BUILD_TARGET: target },
+});
+child.on('exit', (code, signal) => process.exit(signal ? 1 : (code ?? 0)));

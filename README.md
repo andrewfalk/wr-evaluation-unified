@@ -59,7 +59,7 @@ npm run build:web         # 웹 빌드 → dist/web/
 ```bash
 npm run build:electron               # Electron 빌드 → dist/electron/
 npm run electron:dev                 # Electron 개발 실행 (standalone)
-npm run electron:build               # Electron 패키징 (standalone, NSIS)
+npm run electron:build               # Electron 패키징 (standalone, NSIS — "… Standalone Setup <버전>.exe")
 ```
 
 ### 인트라넷 모드 (서버 + 다중 클라이언트)
@@ -450,7 +450,7 @@ wr-evaluation-unified/
 │   ├── export-offline-package.ps1      # 오프라인 패키지 생성 (v5.0.0 신규)
 │   ├── import-images.ps1 / .sh         # docker load 일괄
 │   ├── install-prod.ps1                # Windows 자동 설치
-│   ├── set-build-target.mjs            # standalone/intranet 빌드 타깃 토글
+│   ├── electron-dev.mjs                # Electron 개발 실행(타깃을 WR_BUILD_TARGET으로)
 │   ├── verify-csp.mjs                  # CSP 헤더 검증
 │   ├── prebuild-shared.mjs, prebuild-analytics-core.mjs  # @wr/contracts·@wr/analytics-core 선빌드
 │   ├── verify-browser-compat.mjs       # 브라우저 하한(Chrome 108) 초과 기능 검사 — npm run check 포함
@@ -473,7 +473,7 @@ wr-evaluation-unified/
 │   ├── auditQueue.js                   # 감사 로그 디스크 큐
 │   ├── migrationGate.js                # 인트라넷 모드 첫 진입 시 마이그레이션 게이트
 │   ├── migrationDataReader.js          # standalone 데이터 → 서버 마이그레이션
-│   ├── paths.js, build-target.json
+│   ├── paths.js
 │   └── emr-helper/                     # EMR 자동화 (C#)
 │
 ├── src/                                # 프론트엔드 (React)
