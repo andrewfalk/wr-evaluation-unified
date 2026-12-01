@@ -3,6 +3,9 @@ extends: electron-builder.base.yml
 # 설치 파일 이름은 기본값("${productName} Setup ${version}.${ext}") 그대로 — 업데이트 피드와 export-offline-package.ps1이 쓴다.
 extraMetadata:
   buildTarget: intranet
+# 인트라넷 셸은 화면을 서버에서 불러온다(loadURL) — 화면 묶음 dist/electron은 싣지 않는다(P3-15).
+files:
+  - "!dist/electron/**/*"
 publish:
   provider: generic
   url: https://wr.hospital.local:8443/updates

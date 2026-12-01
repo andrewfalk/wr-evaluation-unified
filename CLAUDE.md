@@ -19,6 +19,8 @@ npm run verify:secrets   # gitleaks로 git 이력 검사(Docker, 약 30초) — 
 npm run typecheck        # 루트 + 클라이언트 TS(strict) + 클라이언트 JS(완화 checkJs)
 npm run build:web        # → dist/web/        (build:electron → dist/electron/)
 npm run electron:dev     # 독립형 Electron 개발 실행 (인트라넷 셸은 electron:dev:intranet)
+npm run verify:asar      # 설치본 asar 내용 검사(두 타깃 --dir 빌드, release/ 밖) — 패키징·의존성을 바꾼 PR에서
+npm run verify:electron-smoke  # 두 타깃 개발 실행 기동 스모크(Playwright) — electron/ 메인 프로세스를 바꾼 PR에서
 ```
 
 서버 스크립트는 `server/package.json`(`dev`·`migrate`·`seed:admin`·`retention` 등), 그 밖의 스크립트는 루트 `package.json`을 본다.
