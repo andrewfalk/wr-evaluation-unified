@@ -78,7 +78,9 @@ wr-evaluation-unified-5.0.1-intranet/    ← 이 디렉터리가 compose 실행 
 │   ├── INTRANET_DEPLOYMENT.md           # 인증서/HTTPS 상세
 │   ├── BACKUP_RESTORE.md                # 백업·복구 상세
 │   ├── OPERATIONS_RUNBOOK.md            # 운영 런북
-│   └── PRODUCTION_RELEASE_PLAN.md       # 릴리즈 절차서
+│   ├── PRODUCTION_RELEASE_PLAN.md       # 릴리즈 절차서
+│   ├── BACKUP_EXPORT_OPS.md             # 백업 반출(Windows 스크립트 2종) 운영
+│   └── AUDIT_LOG_ACTIONS.md             # 감사 기록 동작·표시의 뜻
 │
 │  ── Electron 클라이언트 설치 파일 ─────────────────────────────────────────
 ├── electron/
@@ -1101,6 +1103,8 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 - `docs/BACKUP_RESTORE.md` — 백업·복구 상세
 - `docs/OPERATIONS_RUNBOOK.md` — 운영 중 발생하는 일반적인 문제
 - `docs/PRODUCTION_RELEASE_PLAN.md` — 릴리즈 및 업그레이드 절차
+- `docs/BACKUP_EXPORT_OPS.md` — 백업 반출 스크립트(`export-backup-snapshot.ps1`·`register-backup-export-task.ps1`) 운영
+- `docs/AUDIT_LOG_ACTIONS.md` — 감사 기록 동작과 표시의 뜻
 - `docs/UPDATE_<버전>.md` — 이미 운영 중인 서버를 새 버전으로 올리는 절차(v7.0.0: `UPDATE_7.0.0.md`)
 
 ---

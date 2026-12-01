@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -120,5 +120,42 @@ describe('export-offline-package.ps1 — 서버 전용 export(-AllowMissingElect
     const sign = indexOfOrFail('Invoke-UpdateFeedSigning\n', preflight);
     const elseMissing = indexOfOrFail('} elseif ($AllowMissingElectronInstaller) {', preflight);
     expect(sign).toBeLessThan(elseMissing);
+  });
+});
+
+// E7 잔여(REFACTORING_ROADMAP Phase 3 P3-17) — 패키지에 넣는 운영 문서 목록(`$docFiles`)이 저장소와 맞는지.
+describe('export-offline-package.ps1 — 운영 문서 목록', () => {
+  const DOCS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'docs');
+  // 목록에 넣지 않는 문서: 버전별 안내서(그 릴리스의 UPDATE_<버전>.md만 따로 넣는다)와 제품 요구 문서(운영 절차가 아니다).
+  const NOT_PACKAGED = [/^UPDATE_[\d.]+\.md$/, /^PRD\.md$/];
+  const docFiles = () => {
+    const block = SCRIPT.match(/\$docFiles = @\(([\s\S]*?)\n\)/)?.[1];
+    if (!block) throw new Error('$docFiles 목록을 찾지 못했다');
+    return [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  };
+  const staticDocs = () => docFiles().filter((f) => !f.includes('$'));
+
+  it('목록은 그 릴리스의 안내서(UPDATE_$Version.md)와 정적 운영 문서로 이뤄진다', () => {
+    expect(docFiles()).toContain('UPDATE_$Version.md');
+    expect(staticDocs()).toEqual(expect.arrayContaining(['BACKUP_EXPORT_OPS.md', 'AUDIT_LOG_ACTIONS.md']));
+  });
+
+  it('목록의 정적 문서는 모두 저장소 docs/에 있다', () => {
+    for (const f of staticDocs()) expect(existsSync(path.join(DOCS_DIR, f)), f).toBe(true);
+  });
+
+  it('목록 문서가 직접 링크하는 운영 문서는 목록 안에 있다(버전별 안내서·PRD는 예외)', () => {
+    const listed = new Set(staticDocs());
+    const missing = [];
+    for (const f of listed) {
+      const text = readFileSync(path.join(DOCS_DIR, f), 'utf8');
+      for (const [, target] of text.matchAll(/\]\(([^)#\s]+\.md)(?:#[^)]*)?\)/g)) {
+        if (/^[a-z]+:\/\//i.test(target)) continue;
+        const name = path.posix.basename(target);
+        if (NOT_PACKAGED.some((re) => re.test(name))) continue;
+        if (!listed.has(name)) missing.push(`${f} → ${target}`);
+      }
+    }
+    expect(missing).toEqual([]);
   });
 });
