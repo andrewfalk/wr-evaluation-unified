@@ -465,7 +465,8 @@ wr-evaluation-unified/
 │       └── index.ts
 │
 ├── electron/                           # standalone/intranet Electron 데스크톱
-│   ├── main.js                         # 메인 프로세스
+│   ├── main.js                         # 메인 프로세스 시작부(창·IPC·업데이트는 main/ 아래)
+│   ├── main/                           # buildTarget·state·appPaths·windows·menu·lifecycle·updater, ipc/·emr/·fs/·legacyImport/
 │   ├── preload-standalone.js           # standalone 빌드용 preload
 │   ├── preload-intranet.js             # intranet 빌드용 preload (device 등록 IPC 등)
 │   ├── audit.js                        # device 키페어 + Ed25519 서명

@@ -61,7 +61,7 @@ graph TB
     end
 
     subgraph ELECTRON["Electron Desktop"]
-        MAIN["main.js / IPC<br/>(17)"]
+        MAIN["main.js + main/** / IPC"]
         EMR["EmrHelper.cs<br/>(45)"]
     end
 

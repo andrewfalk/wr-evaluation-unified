@@ -36,7 +36,7 @@ shared/contracts/         # @wr/contracts — 클라이언트·서버 공유 zod
 server/src/routes/        # 인트라넷 서버 라우터 (통계는 server/src/stats/)
 server/migrations/        # DB 마이그레이션
 services/stats-engine/    # 통계 Python 엔진
-electron/                 # main.js + preload 2종 + emr-helper/
+electron/                 # main.js(시작부) + main/**(창·메뉴·IPC 묶음·업데이터) + preload 2종 + emr-helper/
 api/analyze.js            # Vercel 서버리스(AI 프록시)
 ```
 
