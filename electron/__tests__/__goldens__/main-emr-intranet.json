@@ -1,0 +1,1384 @@
+{
+  "success": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": true,
+          "message": "ok",
+          "filled": 3
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 1
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "success",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca",
+            "extra": {
+              "source": "edited"
+            }
+          },
+          "context": {
+            "harnessContext": 1
+          }
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": true,
+          "message": "ok",
+          "filled": 3
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 2
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "success",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 2
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": true,
+          "message": "ok",
+          "filled": 3
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 3
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_consultation",
+            "outcome": "success"
+          },
+          "context": {
+            "harnessContext": 3
+          }
+        }
+      ]
+    }
+  },
+  "helperFailure": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EMR 창을 찾지 못했습니다",
+          "candidateWindows": [
+            "w1"
+          ],
+          "debugSummary": "s"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 1
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 1
+          }
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EMR 창을 찾지 못했습니다",
+          "candidateWindows": [
+            "w1"
+          ],
+          "debugSummary": "s"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 2
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 2
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EMR 창을 찾지 못했습니다",
+          "candidateWindows": [
+            "w1"
+          ],
+          "debugSummary": "s"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 3
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_consultation",
+            "outcome": "failure"
+          },
+          "context": {
+            "harnessContext": 3
+          }
+        }
+      ]
+    }
+  },
+  "timeout": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper timeout (15s)",
+          "errorCode": null
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 1
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 1
+          }
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper timeout (120s)",
+          "errorCode": null
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 2
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 2
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper timeout (15s)",
+          "errorCode": null
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 3
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_consultation",
+            "outcome": "failure"
+          },
+          "context": {
+            "harnessContext": 3
+          }
+        }
+      ]
+    }
+  },
+  "timeoutWithOutput": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "partial"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 1
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 1
+          }
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "partial"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 2
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 2
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "partial"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 3
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_consultation",
+            "outcome": "failure"
+          },
+          "context": {
+            "harnessContext": 3
+          }
+        }
+      ]
+    }
+  },
+  "parseError": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper response parse error",
+          "rawStdout": "not json",
+          "rawStderr": "warn line",
+          "errorCode": null
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 1
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 1
+          }
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper response parse error",
+          "rawStdout": "not json",
+          "rawStderr": "warn line"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 2
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 2
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper response parse error",
+          "rawStdout": "not json",
+          "rawStderr": "warn line"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 3
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_consultation",
+            "outcome": "failure"
+          },
+          "context": {
+            "harnessContext": 3
+          }
+        }
+      ]
+    }
+  },
+  "startupError": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "spawn UNKNOWN",
+          "rawStderr": "cannot start",
+          "errorCode": "UNKNOWN"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 1
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 1
+          }
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "spawn UNKNOWN",
+          "rawStderr": "cannot start",
+          "errorCode": "UNKNOWN"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 2
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 2
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "spawn UNKNOWN",
+          "rawStderr": "cannot start",
+          "errorCode": "UNKNOWN"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 3
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_consultation",
+            "outcome": "failure"
+          },
+          "context": {
+            "harnessContext": 3
+          }
+        }
+      ]
+    }
+  },
+  "noOutputWithStderr": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "only stderr",
+          "rawStderr": "only stderr"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 1
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 1
+          }
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "only stderr"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 2
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 2
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "only stderr"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 3
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_consultation",
+            "outcome": "failure"
+          },
+          "context": {
+            "harnessContext": 3
+          }
+        }
+      ]
+    }
+  },
+  "noOutput": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper returned no output"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 1
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+            }
+          ]
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 1
+          }
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper returned no output"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 2
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "T-0001",
+            "--injury-date",
+            "2026-01-15"
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 2
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper returned no output"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 3
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-consultation"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_consultation",
+            "outcome": "failure"
+          },
+          "context": {
+            "harnessContext": 3
+          }
+        }
+      ]
+    }
+  },
+  "helperMissing": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper.exe not found: <resources>/emr-helper/EmrHelper.exe"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 1
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 1
+          }
+        }
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper.exe not found: <resources>/emr-helper/EmrHelper.exe"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 2
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "failure",
+            "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca"
+          },
+          "context": {
+            "harnessContext": 2
+          }
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EmrHelper.exe not found: <resources>/emr-helper/EmrHelper.exe"
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 3
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_consultation",
+            "outcome": "failure"
+          },
+          "context": {
+            "harnessContext": 3
+          }
+        }
+      ]
+    }
+  },
+  "emptyPatientNo": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": true,
+          "message": "ok",
+          "filled": 3
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 1
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--json",
+            "<tmp>/emr-inject-<time>.json"
+          ],
+          "options": {
+            "timeout": 15000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          },
+          "argFiles": [
+            {
+              "path": "<tmp>/emr-inject-<time>.json",
+              "content": "{\"diagnosis\":\"번호 없음\"}"
+            }
+          ]
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "success"
+          },
+          "context": {
+            "harnessContext": 1
+          }
+        }
+      ],
+      "argFilesRemainAfterCall": [
+        false
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": true,
+          "message": "ok",
+          "filled": 3
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.captureAuditContext",
+          "context": 2
+        },
+        {
+          "type": "child_process.execFile",
+          "file": "<resources>/emr-helper/EmrHelper.exe",
+          "args": [
+            "--extract-record",
+            "",
+            "--injury-date",
+            ""
+          ],
+          "options": {
+            "timeout": 120000,
+            "windowsHide": true,
+            "encoding": "utf-8"
+          }
+        },
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "success"
+          },
+          "context": {
+            "harnessContext": 2
+          }
+        }
+      ]
+    }
+  },
+  "unknownSourceMarker": {
+    "result": {
+      "value": {
+        "success": true,
+        "message": "ok",
+        "filled": 3
+      }
+    },
+    "log": [
+      {
+        "type": "audit.getEmrGate"
+      },
+      {
+        "type": "audit.captureAuditContext",
+        "context": 3
+      },
+      {
+        "type": "child_process.execFile",
+        "file": "<resources>/emr-helper/EmrHelper.exe",
+        "args": [
+          "--json",
+          "<tmp>/emr-inject-<time>.json"
+        ],
+        "options": {
+          "timeout": 15000,
+          "windowsHide": true,
+          "encoding": "utf-8"
+        },
+        "argFiles": [
+          {
+            "path": "<tmp>/emr-inject-<time>.json",
+            "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
+          }
+        ]
+      },
+      {
+        "type": "audit.recordAudit",
+        "entry": {
+          "action": "emr_inject",
+          "outcome": "success",
+          "targetId": "c6d8b0b26586d0a3bde0df516336fba4a556cf8fd57f7423a7e185aaf1217eca",
+          "extra": {
+            "source": "auto"
+          }
+        },
+        "context": {
+          "harnessContext": 3
+        }
+      }
+    ],
+    "argFilesRemainAfterCall": [
+      false
+    ]
+  },
+  "notWindows": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EMR direct input is Windows-only."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "EMR extraction is Windows-only."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "EMR extraction is Windows-only."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    }
+  }
+}

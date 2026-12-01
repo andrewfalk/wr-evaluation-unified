@@ -1,0 +1,328 @@
+{
+  "originRejected": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EMR access denied: sender origin not allowed."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_inject",
+            "outcome": "failure",
+            "extra": {
+              "reason": "origin_rejected"
+            }
+          },
+          "context": null
+        }
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "EMR access denied: sender origin not allowed."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_record",
+            "outcome": "failure",
+            "extra": {
+              "reason": "origin_rejected"
+            }
+          },
+          "context": null
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "EMR access denied: sender origin not allowed."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.recordAudit",
+          "entry": {
+            "action": "emr_extract_consultation",
+            "outcome": "failure",
+            "extra": {
+              "reason": "origin_rejected"
+            }
+          },
+          "context": null
+        }
+      ]
+    }
+  },
+  "registrarRejected": {
+    "result": {
+      "thrown": "IPC sender not allowed"
+    },
+    "log": []
+  },
+  "gate_pending": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "이 PC의 EMR 접근이 관리자 승인 대기 중입니다."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "이 PC의 EMR 접근이 관리자 승인 대기 중입니다."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "이 PC의 EMR 접근이 관리자 승인 대기 중입니다."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    }
+  },
+  "gate_revoked": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "이 PC의 EMR 접근이 해지되었습니다. 관리자에게 문의하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "이 PC의 EMR 접근이 해지되었습니다. 관리자에게 문의하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "이 PC의 EMR 접근이 해지되었습니다. 관리자에게 문의하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    }
+  },
+  "gate_other_org": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "이 PC는 다른 기관에 등록되어 있어 EMR 연동을 사용할 수 없습니다."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "이 PC는 다른 기관에 등록되어 있어 EMR 연동을 사용할 수 없습니다."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "이 PC는 다른 기관에 등록되어 있어 EMR 연동을 사용할 수 없습니다."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    }
+  },
+  "gate_org_unconfirmed": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "이 PC의 EMR 장치 승인을 확인하는 중입니다. 잠시 후 다시 시도하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.tryRegister"
+        }
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "이 PC의 EMR 장치 승인을 확인하는 중입니다. 잠시 후 다시 시도하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.tryRegister"
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "이 PC의 EMR 장치 승인을 확인하는 중입니다. 잠시 후 다시 시도하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        },
+        {
+          "type": "audit.tryRegister"
+        }
+      ]
+    }
+  },
+  "gate_unregistered": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EMR 장치 등록이 필요합니다. 관리자에게 문의하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "EMR 장치 등록이 필요합니다. 관리자에게 문의하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "EMR 장치 등록이 필요합니다. 관리자에게 문의하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    }
+  },
+  "gate_something_new": {
+    "inject": {
+      "result": {
+        "value": {
+          "success": false,
+          "message": "EMR 장치 등록이 필요합니다. 관리자에게 문의하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractRecord": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "EMR 장치 등록이 필요합니다. 관리자에게 문의하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    },
+    "extractConsultation": {
+      "result": {
+        "value": {
+          "success": false,
+          "error": "EMR 장치 등록이 필요합니다. 관리자에게 문의하세요."
+        }
+      },
+      "log": [
+        {
+          "type": "audit.getEmrGate"
+        }
+      ]
+    }
+  }
+}
