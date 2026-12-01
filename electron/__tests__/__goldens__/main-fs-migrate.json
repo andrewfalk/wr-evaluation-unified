@@ -1,0 +1,165 @@
+{
+  "noAutoSave": [
+    {
+      "step": "fs-migrate",
+      "channel": "fs-migrate",
+      "result": {
+        "value": {
+          "migrated": true
+        }
+      },
+      "disk": {
+        "wr-eval-data/index.json": [],
+        "wr-eval-data/patients": "<dir>",
+        "wr-eval-data/saved": "<dir>",
+        "wr-eval-data/settings.json": {
+          "theme": "dark"
+        }
+      }
+    },
+    {
+      "step": "fs-load-all-patients",
+      "channel": "fs-load-all-patients",
+      "result": {
+        "value": []
+      },
+      "disk": "변화 없음"
+    }
+  ],
+  "empty": [
+    {
+      "step": "fs-migrate",
+      "channel": "fs-migrate",
+      "result": {
+        "value": {
+          "migrated": true
+        }
+      },
+      "disk": {
+        "wr-eval-data/index.json": [],
+        "wr-eval-data/patients": "<dir>",
+        "wr-eval-data/saved": "<dir>"
+      }
+    }
+  ],
+  "badIdStopsMidway": [
+    {
+      "step": "fs-migrate",
+      "channel": "fs-migrate",
+      "result": {
+        "thrown": "Invalid id: bad id"
+      },
+      "disk": {
+        "wr-eval-data/patients/p-1.json": {
+          "id": "p-1",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-02T00:00:00.000Z",
+          "data": {
+            "shared": {
+              "name": "시험환자1"
+            },
+            "modules": {},
+            "activeModules": []
+          }
+        },
+        "wr-eval-data/saved/s-1.json": {
+          "id": "s-1",
+          "name": "저장본 s-1",
+          "savedAt": "2026-02-01T00:00:00.000Z",
+          "patients": [
+            {
+              "id": "p-1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z",
+              "data": {
+                "shared": {
+                  "name": "시험환자1"
+                },
+                "modules": {},
+                "activeModules": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "멈춘 뒤 다시 이전(index.json이 없으므로 다시 시도한다)",
+      "channel": "fs-migrate",
+      "result": {
+        "value": {
+          "migrated": true
+        }
+      },
+      "disk": {
+        "wr-eval-data/autosave.json": {
+          "patients": [
+            {
+              "id": "p-2",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z",
+              "data": {
+                "shared": {
+                  "name": "시험환자2"
+                },
+                "modules": {},
+                "activeModules": []
+              }
+            }
+          ]
+        },
+        "wr-eval-data/index.json": [
+          {
+            "id": "p-2",
+            "name": "시험환자2",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z"
+          }
+        ],
+        "wr-eval-data/patients/p-1.json": {
+          "id": "p-1",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-02T00:00:00.000Z",
+          "data": {
+            "shared": {
+              "name": "시험환자1"
+            },
+            "modules": {},
+            "activeModules": []
+          }
+        },
+        "wr-eval-data/patients/p-2.json": {
+          "id": "p-2",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-02T00:00:00.000Z",
+          "data": {
+            "shared": {
+              "name": "시험환자2"
+            },
+            "modules": {},
+            "activeModules": []
+          }
+        },
+        "wr-eval-data/saved/s-1.json": {
+          "id": "s-1",
+          "name": "저장본 s-1",
+          "savedAt": "2026-02-01T00:00:00.000Z",
+          "patients": [
+            {
+              "id": "p-1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z",
+              "data": {
+                "shared": {
+                  "name": "시험환자1"
+                },
+                "modules": {},
+                "activeModules": []
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
