@@ -1,14 +1,11 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog, net, session } = require('electron');
-const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const crypto = require('crypto');
 const audit = require('./audit');
 const { getDataPaths } = require('./paths');
 const { readMigrationSnapshot } = require('./migrationDataReader');
 const { evaluateMigrationGate } = require('./migrationGate');
-const { splitInjectPayload } = require('./emrPayload');
 const { decideExitAction, decideUpdatePromptAction, withExitFlowMutex, installAfterLogout } = require('./exitFlow');
 const {
   resolveUpdateChannel, buildUpdateFeedConfig, shouldCheckForUpdates,
@@ -34,6 +31,7 @@ const appPaths = require('./main/appPaths');
 const { createIpc } = require('./main/ipc');
 const { registerLegacyImportIpc } = require('./main/ipc/legacyImport');
 const { registerFsIpc } = require('./main/ipc/fs');
+const { registerEmrIpc } = require('./main/ipc/emr');
 
 // 빌드 타깃·인트라넷 주소·허용 origin은 electron/main/buildTarget.js, 묶음 사이의 공유 상태는 electron/main/state.js,
 // 셸이 쓰는 파일 경로는 electron/main/appPaths.js(REFACTORING_ROADMAP Phase 3 P3-05).
@@ -802,221 +800,8 @@ ipc.handle('migration-load-local-data', async (event) => {
   }
 });
 
-// EmrHelper.exe 경로 해석 (개발: bin/Release, 패키징: extraResources)
-function getHelperExe() {
-  const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
-  return isDev
-    ? appPaths.DEV_EMR_HELPER_EXE
-    : path.join(process.resourcesPath, 'emr-helper', 'EmrHelper.exe');
-}
-
-// EmrHelper 실행 공통 래퍼 (args: string[], timeoutMs: number)
-function runHelper(args, timeoutMs = 15000) {
-  const helperExe = getHelperExe();
-  if (!fs.existsSync(helperExe)) {
-    return Promise.resolve({ success: false, message: 'EmrHelper.exe not found: ' + helperExe });
-  }
-  return new Promise((resolve) => {
-    execFile(
-      helperExe, args,
-      { timeout: timeoutMs, windowsHide: true, encoding: 'utf-8' },
-      (error, stdout, stderr) => {
-        const trimmed = (stdout || '').trim();
-        const trimmedStderr = (stderr || '').trim();
-
-        if (error && error.killed && !trimmed) {
-          resolve({ success: false, message: `EmrHelper timeout (${timeoutMs / 1000}s)`, errorCode: error.code || null });
-          return;
-        }
-
-        if (trimmed) {
-          try {
-            resolve(JSON.parse(trimmed));
-          } catch {
-            resolve({ success: false, message: 'EmrHelper response parse error', rawStdout: trimmed, rawStderr: trimmedStderr || undefined });
-          }
-          return;
-        }
-
-        if (error) {
-          resolve({ success: false, message: error.message || trimmedStderr || 'EmrHelper returned no output', rawStderr: trimmedStderr || undefined, errorCode: error.code || null });
-          return;
-        }
-
-        resolve({ success: false, message: trimmedStderr || 'EmrHelper returned no output' });
-      }
-    );
-  });
-}
-
-// ── EMR helpers ───────────────────────────────────────────────────────────────
-
-const EMR_GATE_MESSAGES = {
-  pending:         '이 PC의 EMR 접근이 관리자 승인 대기 중입니다.',
-  revoked:         '이 PC의 EMR 접근이 해지되었습니다. 관리자에게 문의하세요.',
-  other_org:       '이 PC는 다른 기관에 등록되어 있어 EMR 연동을 사용할 수 없습니다.',
-  org_unconfirmed: '이 PC의 EMR 장치 승인을 확인하는 중입니다. 잠시 후 다시 시도하세요.',
-  unregistered:    'EMR 장치 등록이 필요합니다. 관리자에게 문의하세요.',
-};
-
-// Shared origin + device gate for all EMR ipc handlers.
-// Returns a rejection object if access should be denied, null if access is allowed.
-function emrGate(event, action) {
-  if (IS_INTRANET_BUILD && !isAllowedSender(event.sender.getURL())) {
-    console.warn(`[${action}] rejected: sender origin not in whitelist`, event.sender.getURL());
-    audit.recordAudit({ action, outcome: 'failure', extra: { reason: 'origin_rejected' } }).catch(() => {});
-    return { success: false, message: 'EMR access denied: sender origin not allowed.' };
-  }
-  if (IS_INTRANET_BUILD) {
-    // 승인 상태는 PC(장치 키) 단위이고 그 PC가 속한 기관의 로그인에서만 열린다(audit.getEmrGate, deviceState.js).
-    const { allowed, reason } = audit.getEmrGate();
-    if (!allowed) {
-      if (reason === 'org_unconfirmed') audit.tryRegister().catch(() => {});
-      return { success: false, message: EMR_GATE_MESSAGES[reason] ?? EMR_GATE_MESSAGES.unregistered };
-    }
-  }
-  return null; // access allowed
-}
-
-async function execEmrInject(fieldData) {
-  const tmpJson   = path.join(os.tmpdir(), `emr-inject-${Date.now()}.json`);
-  const helperExe = getHelperExe();
-
-  if (!fs.existsSync(helperExe)) {
-    return { success: false, message: 'EmrHelper.exe not found: ' + helperExe };
-  }
-
-  try {
-    fs.writeFileSync(tmpJson, JSON.stringify(fieldData), 'utf-8');
-
-    const helperRun = await new Promise((resolve) => {
-      execFile(
-        helperExe,
-        ['--json', tmpJson],
-        { timeout: 15000, windowsHide: true, encoding: 'utf-8' },
-        (error, stdout, stderr) => {
-          resolve({ error: error || null, stdout: stdout || '', stderr: stderr || '' });
-        }
-      );
-    });
-
-    const { error, stdout, stderr } = helperRun;
-    const trimmed       = stdout.trim();
-    const trimmedStderr = stderr.trim();
-
-    if (error && error.killed && !trimmed) {
-      return { success: false, message: 'EmrHelper timeout (15s)', errorCode: error.code || null };
-    }
-
-    if (trimmed) {
-      try {
-        const result = JSON.parse(trimmed);
-        if (!result.success) {
-          console.warn('[emr-inject:debug]', {
-            candidateWindows: result.candidateWindows || [],
-            debugSummary: result.debugSummary,
-            stderr: trimmedStderr,
-            errorCode: error?.code || null,
-            errorMessage: error?.message || null
-          });
-        }
-        return result;
-      } catch {
-        console.error('[emr-inject:parse-error]', { stdout: trimmed, stderr: trimmedStderr, errorCode: error?.code || null });
-        return {
-          success: false,
-          message: 'EmrHelper response parse error',
-          rawStdout: trimmed,
-          rawStderr: trimmedStderr || undefined,
-          errorCode: error?.code || null
-        };
-      }
-    }
-
-    if (error) {
-      console.error('[emr-inject:startup-error]', { errorCode: error.code || null, errorMessage: error.message, helperExe });
-      return {
-        success: false,
-        message: error.message || trimmedStderr || 'EmrHelper returned no output',
-        rawStdout: undefined,
-        rawStderr: trimmedStderr || undefined,
-        errorCode: error.code || null
-      };
-    }
-
-    return { success: false, message: trimmedStderr || 'EmrHelper returned no output', rawStdout: undefined, rawStderr: trimmedStderr || undefined };
-  } catch (err) {
-    return { success: false, message: 'EMR inject failed: ' + err.message };
-  } finally {
-    try { fs.unlinkSync(tmpJson); } catch {}
-  }
-}
-
-// IPC: EMR 직접입력 (C# EmrHelper.exe → IE DOM 주입)
-ipc.handle('emr-inject', async (event, fieldData) => {
-  const denied = emrGate(event, 'emr_inject');
-  if (denied) return denied;
-
-  if (process.platform !== 'win32') {
-    return { success: false, message: 'EMR direct input is Windows-only.' };
-  }
-
-  // 행위자·시각은 동작을 시작할 때 잡는다(끝난 뒤의 기록·대기열·재전송까지 이 값).
-  const auditContext = IS_INTRANET_BUILD ? audit.captureAuditContext() : null;
-  const { emrFields, source } = splitInjectPayload(fieldData);
-  const result   = await execEmrInject(emrFields);
-  const targetId = emrFields?.patientNo
-    ? crypto.createHash('sha256').update(String(emrFields.patientNo)).digest('hex')
-    : undefined;
-  if (IS_INTRANET_BUILD) {
-    audit.recordAudit({
-      action: 'emr_inject', outcome: result?.success ? 'success' : 'failure',
-      ...(targetId ? { targetId } : {}),
-      ...(source ? { extra: { source } } : {}),
-    }, auditContext).catch(() => {});
-  }
-  return result;
-});
-
-// IPC: 진료기록 데이터 추출 (단건 — App.jsx가 환자별 루프 수행)
-ipc.handle('emr-extract-record', async (event, patientNo, injuryDate) => {
-  const denied = emrGate(event, 'emr_extract_record');
-  if (denied) return { success: false, error: denied.message };
-
-  if (process.platform !== 'win32') {
-    return { success: false, error: 'EMR extraction is Windows-only.' };
-  }
-  const auditContext = IS_INTRANET_BUILD ? audit.captureAuditContext() : null;
-  // 재해일자 매칭으로 입력내역 행을 순회할 수 있어 타임아웃을 120초로 둠
-  // (조회 witness 폴링 8s + 그리드 준비 6s + 행 스캔 최악 ~86s 여유).
-  const result   = await runHelper(['--extract-record', String(patientNo), '--injury-date', String(injuryDate || '')], 120000);
-  const targetId = patientNo
-    ? crypto.createHash('sha256').update(String(patientNo)).digest('hex')
-    : undefined;
-  if (IS_INTRANET_BUILD) {
-    audit.recordAudit({
-      action: 'emr_extract_record', outcome: result?.success ? 'success' : 'failure',
-      ...(targetId ? { targetId } : {}),
-    }, auditContext).catch(() => {});
-  }
-  return result;
-});
-
-// IPC: 다학제회신 추출 (현재 열린 진료메인 페이지 대상)
-ipc.handle('emr-extract-consultation', async (event) => {
-  const denied = emrGate(event, 'emr_extract_consultation');
-  if (denied) return { success: false, error: denied.message };
-
-  if (process.platform !== 'win32') {
-    return { success: false, error: 'EMR extraction is Windows-only.' };
-  }
-  const auditContext = IS_INTRANET_BUILD ? audit.captureAuditContext() : null;
-  const result = await runHelper(['--extract-consultation'], 15000);
-  if (IS_INTRANET_BUILD) {
-    audit.recordAudit({ action: 'emr_extract_consultation', outcome: result?.success ? 'success' : 'failure' }, auditContext).catch(() => {});
-  }
-  return result;
-});
+// EMR 3채널(EmrHelper.exe) — electron/main/ipc/emr.js · electron/main/emr/{helperRunner,gate}.js
+registerEmrIpc(ipc);
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
