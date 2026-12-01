@@ -194,7 +194,7 @@ describe('쓰기 뒤 fsync', () => {
     expect(fileLines(dir)).toEqual([]);
   });
 
-  it('fsync가 계속 실패해도 기록마다 한 번만 보내고, 보조 파일·대기열에 다시 생기지 않는다', async () => {
+  it('fsync가 계속 실패해도 교체는 원본을 지키고, 보낸 기록은 다시 보내지 않으며, 보조 파일·대기열에 다시 생기지 않는다', async () => {
     const dir = tempDir();
     const fsProxy = { ...fs, fsyncSync: () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); } };
     const store = makeStore(dir, { fs: fsProxy });
@@ -202,13 +202,16 @@ describe('쓰기 뒤 fsync', () => {
     store.enqueue(e(2));
     expect(fileLines(dir)).toHaveLength(2);
     expect(spoolFiles(dir)).toEqual([]);
+    const before = fs.readFileSync(path.join(dir, QUEUE), 'utf8');
     const sent = [];
-    // 첫 회차: 둘 다 보냈지만 교체용 임시 파일의 fsync가 실패 → 원본을 그대로 두고 보낸 줄을 기억한다
-    await store.flush(async (entry) => { sent.push(entry.targetId); return 'ok'; });
+    // 첫 회차: t1은 보내고 t2에서 멈춤 → t2를 남기는 교체가 필요하다 → 교체용 임시 파일의 fsync가 실패 → 원본을 그대로 두고
+    // 임시 파일을 치우고, 보낸 t1을 기억한다
+    await store.flush(async (entry) => { sent.push(entry.targetId); return entry.targetId === 't1' ? 'ok' : 'stop'; });
+    expect(fs.readFileSync(path.join(dir, QUEUE), 'utf8')).toBe(before);
     expect(fs.existsSync(path.join(dir, `${QUEUE}.tmp`))).toBe(false);
-    // 다음 회차: 보낸 줄은 다시 보내지 않는다(남길 줄이 없으면 지우기는 fsync와 무관)
+    // 다음 회차: t1은 다시 보내지 않고 t2만 보낸다 — 남길 줄이 없으니 대기열 파일을 지운다(지우기는 fsync와 무관)
     await store.flush(async (entry) => { sent.push(entry.targetId); return 'ok'; });
-    expect(sent).toEqual(['t1', 't2']);
+    expect(sent).toEqual(['t1', 't2', 't2']);
     expect(fileLines(dir)).toEqual([]);
     expect(spoolFiles(dir)).toEqual([]);
   });
