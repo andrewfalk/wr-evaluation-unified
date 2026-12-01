@@ -1314,6 +1314,49 @@ namespace EmrHelper
             return sb.ToString();
         }
 
+        // 표준 입력의 요청 한 건(UTF-8 JSON)을 읽는다 — 한국어 Windows의 기본 입력 인코딩(CP949)에 기대지 않는다.
+        static string ReadStdinUtf8()
+        {
+            using (var reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)))
+            {
+                return reader.ReadToEnd();
+            }
+        }
+
+        static string Sha256Hex(string value)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(value ?? ""));
+                var sb = new StringBuilder(hash.Length * 2);
+                foreach (var b in hash) sb.Append(b.ToString("x2"));
+                return sb.ToString();
+            }
+        }
+
+        // --parse-only: 입력을 해석한 결과만 보고하고 끝낸다(창을 찾지 않는다). 값은 내보내지 않고 키·길이·해시만.
+        static string ParseOnlyJson(string command, FieldData request)
+        {
+            var sb = new StringBuilder();
+            sb.Append("{\"success\":true,\"message\":\"parse-only\"");
+            sb.AppendFormat(",\"command\":\"{0}\"", Json.Escape(command));
+            int count = 0;
+            foreach (var key in request.Fields.Keys) if (key != "command") count++;
+            sb.AppendFormat(",\"fieldCount\":{0}", count);
+            sb.AppendFormat(",\"truncatedCount\":{0}", request.TruncatedFields.Count);
+            sb.Append(",\"fields\":[");
+            bool first = true;
+            foreach (var pair in request.Fields)
+            {
+                if (pair.Key == "command") continue;
+                if (!first) sb.Append(",");
+                first = false;
+                sb.AppendFormat("{{\"key\":\"{0}\",\"length\":{1},\"sha256\":\"{2}\"}}", Json.Escape(pair.Key), pair.Value.Length, Sha256Hex(pair.Value));
+            }
+            sb.Append("]}");
+            return sb.ToString();
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
@@ -1322,25 +1365,70 @@ namespace EmrHelper
 
             if (args.Length == 0)
             {
-                _result.Message = "Usage: EmrHelper.exe --probe | --json <path> | --extract-record <ptNo> [--injury-date <date>] | --extract-consultation";
+                _result.Message = "Usage: EmrHelper.exe --stdin [--parse-only] | --extract-consultation | --probe [--diagnose]";
                 Console.WriteLine(_result.ToJson());
                 return 1;
             }
 
             bool probeOnly = false;
-            string jsonPath = null;
+            bool readStdin = false;
+            bool parseOnly = false;
             string extractRecordPtNo = null;
             string extractInjuryDate = null;
             bool extractConsultation = false;
+            FieldData injectData = null;
 
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--probe") probeOnly = true;
                 else if (args[i] == "--diagnose") _diagnose = true;
-                else if (args[i] == "--json" && i + 1 < args.Length) jsonPath = args[++i];
-                else if (args[i] == "--extract-record" && i + 1 < args.Length) extractRecordPtNo = args[++i];
-                else if (args[i] == "--injury-date" && i + 1 < args.Length) extractInjuryDate = args[++i];
+                else if (args[i] == "--stdin") readStdin = true;
+                else if (args[i] == "--parse-only") parseOnly = true;
                 else if (args[i] == "--extract-consultation") extractConsultation = true;
+            }
+
+            // ── 표준 입력의 요청(주입 필드 또는 추출 대상) — 창을 찾기 전에 읽고 해석한다 ──
+            if (readStdin)
+            {
+                string raw;
+                try
+                {
+                    raw = ReadStdinUtf8();
+                }
+                catch (Exception ex)
+                {
+                    _result.Message = "stdin read failed: " + ex.Message;
+                    Console.WriteLine(_result.ToJson());
+                    return 1;
+                }
+                var request = FieldData.Parse(raw);
+                string command = request.Get("command");
+                if (parseOnly)
+                {
+                    Console.WriteLine(ParseOnlyJson(command, request));
+                    return 0;
+                }
+                if (command == "inject")
+                {
+                    injectData = request;
+                }
+                else if (command == "extract-record")
+                {
+                    extractRecordPtNo = request.Get("patientNo");
+                    extractInjuryDate = request.Get("injuryDate");
+                }
+                else
+                {
+                    _result.Message = "Unknown stdin command: " + command;
+                    Console.WriteLine(_result.ToJson());
+                    return 1;
+                }
+            }
+            else if (parseOnly)
+            {
+                _result.Message = "--parse-only needs --stdin";
+                Console.WriteLine(_result.ToJson());
+                return 1;
             }
 
             var handles = FindIEServerHandles();
@@ -1396,15 +1484,14 @@ namespace EmrHelper
                 return 0;
             }
 
-            if (string.IsNullOrEmpty(jsonPath) || !File.Exists(jsonPath))
+            if (injectData == null)
             {
-                _result.Message = "JSON file not found: " + (jsonPath ?? "(null)");
+                _result.Message = "No inject request (use --stdin)";
                 Console.WriteLine(_result.ToJson());
                 return 1;
             }
 
-            string rawJson = File.ReadAllText(jsonPath, Encoding.UTF8);
-            var data = FieldData.Parse(rawJson);
+            var data = injectData;
             _result.TruncatedFields = data.TruncatedFields;
 
             // Tab 1 fields
