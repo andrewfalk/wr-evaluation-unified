@@ -22,14 +22,11 @@
       "fs-save-patient",
       "fs-save-settings",
       "load-legacy-data",
-      "migration-load-local-data",
       "show-alert",
       "show-confirm"
     ],
     "on": [
       "get-app-version",
-      "set-access-token",
-      "set-has-unsaved-draft",
       "set-stats-available"
     ]
   },
