@@ -16,6 +16,8 @@
 // - 원본을 잘라 쓰지 않는다. 이름 바꾸기가 실패하면 원본을 그대로 두고, 이미 처리한 줄은 기억해 다음 회차에 다시 보내지 않는다
 //   (프로세스가 다시 시작되면 한 번 더 나갈 수 있다 — 이 설치본의 항목은 eventId로 알아볼 수 있다). 시작할 때 남은 임시 파일은 버린다.
 // - 대기열을 크기 때문에 버리지 않는다(임계를 넘으면 로그만).
+// - (REFACTORING_ROADMAP Phase 3 E8, P3-19) 대기열 파일을 바꾸기(이름 바꾸기·지우기) 직전에 잠금 표식이 아직 내 것인지 다시
+//   보고, 아니면 바꾸지 않고 다음 회차로 미룬다. 대기열·보조 파일에 쓴 뒤에는 fsync한다(임시 파일은 이름 바꾸기 전).
 const path = require('path');
 const nodeFs = require('fs');
 const crypto = require('crypto');
@@ -181,7 +183,37 @@ function createAuditQueueStore(options) {
     const name = `${spoolBase}${process.pid}-${now()}-${(seq += 1)}`;
     const tmp = path.join(dir, `${name}.tmp`);
     fs.writeFileSync(tmp, line, 'utf-8');
+    trySyncToDisk(tmp); // 게시(이름 바꾸기) 전에 내용을 디스크에(실패해도 게시한다 — 기록을 남기는 것이 먼저)
     fs.renameSync(tmp, path.join(dir, `${name}.enc`));
+  }
+
+  // 쓴 내용을 디스크까지 내린다(fsync — REFACTORING_ROADMAP Phase 3 E8, P3-19). 실패하면 던진다.
+  function syncToDisk(target) {
+    const fd = fs.openSync(target, 'r+');
+    try {
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+
+  // 쓰기는 이미 끝났고 fsync만 실패한 경우를 쓰기 실패로 다루지 않는다 — 덧붙이기·보조 파일에서 그렇게 다루면 같은 기록이
+  // 대기열과 보조 파일에 함께 남아 두 번 나간다. 경고만 남긴다.
+  function trySyncToDisk(target) {
+    try {
+      syncToDisk(target);
+    } catch (err) {
+      log.warn('[auditQueue] fsync failed (data written, durability not confirmed):', err.code || err.message);
+    }
+  }
+
+  // 잠금 표식이 아직 내 것인지(넘겨받기로 바뀌지 않았는지) — 대기열 파일을 바꾸기 직전에 다시 본다.
+  function stillOwnLock() {
+    try {
+      return lockToken !== null && fs.readFileSync(lockFile, 'utf-8') === lockToken;
+    } catch {
+      return false;
+    }
   }
 
   // 잠금 아래에서: 게시된 보조 파일의 줄을 대기열 파일 끝에 옮기고 지운다.
@@ -228,6 +260,7 @@ function createAuditQueueStore(options) {
       if (err.code !== 'ENOENT') throw err;
     }
     fs.appendFileSync(target, prefix + text, 'utf-8');
+    trySyncToDisk(target); // 덧붙이기는 끝났다 — fsync 실패는 경고만(같은 줄을 보조 파일에 다시 쓰지 않게)
   }
 
   // 실패하면 평문으로 쓰지 않고 버린다(fail-closed). Windows(EMR 대상)에서는 항상 쓸 수 있다.
@@ -315,9 +348,17 @@ function createAuditQueueStore(options) {
       }
       try {
         if (keep.length === 0) {
+          // 바꾸기 직전에 잠금이 아직 내 것인지 다시 본다 — 아니면 바꾸지 않고 다음 회차(P3-19)
+          if (!stillOwnLock()) { log.warn('[auditQueue] flush: lock changed before replace — keeping the queue file for the next round'); return false; }
           fs.unlinkSync(file);
         } else {
           fs.writeFileSync(tempFile, keep.join('\n') + '\n', 'utf-8');
+          syncToDisk(tempFile); // 이름 바꾸기 전에 내용을 디스크에
+          if (!stillOwnLock()) {
+            log.warn('[auditQueue] flush: lock changed before replace — keeping the queue file for the next round');
+            try { fs.unlinkSync(tempFile); } catch { /* 다음 시작 때 버린다 */ }
+            return false;
+          }
           fs.renameSync(tempFile, file);
         }
         return true;

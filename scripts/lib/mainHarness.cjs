@@ -70,6 +70,8 @@ function createNormalizer(dirs) {
  *   resourcesPath?: string,             process.resourcesPath(패키지된 앱의 헬퍼 위치)
  *   env?: Record<string, string>,       불러오는 동안 더할 환경변수
  *   execFile?: (call) => { error?, stdout?, stderr? } | Promise<…>,  가짜 child_process.execFile의 대본
+ *   stdinError?: string,                가짜 자식의 표준 입력이 끝난 뒤 낼 쓰기 오류 코드(예: EPIPE)
+ *   realChildProcess?: boolean,         electron/ 코드에 진짜 child_process를 준다(개발 PC에서 실제 헬퍼로 확인할 때)
  *   audit?: { gate?: { allowed: boolean, reason?: string } },
  *   singleInstanceLock?: boolean,       app.requestSingleInstanceLock()의 결과(기본 true)
  *   dialogResponses?: number[],         showMessageBox가 차례로 돌려줄 response(없으면 0)
@@ -255,7 +257,13 @@ function loadMain(options) {
       child.stdinWrites = [];
       child.stdin = Object.assign(new EventEmitter(), {
         write(chunk) { child.stdinWrites.push(String(chunk)); return true; },
-        end(chunk) { if (chunk !== undefined) child.stdinWrites.push(String(chunk)); entry.stdin = child.stdinWrites.join(''); record('child_process.stdin.end', { stdin: entry.stdin }); },
+        end(chunk) {
+          if (chunk !== undefined) child.stdinWrites.push(String(chunk));
+          entry.stdin = child.stdinWrites.join('');
+          record('child_process.stdin.end', { stdin: entry.stdin });
+          // 헬퍼가 입력을 읽기 전에 끝난 경우(파이프 쓰기 오류)를 흉내 낸다 — 처리기가 없으면 EventEmitter가 던진다
+          if (options.stdinError) setImmediate(() => child.stdin.emit('error', Object.assign(new Error(`write ${options.stdinError}`), { code: options.stdinError })));
+        },
       });
       record('child_process.execFile', entry);
       Promise.resolve()
@@ -315,7 +323,7 @@ function loadMain(options) {
   Module._load = function load(request, parent, isMain) {
     if (request === 'electron') return fakeElectron;
     if (request === 'electron-updater') return { autoUpdater };
-    if (request === 'child_process' && isElectronSource(parent?.filename)) return fakeChildProcess;
+    if (request === 'child_process' && isElectronSource(parent?.filename) && !options.realChildProcess) return fakeChildProcess;
     if (request.startsWith('.') && isElectronSource(parent?.filename)) {
       let resolved = null;
       try { resolved = Module._resolveFilename(request, parent, isMain); } catch { /* 아래 원래 로더가 오류를 낸다 */ }

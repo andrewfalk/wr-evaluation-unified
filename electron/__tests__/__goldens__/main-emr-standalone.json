@@ -13,24 +13,18 @@
           "type": "child_process.execFile",
           "file": "<resources>/emr-helper/EmrHelper.exe",
           "args": [
-            "--json",
-            "<tmp>/emr-inject-<time>.json"
+            "--stdin"
           ],
           "options": {
             "timeout": 15000,
             "windowsHide": true,
             "encoding": "utf-8"
-          },
-          "argFiles": [
-            {
-              "path": "<tmp>/emr-inject-<time>.json",
-              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
-            }
-          ]
+          }
+        },
+        {
+          "type": "child_process.stdin.end",
+          "stdin": "{\"command\":\"inject\",\"fields\":{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}}"
         }
-      ],
-      "argFilesRemainAfterCall": [
-        false
       ]
     },
     "extractRecord": {
@@ -46,16 +40,17 @@
           "type": "child_process.execFile",
           "file": "<resources>/emr-helper/EmrHelper.exe",
           "args": [
-            "--extract-record",
-            "T-0001",
-            "--injury-date",
-            "2026-01-15"
+            "--stdin"
           ],
           "options": {
             "timeout": 120000,
             "windowsHide": true,
             "encoding": "utf-8"
           }
+        },
+        {
+          "type": "child_process.stdin.end",
+          "stdin": "{\"command\":\"extract-record\",\"patientNo\":\"T-0001\",\"injuryDate\":\"2026-01-15\"}"
         }
       ]
     },
@@ -97,24 +92,18 @@
           "type": "child_process.execFile",
           "file": "<resources>/emr-helper/EmrHelper.exe",
           "args": [
-            "--json",
-            "<tmp>/emr-inject-<time>.json"
+            "--stdin"
           ],
           "options": {
             "timeout": 15000,
             "windowsHide": true,
             "encoding": "utf-8"
-          },
-          "argFiles": [
-            {
-              "path": "<tmp>/emr-inject-<time>.json",
-              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
-            }
-          ]
+          }
+        },
+        {
+          "type": "child_process.stdin.end",
+          "stdin": "{\"command\":\"inject\",\"fields\":{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}}"
         }
-      ],
-      "argFilesRemainAfterCall": [
-        false
       ]
     },
     "extractRecord": {
@@ -130,16 +119,17 @@
           "type": "child_process.execFile",
           "file": "<resources>/emr-helper/EmrHelper.exe",
           "args": [
-            "--extract-record",
-            "T-0001",
-            "--injury-date",
-            "2026-01-15"
+            "--stdin"
           ],
           "options": {
             "timeout": 120000,
             "windowsHide": true,
             "encoding": "utf-8"
           }
+        },
+        {
+          "type": "child_process.stdin.end",
+          "stdin": "{\"command\":\"extract-record\",\"patientNo\":\"T-0001\",\"injuryDate\":\"2026-01-15\"}"
         }
       ]
     },
@@ -183,24 +173,18 @@
           "type": "child_process.execFile",
           "file": "<resources>/emr-helper/EmrHelper.exe",
           "args": [
-            "--json",
-            "<tmp>/emr-inject-<time>.json"
+            "--stdin"
           ],
           "options": {
             "timeout": 15000,
             "windowsHide": true,
             "encoding": "utf-8"
-          },
-          "argFiles": [
-            {
-              "path": "<tmp>/emr-inject-<time>.json",
-              "content": "{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}"
-            }
-          ]
+          }
+        },
+        {
+          "type": "child_process.stdin.end",
+          "stdin": "{\"command\":\"inject\",\"fields\":{\"patientNo\":\"T-0001\",\"diagnosis\":\"시험 진단명\",\"assessment\":\"시험 소견 \\\"따옴표\\\"\\n둘째 줄\"}}"
         }
-      ],
-      "argFilesRemainAfterCall": [
-        false
       ]
     },
     "extractRecord": {
@@ -217,16 +201,17 @@
           "type": "child_process.execFile",
           "file": "<resources>/emr-helper/EmrHelper.exe",
           "args": [
-            "--extract-record",
-            "T-0001",
-            "--injury-date",
-            "2026-01-15"
+            "--stdin"
           ],
           "options": {
             "timeout": 120000,
             "windowsHide": true,
             "encoding": "utf-8"
           }
+        },
+        {
+          "type": "child_process.stdin.end",
+          "stdin": "{\"command\":\"extract-record\",\"patientNo\":\"T-0001\",\"injuryDate\":\"2026-01-15\"}"
         }
       ]
     },
