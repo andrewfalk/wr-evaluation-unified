@@ -77,12 +77,23 @@ describe('bump-version.mjs', () => {
     expect(fs.readFileSync(path.join(dir, `docs/UPDATE_${next}.md`), 'utf8')).toBe('사람이 쓴 안내서\n');
   });
 
-  it.each([['형식이 아닌 버전', ['7.3']], ['같은 버전', null]])('%s → 실패, 파일 그대로', (_name, args) => {
+  it.each([['형식이 아닌 버전', ['7.3']], ['선행 0이 있는 버전', ['7.03.4']], ['같은 버전', null]])('%s → 실패, 파일 그대로', (_name, args) => {
     const dir = copyRepoVersionFiles();
     const current = readVersions(dir)['package.json'];
     const snapshot = FILES.map((rel) => fs.readFileSync(path.join(dir, rel), 'utf8'));
     const r = run(BUMP, [...(args ?? [current]), '--root', dir]);
     expect(r.status).not.toBe(0);
+    expect(FILES.map((rel) => fs.readFileSync(path.join(dir, rel), 'utf8'))).toEqual(snapshot);
+  });
+
+  it('자리 하나를 찾지 못하면(PRD 날짜 줄 형식이 다름) 어떤 파일도 바꾸지 않고 실패한다', () => {
+    const dir = copyRepoVersionFiles();
+    const prd = path.join(dir, 'docs/PRD.md');
+    fs.writeFileSync(prd, fs.readFileSync(prd, 'utf8').replace(/^> \*\*Last Updated:\*\* (\d{4})-(\d{2})-(\d{2})$/m, '> **Last Updated:** $1/$2/$3'));
+    const snapshot = FILES.map((rel) => fs.readFileSync(path.join(dir, rel), 'utf8'));
+    const r = run(BUMP, [nextPatch(readVersions(dir)['package.json']), '--date', '2030-01-02', '--root', dir]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('Last Updated');
     expect(FILES.map((rel) => fs.readFileSync(path.join(dir, rel), 'utf8'))).toEqual(snapshot);
   });
 

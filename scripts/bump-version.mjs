@@ -39,7 +39,12 @@ if (previous === version) {
   process.exit(1);
 }
 
-writeVersion(root, version, date);
+try {
+  writeVersion(root, version, date); // 자리를 모두 찾은 뒤에만 쓴다(하나라도 없으면 아무 파일도 바꾸지 않는다)
+} catch (err) {
+  console.error(err.message);
+  process.exit(1);
+}
 const stub = writeUpdateStub(root, version, previous);
 const after = findMismatches(root);
 if (after.length) {

@@ -5,7 +5,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const VERSION_RE = /^\d+\.\d+\.\d+$/;
+// X.Y.Z — 각 자리는 0 또는 0으로 시작하지 않는 수(SemVer·npm 규칙)
+export const VERSION_RE = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 
 const README_VERSION = /^> \*\*Version:\*\* (\d+\.\d+\.\d+)( \|.*)$/m;
 const README_BASIS = /^> \*\*v(\d+\.\d+\.\d+) 기준\*\* —/m;
@@ -45,28 +46,33 @@ function replaceOnce(text, re, replacer, label) {
   return text.replace(re, replacer);
 }
 
-/** package.json·lock·README·PRD의 버전을 바꾼다. PRD의 Last Updated는 date로. */
+/**
+ * package.json·lock·README·PRD의 버전을 바꾼다. PRD의 Last Updated는 date로.
+ * 네 파일의 새 내용을 모두 메모리에서 만든 뒤에만 쓴다 — 자리 하나라도 찾지 못하면 아무 파일도 바꾸지 않는다.
+ */
 export function writeVersion(root, version, date) {
   if (!VERSION_RE.test(version)) throw new Error(`버전 형식이 아니다: ${version}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`날짜 형식이 아니다: ${date}`);
-  const write = (rel, text) => fs.writeFileSync(path.join(root, rel), text, 'utf8');
 
   // package.json: 맨 위 "version" 한 줄만
-  write('package.json', replaceOnce(read(root, 'package.json'), /^( {2}"version": ")[^"]*(",?)$/m, (_m, a, b) => `${a}${version}${b}`, 'package.json'));
+  const pkg = replaceOnce(read(root, 'package.json'), /^( {2}"version": ")[^"]*(",?)$/m, (_m, a, b) => `${a}${version}${b}`, 'package.json');
   // package-lock.json: 맨 위 "version"(2칸)과 packages[""]의 "version"(6칸) — npm이 쓰는 모양
   let lock = read(root, 'package-lock.json');
   lock = replaceOnce(lock, /^( {2}"version": ")[^"]*(",?)$/m, (_m, a, b) => `${a}${version}${b}`, 'package-lock.json(version)');
   lock = replaceOnce(lock, /( {4}"": \{\r?\n(?: {6}.*\r?\n)*? {6}"version": ")[^"]*(")/, (_m, a, b) => `${a}${version}${b}`, 'package-lock.json(packages[""])');
-  write('package-lock.json', lock);
 
   let readme = read(root, 'README.md');
   readme = replaceOnce(readme, README_VERSION, (_m, _v, rest) => `> **Version:** ${version}${rest}`, 'README.md(Version)');
   readme = replaceOnce(readme, README_BASIS, () => `> **v${version} 기준** —`, 'README.md(vX 기준)');
-  write('README.md', readme);
 
   let prd = read(root, 'docs/PRD.md');
   prd = replaceOnce(prd, PRD_VERSION, () => `> **Version:** ${version}`, 'docs/PRD.md(Version)');
   prd = replaceOnce(prd, PRD_UPDATED, () => `> **Last Updated:** ${date}`, 'docs/PRD.md(Last Updated)');
+
+  const write = (rel, text) => fs.writeFileSync(path.join(root, rel), text, 'utf8');
+  write('package.json', pkg);
+  write('package-lock.json', lock);
+  write('README.md', readme);
   write('docs/PRD.md', prd);
 }
 
