@@ -1,7 +1,7 @@
 {
   "electron/main.js": {
     "no-empty": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/analytics-core/__tests__/coverage.test.js": {
