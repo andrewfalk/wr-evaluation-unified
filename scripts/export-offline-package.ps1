@@ -507,6 +507,8 @@ $docFiles = @(
     "OPERATIONS_RUNBOOK.md",
     "PRODUCTION_RELEASE_PLAN.md",
     "OFFLINE_DEPLOYMENT_PACKAGE.md",
+    "BACKUP_EXPORT_OPS.md",
+    "AUDIT_LOG_ACTIONS.md",
     "UPDATE_$Version.md"
 )
 foreach ($f in $docFiles) {
