@@ -108,7 +108,7 @@ describe('G7-fs — 독립형 파일 저장 16채널(골든)', () => {
       { label: '없는 환자 삭제', channel: 'fs-delete-patient', args: ['p-none'] },
       { label: '전체 저장(목록에서 빠진 p-3 파일은 남는다)', channel: 'fs-save-all-patients', args: [[p1, p4]] },
       { channel: 'fs-load-all-patients' },
-      { label: '전체 저장 중 잘못된 id(아무것도 쓰지 않는다)', channel: 'fs-save-all-patients', args: [[p1, patient('bad/id', '시험환자Y')]] },
+      { label: '전체 저장 중 잘못된 id(아무것도 쓰지 않는다)', channel: 'fs-save-all-patients', args: [[patient('p-5', '시험환자5'), { ...p1, data: { ...p1.data, shared: { name: '시험환자1-바뀜' } } }, patient('bad/id', '시험환자Y')]] }, // 앞의 유효 항목(새 환자·바뀐 내용)도 쓰지 않는다
       { channel: 'fs-save-item', args: [savedItem('s-2', '2026-02-05T00:00:00.000Z', [p4])] },
       { label: '저장 항목 목록(savedAt 내림차순)', channel: 'fs-load-items' },
       { channel: 'fs-delete-item', args: ['s-1'] },
