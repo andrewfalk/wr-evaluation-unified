@@ -26,48 +26,28 @@ const {
   describeAiFailure,
   postJsonViaNet,
 } = require('./aiRequest');
-const { createIpcRegistrar } = require('./ipcGuard');
 const { isAllowedStandaloneNavigation } = require('./navigationGuard');
 const { isPermissionAllowed } = require('./permissionPolicy');
+const { IS_INTRANET_BUILD, INTRANET_URL, ALLOWED_ORIGIN, isAllowedSender } = require('./main/buildTarget');
+const state = require('./main/state');
+const appPaths = require('./main/appPaths');
+const { createIpc } = require('./main/ipc');
 
-// ---------------------------------------------------------------------------
-// Build target: 'intranet' or 'standalone' (default)
-// Set WR_BUILD_TARGET=intranet + WR_INTRANET_URL=https://wr.hospital.local:8443
-// OR run `npm run electron:build:intranet` which writes electron/build-target.json.
-// ---------------------------------------------------------------------------
-const DEFAULT_INTRANET_URL = 'https://wr.hospital.local:8443';
+// 빌드 타깃·인트라넷 주소·허용 origin은 electron/main/buildTarget.js, 묶음 사이의 공유 상태는 electron/main/state.js,
+// 셸이 쓰는 파일 경로는 electron/main/appPaths.js(REFACTORING_ROADMAP Phase 3 P3-05).
 
-function detectBuildTarget() {
-  if (process.env.WR_BUILD_TARGET) return process.env.WR_BUILD_TARGET;
-  try {
-    return JSON.parse(fs.readFileSync(path.join(__dirname, 'build-target.json'), 'utf-8')).target || '';
-  } catch { return ''; }
-}
-const IS_INTRANET_BUILD = detectBuildTarget() === 'intranet';
-const INTRANET_URL      = (process.env.WR_INTRANET_URL || (IS_INTRANET_BUILD ? DEFAULT_INTRANET_URL : '')).trim().replace(/\/$/, '');
-
-// ---------------------------------------------------------------------------
-// IPC 등록 관문(HF3): 최상위 IPC 채널은 전부 ipc.handle / ipc.on 으로 등록한다 — 허용되지 않은 sender 거부 +
-// 독립형 전용 채널(fs-*·analyze-ai·load-legacy-data)은 인트라넷 빌드에서 등록하지 않는다(ipcGuard.js).
-// isAllowedSender는 함수 선언이라 호이스팅되고, mainWindow는 이벤트가 올 때 읽는다.
-// ---------------------------------------------------------------------------
-const ipc = createIpcRegistrar({
-  ipcMain,
-  isIntranetBuild: IS_INTRANET_BUILD,
-  isAllowedSender,
-  getMainWindow: () => mainWindow,
-});
+// IPC 등록 관문(HF3) — electron/main/ipc/index.js
+const ipc = createIpc();
 
 // ---------------------------------------------------------------------------
 // In-memory access token — set by the renderer via 'set-access-token' IPC.
 // Used by the audit module for device registration and audit signing.
 // ---------------------------------------------------------------------------
-let _accessToken = null;
 ipc.on('set-access-token', (event, token) => {
   // emr-* 핸들러와 동일한 origin 게이트 — 허용 외 origin의 토큰 주입 차단
   if (!isAllowedSender(event.senderFrame?.url ?? event.sender.getURL())) return;
-  _accessToken = token || null;
-  if (IS_INTRANET_BUILD && _accessToken) {
+  state.accessToken = token || null;
+  if (IS_INTRANET_BUILD && state.accessToken) {
     audit.tryRegister().catch(e => console.error('[audit] register on token set:', e.message));
   }
 });
@@ -77,10 +57,9 @@ ipc.on('set-access-token', (event, token) => {
 // PHI(환자 식별 정보) 없이 boolean만 주고받는다 — 어떤 환자인지는 main이 알 필요가 없다.
 // 창 닫기/새로고침 가드(win.on('close'), requestSafeReload)가 이 값을 참조한다.
 // ---------------------------------------------------------------------------
-let _hasUnsavedDraft = false;
 ipc.on('set-has-unsaved-draft', (event, hasUnsavedDraft) => {
   if (!isAllowedSender(event.senderFrame?.url ?? event.sender.getURL())) return;
-  _hasUnsavedDraft = !!hasUnsavedDraft;
+  state.hasUnsavedDraft = !!hasUnsavedDraft;
 });
 
 // ---------------------------------------------------------------------------
@@ -88,28 +67,13 @@ ipc.on('set-has-unsaved-draft', (event, hasUnsavedDraft) => {
 // 메뉴는 rebuildAppMenu()로 다시 그려야 반영된다(윈도우/리눅스는 메뉴 속성 라이브 갱신이 안 됨,
 // 위 주석 참고). 기본은 숨김 — 가용성이 확인되기 전까지 메뉴에 노출하지 않는다.
 // ---------------------------------------------------------------------------
-let _statsAvailable = false;
 ipc.on('set-stats-available', (event, available) => {
   if (!isAllowedSender(event.senderFrame?.url ?? event.sender.getURL())) return;
   const next = !!available;
-  if (next === _statsAvailable) return;
-  _statsAvailable = next;
-  rebuildAppMenu?.();
+  if (next === state.statsAvailable) return;
+  state.statsAvailable = next;
+  state.rebuildAppMenu?.();
 });
-
-// Allowed origin for intranet build — derived from WR_INTRANET_URL.
-// EMR ipc handlers reject requests from any other origin.
-function getAllowedOrigin() {
-  if (!INTRANET_URL) return null;
-  try { return new URL(INTRANET_URL).origin; } catch { return null; }
-}
-const ALLOWED_ORIGIN = getAllowedOrigin();
-
-function isAllowedSender(url) {
-  if (!IS_INTRANET_BUILD) return true; // standalone: no origin gate
-  if (!ALLOWED_ORIGIN) return false;
-  try { return new URL(url).origin === ALLOWED_ORIGIN; } catch { return false; }
-}
 
 // =============================================================================
 // electron-updater — 트랙 2. 관리자가 /updates/update-policy.json 스위치를 켠 상태에서만
@@ -173,16 +137,16 @@ function logUpdateEvent(line) {
 let updateStatusLabelText = '';
 let updateStatusVisible = false;
 let installUpdateEnabled = false;
-let rebuildAppMenu = null; // createWindow()가 등록
+// 메뉴 다시 그리기 함수는 공유 상태(state.rebuildAppMenu) — createWindow()가 등록
 
 function setUpdateMenuStatusLabel(text) {
   updateStatusLabelText = text || '업데이트 상태';
   updateStatusVisible = !!text;
-  rebuildAppMenu?.();
+  state.rebuildAppMenu?.();
 }
 function setInstallUpdateEnabled(enabled) {
   installUpdateEnabled = !!enabled;
-  rebuildAppMenu?.();
+  state.rebuildAppMenu?.();
 }
 
 // main 프로세스에서 서버로 보내는 유일한 GET 요청 — 기존 netRequest()/audit.js의
@@ -356,14 +320,14 @@ if (process.platform === 'win32') {
   }
 }
 
-let mainWindow;
+// 메인 창은 공유 상태(state.mainWindow)
 
 function createWindow() {
   const preloadFile = IS_INTRANET_BUILD
-    ? path.join(__dirname, 'preload-intranet.js')
-    : path.join(__dirname, 'preload-standalone.js');
+    ? appPaths.PRELOAD_INTRANET
+    : appPaths.PRELOAD_STANDALONE;
 
-  mainWindow = new BrowserWindow({
+  state.mainWindow = new BrowserWindow({
     width: 1600,
     height: 900,
     minWidth: 1024,
@@ -375,10 +339,10 @@ function createWindow() {
       webSecurity: true,
       preload: preloadFile,
     },
-    icon: path.join(__dirname, '../public/icon.ico'),
+    icon: appPaths.APP_ICON,
     title: '근골격계 질환 업무관련성 평가 및 특별진찰 소견서 작성 도우미'
   });
-  const win = mainWindow; // 이 창 인스턴스에 고정 — 아래 콜백들은 전역 mainWindow 대신 이걸 참조
+  const win = state.mainWindow; // 이 창 인스턴스에 고정 — 아래 콜백들은 전역 mainWindow 대신 이걸 참조
 
   // ─ 정상 종료 시 렌더러 경유 서버 로그아웃 (창별 상태, single-flight) ──────
   let allowWindowClose = false;
@@ -445,7 +409,7 @@ function createWindow() {
   win.on('close', (event) => {
     if (allowWindowClose || !IS_INTRANET_BUILD) return;
     event.preventDefault();
-    const action = decideExitAction({ hasUnsavedDraft: _hasUnsavedDraft, exitFlowInFlight: isExitFlowBusy() });
+    const action = decideExitAction({ hasUnsavedDraft: state.hasUnsavedDraft, exitFlowInFlight: isExitFlowBusy() });
     if (action === 'ignore') return;
     if (action === 'proceed') { proceedToClose(); return; }
     confirmUnsavedDraftExit('저장하지 않은 종합소견 편집 내용이 있습니다. 그래도 종료하시겠습니까?')
@@ -456,7 +420,7 @@ function createWindow() {
   // 무관하게 draft를 잃는다. 같은 exitFlowInFlight 상태를 공유해 종료 confirm과
   // 중복으로 뜨지 않게 한다.
   function requestSafeReload() {
-    const action = decideExitAction({ hasUnsavedDraft: _hasUnsavedDraft, exitFlowInFlight: isExitFlowBusy() });
+    const action = decideExitAction({ hasUnsavedDraft: state.hasUnsavedDraft, exitFlowInFlight: isExitFlowBusy() });
     if (action === 'ignore') return;
     if (action === 'proceed') { win.reload(); return; }
     confirmUnsavedDraftExit('저장하지 않은 종합소견 편집 내용이 있습니다. 그래도 새로고침하시겠습니까?')
@@ -504,7 +468,7 @@ function createWindow() {
 
   function promptInstallUpdate() {
     if (decideUpdatePromptAction({ exitFlowInFlight: isExitFlowBusy() }) === 'ignore') return;
-    const flow = _hasUnsavedDraft
+    const flow = state.hasUnsavedDraft
       ? confirmUnsavedDraftExit('저장하지 않은 종합소견 편집 내용이 있습니다. 그래도 업데이트를 설치하시겠습니까?')
       : withExitFlowMutex(() => dialog.showMessageBox(win, {
           type: 'info', buttons: ['나중에', '지금 설치'], defaultId: 1, cancelId: 0,
@@ -536,7 +500,7 @@ function createWindow() {
     win.once('closed', () => { autoUpdater.removeListener('error', onUpdaterError); });
   }
 
-  win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
+  win.on('closed', () => { if (state.mainWindow === win) state.mainWindow = null; });
 
   if (IS_INTRANET_BUILD) {
     if (!INTRANET_URL) {
@@ -549,7 +513,7 @@ function createWindow() {
     // through between the load call and handler registration.
 
     // Block SPA-level navigation away from the allowed origin.
-    mainWindow.webContents.on('will-navigate', (event, url) => {
+    state.mainWindow.webContents.on('will-navigate', (event, url) => {
       if (!isAllowedSender(url)) {
         event.preventDefault();
         console.warn('[intranet] blocked navigation to', url);
@@ -557,7 +521,7 @@ function createWindow() {
     });
 
     // Block HTTP 30x redirects that land on an external origin.
-    mainWindow.webContents.on('will-redirect', (event, url) => {
+    state.mainWindow.webContents.on('will-redirect', (event, url) => {
       if (!isAllowedSender(url)) {
         event.preventDefault();
         console.warn('[intranet] blocked redirect to', url);
@@ -565,37 +529,37 @@ function createWindow() {
     });
 
     // Block new windows from opening external origins.
-    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    state.mainWindow.webContents.setWindowOpenHandler(({ url }) => {
       if (isAllowedSender(url)) return { action: 'allow' };
       console.warn('[intranet] blocked window open for', url);
       return { action: 'deny' };
     });
 
-    mainWindow.loadURL(INTRANET_URL);
+    state.mainWindow.loadURL(INTRANET_URL);
   } else {
     const isDev = process.env.NODE_ENV === 'development';
 
     // HF9: 독립형도 인트라넷 빌드처럼 이동·리다이렉트·새 창을 자기 앱으로 제한한다(loadURL/loadFile 전에 등록).
     // 렌더러에는 window.open·target="_blank" 외부 링크가 없으므로 새 창은 전부 거부한다.
-    const appDir = path.join(__dirname, '../dist/electron');
+    const appDir = appPaths.STANDALONE_APP_DIR;
     const guardNavigation = (label) => (event, url) => {
       if (!isAllowedStandaloneNavigation(url, { isDev, appDir })) {
         event.preventDefault();
         console.warn(`[standalone] blocked ${label}`, url);
       }
     };
-    mainWindow.webContents.on('will-navigate', guardNavigation('navigation to'));
-    mainWindow.webContents.on('will-redirect', guardNavigation('redirect to'));
-    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    state.mainWindow.webContents.on('will-navigate', guardNavigation('navigation to'));
+    state.mainWindow.webContents.on('will-redirect', guardNavigation('redirect to'));
+    state.mainWindow.webContents.setWindowOpenHandler(({ url }) => {
       console.warn('[standalone] blocked window open for', url);
       return { action: 'deny' };
     });
 
     if (isDev) {
-      mainWindow.loadURL('http://localhost:3000');
-      mainWindow.webContents.openDevTools();
+      state.mainWindow.loadURL('http://localhost:3000');
+      state.mainWindow.webContents.openDevTools();
     } else {
-      mainWindow.loadFile(path.join(__dirname, '../dist/electron/index.html'));
+      state.mainWindow.loadFile(appPaths.STANDALONE_INDEX_HTML);
     }
   }
 
@@ -608,21 +572,21 @@ function createWindow() {
       {
         label: '파일',
         submenu: [
-          { label: '새로 만들기', accelerator: 'CmdOrCtrl+N', click: () => mainWindow.webContents.send('menu-new') },
+          { label: '새로 만들기', accelerator: 'CmdOrCtrl+N', click: () => state.mainWindow.webContents.send('menu-new') },
           { type: 'separator' },
-          { label: '종료', accelerator: 'CmdOrCtrl+Q', click: () => mainWindow?.close() }
+          { label: '종료', accelerator: 'CmdOrCtrl+Q', click: () => state.mainWindow?.close() }
         ]
       },
       {
         label: '평가',
         submenu: [
-          { label: '무릎 (슬관절) 평가', click: () => mainWindow.webContents.send('goto-module', 'knee') },
-          { label: '척추 (요추) 평가', click: () => mainWindow.webContents.send('goto-module', 'spine') },
+          { label: '무릎 (슬관절) 평가', click: () => state.mainWindow.webContents.send('goto-module', 'knee') },
+          { label: '척추 (요추) 평가', click: () => state.mainWindow.webContents.send('goto-module', 'spine') },
           { type: 'separator' },
           {
             label: '통계분석 워크벤치',
-            enabled: _statsAvailable,
-            click: () => mainWindow.webContents.send('open-statistics'),
+            enabled: state.statsAvailable,
+            click: () => state.mainWindow.webContents.send('open-statistics'),
           },
         ]
       },
@@ -641,11 +605,11 @@ function createWindow() {
         label: '보기',
         submenu: [
           { label: '새로고침', accelerator: 'CmdOrCtrl+R', click: () => requestSafeReload() },
-          { label: '전체 화면', accelerator: 'F11', click: () => mainWindow.setFullScreen(!mainWindow.isFullScreen()) },
+          { label: '전체 화면', accelerator: 'F11', click: () => state.mainWindow.setFullScreen(!state.mainWindow.isFullScreen()) },
           { type: 'separator' },
-          { label: '확대', accelerator: 'CmdOrCtrl+Plus', click: () => mainWindow.webContents.setZoomLevel(mainWindow.webContents.getZoomLevel() + 0.5) },
-          { label: '축소', accelerator: 'CmdOrCtrl+-', click: () => mainWindow.webContents.setZoomLevel(mainWindow.webContents.getZoomLevel() - 0.5) },
-          { label: '기본 크기', accelerator: 'CmdOrCtrl+0', click: () => mainWindow.webContents.setZoomLevel(0) }
+          { label: '확대', accelerator: 'CmdOrCtrl+Plus', click: () => state.mainWindow.webContents.setZoomLevel(state.mainWindow.webContents.getZoomLevel() + 0.5) },
+          { label: '축소', accelerator: 'CmdOrCtrl+-', click: () => state.mainWindow.webContents.setZoomLevel(state.mainWindow.webContents.getZoomLevel() - 0.5) },
+          { label: '기본 크기', accelerator: 'CmdOrCtrl+0', click: () => state.mainWindow.webContents.setZoomLevel(0) }
         ]
       },
       {
@@ -659,7 +623,7 @@ function createWindow() {
             { type: 'separator' },
           ] : []),
           { label: '버전 정보', click: () => {
-            dialog.showMessageBox(mainWindow, {
+            dialog.showMessageBox(state.mainWindow, {
               type: 'info',
               title: '버전 정보',
               message: '근골격계 질환 업무관련성 평가 및 특별진찰 소견서 작성 도우미',
@@ -673,8 +637,8 @@ function createWindow() {
     Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate));
   }
 
-  rebuildAppMenu = buildAppMenu;
-  win.once('closed', () => { if (rebuildAppMenu === buildAppMenu) rebuildAppMenu = null; });
+  state.rebuildAppMenu = buildAppMenu;
+  win.once('closed', () => { if (state.rebuildAppMenu === buildAppMenu) state.rebuildAppMenu = null; });
   buildAppMenu();
 }
 
@@ -727,7 +691,7 @@ app.whenReady().then(async () => {
 
   if (IS_INTRANET_BUILD) {
     await audit.initAudit({
-      getAccessToken: () => _accessToken,
+      getAccessToken: () => state.accessToken,
       apiBaseUrl: INTRANET_URL,
     }).catch(e => console.error('[audit] initAudit error:', e.message));
 
@@ -751,16 +715,16 @@ ipc.on('get-app-version', (event) => {
 
 // IPC: native alert/confirm
 ipc.handle('show-alert', async (_event, message) => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    await dialog.showMessageBox(mainWindow, {
+  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+    await dialog.showMessageBox(state.mainWindow, {
       type: 'info', title: '알림', message: String(message), buttons: ['확인']
     });
   }
 });
 
 ipc.handle('show-confirm', async (_event, message) => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    const { response } = await dialog.showMessageBox(mainWindow, {
+  if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+    const { response } = await dialog.showMessageBox(state.mainWindow, {
       type: 'question', title: '확인', message: String(message),
       buttons: ['확인', '취소'], defaultId: 0, cancelId: 1
     });
@@ -1170,7 +1134,7 @@ ipc.handle('migration-load-local-data', async (event) => {
     isIntranet: IS_INTRANET_BUILD,
     senderUrl: event.sender.getURL(),
     allowedOrigin: ALLOWED_ORIGIN,
-    accessToken: _accessToken,
+    accessToken: state.accessToken,
   });
   if (!gate.allowed) {
     return { ...empty, denied: true, reason: gate.reason };
@@ -1201,7 +1165,7 @@ ipc.handle('migration-load-local-data', async (event) => {
 function getHelperExe() {
   const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
   return isDev
-    ? path.join(__dirname, 'emr-helper', 'bin', 'Release', 'EmrHelper.exe')
+    ? appPaths.DEV_EMR_HELPER_EXE
     : path.join(process.resourcesPath, 'emr-helper', 'EmrHelper.exe');
 }
 
@@ -1418,5 +1382,5 @@ app.on('window-all-closed', () => {
 });
 
 app.on('activate', () => {
-  if (mainWindow === null) createWindow();
+  if (state.mainWindow === null) createWindow();
 });
