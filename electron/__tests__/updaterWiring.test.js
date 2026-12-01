@@ -7,14 +7,14 @@ import yaml from 'js-yaml';
 import { createDownloadGate } from '../updateFeedVerify.js';
 import { decideUpdatePhaseTransition } from '../updateFeed.js';
 
-// main.js는 단위 테스트가 어려운 구조(Electron 모듈 직접 사용)라, 업데이트 서명 검증(HF8)을 **우회하는 후퇴**를 소스 수준에서 막는다.
+// 업데이터(electron/main/updater.js — REFACTORING_ROADMAP Phase 3 P3-09에서 main.js에서 옮김)는 단위 테스트가 어려운 구조(Electron 모듈 직접 사용)라, 업데이트 서명 검증(HF8)을 **우회하는 후퇴**를 소스 수준에서 막는다.
 // 가장 위험한 후퇴는 autoDownload를 다시 켜는 것이다 — 켜면 update-available 직후 검증 없이 설치본을 내려받는다.
 // 게이트 자체의 동작은 updateFeedVerify.test.js의 createDownloadGate 테스트가 가짜 객체로 검증한다.
-const MAIN = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'main.js'), 'utf8');
+const MAIN = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'main', 'updater.js'), 'utf8');
 
 const handlerSource = (event) => MAIN.match(new RegExp(`autoUpdater\\.on\\('${event}'[\\s\\S]*?\\n {2}\\}\\);`))?.[0] ?? '';
 
-describe('main.js 업데이트 연결(HF8)', () => {
+describe('업데이터(main/updater.js) 업데이트 연결(HF8)', () => {
   it('autoDownload를 끈다 — 켜면 서명 검증 없이 내려받는다', () => {
     expect(MAIN).toMatch(/autoUpdater\.autoDownload\s*=\s*false\s*;/);
     expect(MAIN).not.toMatch(/autoDownload\s*=\s*true/);
@@ -46,8 +46,9 @@ describe('main.js 업데이트 연결(HF8)', () => {
   });
 
   it('검증 모듈과 공개 키 목록을 불러온다', () => {
-    expect(MAIN).toMatch(/require\('\.\/updateFeedVerify'\)/);
-    expect(MAIN).toMatch(/require\('\.\/updateSigningPublicKey'\)/);
+    // electron/main/updater.js에서 본 상대 경로(파일을 옮겨 './' → '../')
+    expect(MAIN).toMatch(/require\('\.\.\/updateFeedVerify'\)/);
+    expect(MAIN).toMatch(/require\('\.\.\/updateSigningPublicKey'\)/);
   });
 
   it('서명 파일을 받는 요청은 정책 조회와 같은 GET 헬퍼를 쓰고 캐시 버스터를 붙인다', () => {
@@ -79,10 +80,10 @@ describe('main.js 업데이트 연결(HF8)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// main.js의 "실제 코드"를 잘라 가짜 의존성과 함께 실행한다. 재시도 간격은 handleUpdaterFailure·clearUpdaterFailureStatus·
+// 업데이터(main/updater.js)의 "실제 코드"를 잘라 가짜 의존성과 함께 실행한다. 재시도 간격은 handleUpdaterFailure·clearUpdaterFailureStatus·
 // markUpdateVerified·게이트 연결·update-available/downloaded/error 핸들러의 순서가 엮인 동작이라 소스 단언만으로는 못 지킨다
 // (리뷰 P2에서 실제로 놓쳤다).
-// main.js 구조가 바뀌어 추출이 안 되면 조용히 통과하지 않고 이유를 알려 주며 실패한다 — 그때 이 추출 규칙을 갱신한다.
+// 업데이터 구조가 바뀌어 추출이 안 되면 조용히 통과하지 않고 이유를 알려 주며 실패한다 — 그때 이 추출 규칙을 갱신한다.
 // ---------------------------------------------------------------------------
 function balancedEnd(text, openIndex) {
   let depth = 0;
@@ -95,7 +96,7 @@ function balancedEnd(text, openIndex) {
 
 function functionSource(name) {
   const start = MAIN.indexOf(`function ${name}(`);
-  if (start < 0) throw new Error(`main.js에서 ${name}을(를) 찾지 못했습니다 — 시뮬레이션 추출 규칙을 갱신하세요`);
+  if (start < 0) throw new Error(`main/updater.js에서 ${name}을(를) 찾지 못했습니다 — 시뮬레이션 추출 규칙을 갱신하세요`);
   return MAIN.slice(start, balancedEnd(MAIN, MAIN.indexOf('{', MAIN.indexOf(')', start))));
 }
 
@@ -103,7 +104,7 @@ function functionSource(name) {
 function wiringSource() {
   const start = MAIN.indexOf('const downloadGate = createDownloadGate({');
   const errorAt = MAIN.indexOf("autoUpdater.on('error'");
-  if (start < 0 || errorAt < start) throw new Error('main.js에서 게이트~error 핸들러 연결을 찾지 못했습니다 — 시뮬레이션 추출 규칙을 갱신하세요');
+  if (start < 0 || errorAt < start) throw new Error('main/updater.js에서 게이트~error 핸들러 연결을 찾지 못했습니다 — 시뮬레이션 추출 규칙을 갱신하세요');
   return MAIN.slice(start, MAIN.indexOf('\n', errorAt));
 }
 
@@ -164,7 +165,7 @@ async function simulate(steps) {
   return rows;
 }
 
-describe('main.js의 실제 업데이트 코드로 시뮬레이션 — 연속 실패 시 재시도 간격(첫 실패 15분 → 이후 1시간)', () => {
+describe('업데이터(main/updater.js)의 실제 업데이트 코드로 시뮬레이션 — 연속 실패 시 재시도 간격(첫 실패 15분 → 이후 1시간)', () => {
   const signatureLabel = (n) => `업데이트 서명 검증 실패 (${n}회)`;
   const downloadLabel = (n) => `업데이트 다운로드 실패 (${n}회)`;
 

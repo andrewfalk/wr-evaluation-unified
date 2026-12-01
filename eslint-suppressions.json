@@ -1,9 +1,4 @@
 {
-  "electron/main.js": {
-    "no-empty": {
-      "count": 3
-    }
-  },
   "packages/analytics-core/__tests__/coverage.test.js": {
     "no-unused-vars": {
       "count": 1

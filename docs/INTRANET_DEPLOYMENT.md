@@ -381,11 +381,11 @@ electron-updater는 **더 낮은 버전을 설치하지 않습니다.** 장애 �
 
 ### 7-7. 내부 CA 신뢰 확인
 
-브라우저 창(`loadURL`)은 Chromium 스택이라 3절에서 설치한 Windows 신뢰 저장소의 CA를 자동으로 신뢰하지만, **electron-updater는 자체 세션(`autoUpdater.netSession`)으로 통신**하므로 별도 확인이 필요합니다. `electron/main.js`의 `initAutoUpdater()`가 이 세션에도 `setProxy({mode:'direct'})`를 적용해 PAC 우회까지 맞춰주지만(§8.14 PAC 이슈와 동일한 문제), **내부 CA 인증서 신뢰 자체**는 실기기에서 직접 확인해야 합니다:
+브라우저 창(`loadURL`)은 Chromium 스택이라 3절에서 설치한 Windows 신뢰 저장소의 CA를 자동으로 신뢰하지만, **electron-updater는 자체 세션(`autoUpdater.netSession`)으로 통신**하므로 별도 확인이 필요합니다. `electron/main/updater.js`의 `initAutoUpdater()`가 이 세션에도 `setProxy({mode:'direct'})`를 적용해 PAC 우회까지 맞춰주지만(§8.14 PAC 이슈와 동일한 문제), **내부 CA 인증서 신뢰 자체**는 실기기에서 직접 확인해야 합니다:
 
 1. canary PC에서 정책 조회(`GET /updates/update-policy.json`, 기본 세션)가 성공하는지 확인.
 2. 같은 PC에서 실제 업데이트 다운로드(`latest.yml`/`canary.yml`/설치본, updater 세션)가 성공하는지 **별도로** 확인 — ①만 되고 ②가 실패하면 updater 세션이 CA를 인식하지 못하는 것입니다.
-3. 실패하면 `electron/main.js`의 `initAutoUpdater()` 안 `TODO(update-CA-trust)` 주석 위치에 `setCertificateVerifyProc`을 내부 CA에 한정해 추가하는 것을 검토하세요(전체 인증서 허용은 금지).
+3. 실패하면 `electron/main/updater.js`의 `initAutoUpdater()` 안 `TODO(update-CA-trust)` 주석 위치에 `setCertificateVerifyProc`을 내부 CA에 한정해 추가하는 것을 검토하세요(전체 인증서 허용은 금지).
 
 ---
 
