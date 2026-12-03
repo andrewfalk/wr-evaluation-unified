@@ -147,6 +147,17 @@ describe('faultFs', () => {
     expect(ff2.fs.existsSync(path.join(tmp, 'a.txt'))).toBe(true);
   });
 
+  it('닫기 오류는 핸들을 닫은 채 오류만 알린다 — 그 파일 위로 이름 바꾸기가 된다', () => {
+    const target = path.join(tmp, 'target.enc');
+    fs.writeFileSync(target, 'old');
+    const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failAt', at: 2 } });
+    const fd = ff.fs.openSync(target, 'r+');
+    expect(() => ff.fs.closeSync(fd)).toThrow(expect.objectContaining({ code: 'EIO' }));
+    fs.writeFileSync(path.join(tmp, 'new.tmp'), 'new');
+    fs.renameSync(path.join(tmp, 'new.tmp'), target);
+    expect(fs.readFileSync(target, 'utf8')).toBe('new');
+  });
+
   it('failWhere: 조건에 맞는 호출마다 오류', () => {
     const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op, p) => op === 'readFileSync' && p === 'a.txt', code: 'EACCES' } });
     fs.writeFileSync(path.join(tmp, 'a.txt'), 'A');

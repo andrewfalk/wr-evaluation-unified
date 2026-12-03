@@ -9,7 +9,9 @@
 //                                                          종료로 바뀌는 순간 이 감싸개로 열고 닫지 않은 파일 핸들을 닫는다
 //                                                          (실제 프로세스 종료처럼 — Windows에서 열린 핸들은 이름 바꾸기를 막는다)
 //   - 한 번 오류     { kind: 'failAt', at: N, code? }        N번째 호출만 오류(code 기본 'EIO')를 던지고 실행하지 않는다.
-//                                                          existsSync는 던지지 않고 false를 돌려준다(실제 fs와 같은 모양)
+//                                                          existsSync는 던지지 않고 false를 돌려준다(실제 fs와 같은 모양).
+//                                                          closeSync는 핸들을 실제로 닫은 뒤 오류를 던진다(Windows에서 닫기 오류가
+//                                                          나도 핸들은 남지 않는다 — 새면 그 파일의 이름 바꾸기가 계속 막힌다)
 //   - 조건 오류      { kind: 'failWhere', match, code? }     match(op, relPath)가 참인 호출마다 오류
 // 호출 기록(calls)의 경로는 rootDir 기준 상대 경로로 적는다(PC마다 다른 값이 들어가지 않게).
 const path = require('path');
@@ -82,6 +84,11 @@ function createFaultFs(options = {}) {
         || (fault.kind === 'failWhere' && fault.match(op, where, entry.to));
       if (failHere) {
         if (op === 'existsSync') return false;
+        // 닫기 오류: 핸들은 닫힌 채 오류만 알린다(살아 있는 프로세스에 핸들이 새면 그 파일의 이름 바꾸기가 계속 막혀 실제와 달라진다)
+        if (op === 'closeSync') {
+          try { baseFs.closeSync(args[0]); } catch { /* 이미 닫힘 */ }
+          openFds.delete(args[0]);
+        }
         throw injectedError(fault.code ?? 'EIO', i, op);
       }
       const result = baseFs[op](...args);
