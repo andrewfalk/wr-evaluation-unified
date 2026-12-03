@@ -67,7 +67,7 @@ function atomicWrite(finalPath, data) {
   return { write: tWrite, fsyncTmp: tSync1, rename: t3 - t2, fsyncFinal: t4 - t3, total: t4 - t0 };
 }
 
-/** 환자 데이터 모양을 흉내 낸 합성 JSON 글자열(실제 값·이름 없음). */
+/** 환자 데이터 모양을 흉내 낸 합성 JSON 글자열(실제 값·이름 없음). 크기는 UTF-8 바이트로 센다(한글은 글자당 3바이트). */
 function syntheticJson(targetBytes) {
   const rows = [];
   let size = 2;
@@ -76,11 +76,14 @@ function syntheticJson(targetBytes) {
     const row = { id: `p-${i}`, name: `합성환자${i}`, phase: 'evaluation', memo: '가나다라마바사 abcdefg 0123456789 '.repeat(8), jobs: [{ title: '작업', years: i % 30, tasks: [{ h: 2.5, w: 10 + (i % 7) }] }], n: i * 1.5 };
     const s = JSON.stringify(row);
     rows.push(s);
-    size += s.length + 1;
+    size += Buffer.byteLength(s, 'utf8') + 1;
     i += 1;
   }
   return `[${rows.join(',')}]`;
 }
+
+/** 이 프로세스가 지금까지 쓴 최고 RSS(MB) — Windows에서는 최고 작업 집합(PeakWorkingSetSize). */
+function maxRssMb() { return round(process.resourceUsage().maxRSS / 1024); }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 훅(`-r`, S0_HOOK=1): 저장소 앱을 임시 userData로 띄울 때
@@ -213,7 +216,7 @@ const WORKER_COMMANDS = {
         t = nowMs(); safeStorage.decryptString(cipher); dec.push(nowMs() - t);
         if (plain !== text) throw new Error('timing roundtrip mismatch');
       }
-      rows.push({ mb, textBytes: text.length, encryptMs: round(median(enc)), decryptMs: round(median(dec)), envelopeMs: round(median(b64)), atomicWriteMs: round(median(write)), lastWriteSteps: Object.fromEntries(Object.entries(lastWrite).map(([k, v]) => [k, round(v, 2)])), readDecryptMs: round(median(read)) });
+      rows.push({ mb, textBytes: Buffer.byteLength(text, 'utf8'), textChars: text.length, encryptMs: round(median(enc)), decryptMs: round(median(dec)), envelopeMs: round(median(b64)), atomicWriteMs: round(median(write)), lastWriteSteps: Object.fromEntries(Object.entries(lastWrite).map(([k, v]) => [k, round(v, 2)])), readDecryptMs: round(median(read)) });
     }
     return { timing: rows };
   },
@@ -321,12 +324,13 @@ const WORKER_COMMANDS = {
         const opened = Buffer.concat([d.update(sealed), d.final()]);
         row.gcmDecMs = round(nowMs() - t);
         t = nowMs();
-        const unpacked = zlib.inflateRawSync(opened, { maxOutputLength: mb * 1024 * 1024 * 4 });
+        const unpacked = zlib.inflateRawSync(opened, { maxOutputLength: Math.min(Buffer.byteLength(text, 'utf8') + 1024, require('buffer').constants.MAX_LENGTH) });
         row.inflateMs = round(nowMs() - t);
         row.roundtrip = unpacked.length === Buffer.byteLength(text, 'utf8');
-        row.peakRssMb = round(process.memoryUsage().rss / 1048576);
+        row.textBytes = Buffer.byteLength(text, 'utf8'); row.textChars = text.length;
+        row.rssAfterMb = round(process.memoryUsage().rss / 1048576); row.maxRssSoFarMb = maxRssMb();
         text = null;
-      } catch (e) { row.error = errInfo(e); row.peakRssMb = round(process.memoryUsage().rss / 1048576); }
+      } catch (e) { row.error = errInfo(e); row.rssAfterMb = round(process.memoryUsage().rss / 1048576); row.maxRssSoFarMb = maxRssMb(); }
       bodies.push(row);
       if (global.gc) global.gc();
     }
@@ -343,9 +347,10 @@ const WORKER_COMMANDS = {
       const pending = kind === 'save'
         ? dialog.showSaveDialog(win, { title, defaultPath: path.join(ud, 's0.wrbackup'), filters: [{ name: 'WR backup', extensions: ['wrbackup'] }] })
         : dialog.showOpenDialog(win, { title, defaultPath: ud, properties: ['openFile'], filters: [{ name: 'WR backup', extensions: ['wrbackup'] }] });
-      const closer = closeWindowByTitle(title, process.pid);
+      const closerDone = closeWindowByTitle(title, process.pid);
       const timeout = new Promise((resolve) => setTimeout(() => resolve({ timeout: true }), 15000));
       const settled = await Promise.race([pending, timeout]);
+      const closer = await Promise.race([closerDone, new Promise((resolve) => setTimeout(() => resolve({ found: null, detail: 'closer timeout' }), 15000))]);
       rows.push({ kind, foundWindow: closer.found, closer: closer.detail, settled: settled.timeout ? 'timeout' : { canceled: settled.canceled } });
       if (settled.timeout) break;
     }
@@ -357,6 +362,7 @@ const WORKER_COMMANDS = {
 /**
  * 이 프로세스의 최상위 창 가운데 제목이 title인 것을 찾아 WM_CLOSE를 보낸다(대화상자의 "취소"와 같다).
  * 창이 뜰 때까지 최대 10초 기다리고, 못 찾으면 그 프로세스의 보이는 최상위 창 제목·클래스를 적는다.
+ * 돌려주는 Promise는 찾기 프로세스가 끝나고 출력이 다 모인 뒤 { found, detail }로 풀린다.
  */
 function closeWindowByTitle(title, pid) {
   const ps = `
@@ -381,14 +387,15 @@ public static class S0W {
 "@
 for ($i = 0; $i -lt 100; $i++) { $h = [S0W]::Find([uint32]$env:S0_PID, $env:S0_TITLE); if ($h -ne [IntPtr]::Zero) { [void][S0W]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero); "FOUND $i"; exit 0 }; Start-Sleep -Milliseconds 100 }
 "NOTFOUND " + ([S0W]::Seen -join ' | ')`;
-  const state = { found: null, detail: null };
   const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { env: { ...process.env, S0_TITLE: title, S0_PID: String(pid) }, stdio: ['ignore', 'pipe', 'pipe'] });
   let buf = '';
   let errBuf = '';
   child.stdout.on('data', (d) => { buf += d; });
   child.stderr.on('data', (d) => { errBuf += d; });
-  child.on('exit', () => { state.detail = `${buf.trim()}${errBuf ? ` / stderr: ${errBuf.trim().slice(0, 300)}` : ''}`; state.found = /^FOUND /m.test(buf); });
-  return state;
+  // 'close'는 출력 흐름까지 닫힌 뒤에 온다 — 결과는 그때 확정한다
+  return new Promise((resolve) => {
+    child.on('close', () => resolve({ found: /^FOUND /m.test(buf), detail: `${buf.trim()}${errBuf ? ` / stderr: ${errBuf.trim().slice(0, 300)}` : ''}` }));
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
