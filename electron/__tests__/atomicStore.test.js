@@ -152,9 +152,29 @@ describe('atomicFile', () => {
 
   it('recoverTemps: 이름을 바꾼 뒤 최종 이름의 fsync만 실패하면 recovered + unsynced(옛 임시 이름으로 알리지 않는다)', () => {
     fs.writeFileSync(path.join(tmp, 'x.enc.9-1-aa.tmp'), 'GOOD');
-    const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op) => op === 'fsyncSync', code: 'EIO' } });
+    let n = 0;
+    const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op) => op === 'fsyncSync' && ++n === 2, code: 'EIO' } });
     expect(createAtomicFile({ fs: ff.fs }).recoverTemps(tmp, () => true)).toEqual({ recovered: ['x.enc'], orphans: [], unsynced: [{ name: 'x.enc', reason: 'EIO' }], listError: null });
     expect(snapshot(tmp)).toEqual({ 'x.enc': 'GOOD' });
+  });
+
+  it('recoverTemps: 임시 파일을 먼저 fsync한 뒤 이름을 바꾸고 최종 이름을 fsync한다', () => {
+    fs.writeFileSync(path.join(tmp, 'x.enc.9-1-aa.tmp'), 'GOOD');
+    const ff = createFaultFs({ rootDir: tmp });
+    createAtomicFile({ fs: ff.fs }).recoverTemps(tmp, () => true);
+    expect(ff.calls.map((c) => `${c.op}${c.path ? ` ${c.path}` : ''}${c.to ? ` → ${c.to}` : ''}`)).toEqual([
+      'readdirSync', 'lstatSync x.enc', 'readFileSync x.enc.9-1-aa.tmp',
+      'openSync x.enc.9-1-aa.tmp', 'fsyncSync', 'closeSync',
+      'renameSync x.enc.9-1-aa.tmp → x.enc',
+      'openSync x.enc', 'fsyncSync', 'closeSync',
+    ]);
+  });
+
+  it('recoverTemps: 임시 파일의 fsync가 실패하면 승격하지 않고 지우지 않고 알린다', () => {
+    fs.writeFileSync(path.join(tmp, 'x.enc.9-1-aa.tmp'), 'GOOD');
+    const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op) => op === 'fsyncSync', code: 'EIO' } });
+    expect(createAtomicFile({ fs: ff.fs }).recoverTemps(tmp, () => true)).toEqual({ recovered: [], orphans: [{ name: 'x.enc.9-1-aa.tmp', reason: 'EIO' }], unsynced: [], listError: null });
+    expect(snapshot(tmp)).toEqual({ 'x.enc.9-1-aa.tmp': 'GOOD' });
   });
 
   it('recoverTemps: 최종 파일이 없고 온전하면 마저 이름을 바꾸고, 그 밖에는 지우지 않고 알린다', () => {

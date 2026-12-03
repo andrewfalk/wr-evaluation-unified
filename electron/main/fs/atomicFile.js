@@ -210,6 +210,13 @@ function createAtomicFile(options = {}) {
       let valid = false;
       try { valid = !!validate(read.data, finalName); } catch { valid = false; }
       if (!valid) { out.orphans.push({ name, reason: 'invalid' }); continue; }
+      // 쓰기와 같은 순서: 임시 파일을 먼저 디스크에 내린다(캐시에서만 온전히 읽히는 내용을 최종 이름으로 올리지 않게)
+      try {
+        fsyncPath(tmpPath);
+      } catch (err) {
+        out.orphans.push({ name, reason: err?.code || 'EIO' });
+        continue;
+      }
       try {
         renameWithRetry(tmpPath, finalPath);
       } catch (err) {
