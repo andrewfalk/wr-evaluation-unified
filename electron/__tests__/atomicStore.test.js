@@ -124,6 +124,32 @@ describe('atomicFile', () => {
     expect(snapshot(tmp)).toEqual({ a: 'A2', 'p/a': 'A' });
   });
 
+  it('moveAside: 존재 확인이 입출력 오류면 옮기지 않고 던진다(이름 바꾸기가 덮어쓰지 않게)', () => {
+    fs.writeFileSync(path.join(tmp, 'a'), 'NEW');
+    fs.mkdirSync(path.join(tmp, 'p'));
+    fs.writeFileSync(path.join(tmp, 'p', 'a'), 'KEPT');
+    for (const which of ['a', 'p/a']) {
+      const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op, p) => op === 'lstatSync' && p === which, code: 'EIO' } });
+      expect(() => createAtomicFile({ fs: ff.fs }).moveAside(path.join(tmp, 'a'), path.join(tmp, 'p', 'a'))).toThrow(expect.objectContaining({ code: 'EIO' }));
+      expect(snapshot(tmp)).toEqual({ a: 'NEW', 'p/a': 'KEPT' });
+    }
+  });
+
+  it('recoverTemps: 최종 파일의 존재를 확인하지 못하면 덮지 않고 알린다', () => {
+    fs.writeFileSync(path.join(tmp, 'x.enc'), 'LATEST');
+    fs.writeFileSync(path.join(tmp, 'x.enc.9-1-aa.tmp'), 'GOOD');
+    const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op, p) => op === 'lstatSync' && p === 'x.enc', code: 'EIO' } });
+    const r = createAtomicFile({ fs: ff.fs }).recoverTemps(tmp, () => true);
+    expect(r).toEqual({ recovered: [], orphans: [{ name: 'x.enc.9-1-aa.tmp', reason: 'EIO' }], listError: null });
+    expect(snapshot(tmp)).toEqual({ 'x.enc': 'LATEST', 'x.enc.9-1-aa.tmp': 'GOOD' });
+  });
+
+  it('recoverTemps: 폴더 목록을 읽지 못하면 빈 결과로 숨기지 않고 listError로 알린다', () => {
+    fs.writeFileSync(path.join(tmp, 'x.enc.9-1-aa.tmp'), 'GOOD');
+    const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op) => op === 'readdirSync', code: 'EACCES' } });
+    expect(createAtomicFile({ fs: ff.fs }).recoverTemps(tmp, () => true)).toEqual({ recovered: [], orphans: [], listError: 'EACCES' });
+  });
+
   it('recoverTemps: 최종 파일이 없고 온전하면 마저 이름을 바꾸고, 그 밖에는 지우지 않고 알린다', () => {
     fs.writeFileSync(path.join(tmp, 'ok.enc.9-1-aa.tmp'), 'GOOD');
     fs.writeFileSync(path.join(tmp, 'both.enc'), 'OLD');
@@ -228,6 +254,14 @@ describe.each(Object.keys(BACKENDS))('%s 백엔드', (name) => {
     expect(r.recovered).toEqual(['saved/a' + s.ext]);
     expect(r.orphans).toEqual([{ name: `saved/b${s.ext}.5-2-cc.tmp`, reason: 'invalid' }]);
     expect(fs.readFileSync(s.pathOf('saved', 'a'))).toEqual(good);
+    expect(r.listErrors).toEqual([]);
+  });
+
+  it('recoverTemps: 목록을 읽지 못한 폴더를 listErrors로 알린다', () => {
+    const s0 = make(fs);
+    s0.write('saved', 'a', {});
+    const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op, p) => op === 'readdirSync' && p === 'saved', code: 'EIO' } });
+    expect(make(ff.fs).recoverTemps().listErrors).toEqual([{ dir: 'saved', reason: 'EIO' }]);
   });
 
   // ── 전수 실패 주입 ─────────────────────────────────────────────────────────

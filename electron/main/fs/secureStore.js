@@ -142,15 +142,19 @@ function createItemBackend(spec) {
     return { items, listErrors, badNames };
   }
 
-  /** 남은 임시 파일 복구(지우지 않는다) — 내용이 온전히 해석될 때만 이름 바꾸기를 마저 한다. */
+  /**
+   * 남은 임시 파일 복구(지우지 않는다) — 내용이 온전히 해석될 때만 이름 바꾸기를 마저 한다.
+   * 폴더 목록을 읽지 못하면 listErrors로 알린다(복구하지 못한 임시 파일이 있을 수 있다 — 빈 폴더와 구분한다).
+   */
   function recoverTemps() {
     const validate = (data) => decodeItem(data).state === 'ok';
-    const out = { recovered: [], orphans: [] };
+    const out = { recovered: [], orphans: [], listErrors: [] };
     const dirs = [rootDir, ...COLLECTION_KINDS.map((k) => path.join(rootDir, KINDS[k].dir))];
     for (const dir of dirs) {
       const r = atomic.recoverTemps(dir, validate);
       const rel = path.relative(rootDir, dir).split(path.sep).join('/');
       const prefix = rel ? `${rel}/` : '';
+      if (r.listError) out.listErrors.push({ dir: rel || '.', reason: r.listError });
       for (const name of r.recovered) out.recovered.push(prefix + name);
       for (const o of r.orphans) out.orphans.push({ name: prefix + o.name, reason: o.reason });
     }

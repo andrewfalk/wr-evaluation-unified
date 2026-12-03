@@ -151,13 +151,28 @@ function createAtomicFile(options = {}) {
   }
 
   /**
+   * 엄격한 존재 확인: ENOENT만 "없음", 그 밖의 오류는 던진다. Windows의 이름 바꾸기는 대상을 덮어쓰므로, "덮지 않는다"를 지키는
+   * 확인에서 입출력 오류를 "없음"으로 읽으면 안 된다(existsSync는 모든 오류를 false로 돌려준다).
+   */
+  function existsStrict(p) {
+    try {
+      fs.lstatSync(p);
+      return true;
+    } catch (err) {
+      if (err?.code === 'ENOENT') return false;
+      throw err;
+    }
+  }
+
+  /**
    * 옛 사본을 지우지 않고 옮겨 둔다(같은 볼륨 이름 바꾸기). 옮길 자리에 파일이 있으면 덮지 않고 던진다(EEXIST).
+   * 존재 확인을 하지 못하면 옮기지 않고 던진다.
    * @returns {'moved' | 'absent'}
    */
   function moveAside(fromPath, toPath) {
-    if (!fs.existsSync(fromPath)) return 'absent';
+    if (!existsStrict(fromPath)) return 'absent';
     ensureDir(path.dirname(toPath));
-    if (fs.existsSync(toPath)) {
+    if (existsStrict(toPath)) {
       const err = new Error(`moveAside: target exists: ${path.basename(toPath)}`);
       err.code = 'EEXIST';
       throw err;
@@ -169,15 +184,16 @@ function createAtomicFile(options = {}) {
   /**
    * 폴더에 남은 임시 파일을 복구한다 — 지우지 않는다.
    * 최종 파일이 없고 validate(임시 파일 내용)가 참이면 이름 바꾸기를 마저 하고 최종 이름으로 fsync한다.
-   * 그 밖(최종 파일이 있음 · 내용이 온전하지 않음 · 읽지 못함 · 이름 규칙 밖)은 그 자리에 두고 orphans로 돌려준다.
+   * 그 밖(최종 파일이 있음 · 최종 파일의 존재를 확인하지 못함 · 내용이 온전하지 않음 · 읽지 못함 · 이름 규칙 밖)은 그 자리에 두고
+   * orphans로 돌려준다. 폴더 목록을 읽지 못하면 listError로 알린다(빈 폴더와 구분한다).
    * @param {string} dir
    * @param {(data: Buffer, finalName: string) => boolean} validate
-   * @returns {{ recovered: string[], orphans: Array<{ name: string, reason: string }> }}
+   * @returns {{ recovered: string[], orphans: Array<{ name: string, reason: string }>, listError: string|null }}
    */
   function recoverTemps(dir, validate) {
-    const out = { recovered: [], orphans: [] };
+    const out = { recovered: [], orphans: [], listError: null };
     const listed = listDir(dir);
-    if (listed.state !== 'ok') return out;
+    if (listed.state !== 'ok') { out.listError = listed.reason; return out; }
     for (const name of listed.names) {
       if (!name.endsWith(TMP_SUFFIX)) continue;
       const m = TMP_PATTERN.exec(name);
@@ -185,7 +201,9 @@ function createAtomicFile(options = {}) {
       const finalName = m[1];
       const tmpPath = path.join(dir, name);
       const finalPath = path.join(dir, finalName);
-      if (fs.existsSync(finalPath)) { out.orphans.push({ name, reason: 'final_exists' }); continue; }
+      let finalExists;
+      try { finalExists = existsStrict(finalPath); } catch (err) { out.orphans.push({ name, reason: err?.code || 'EIO' }); continue; }
+      if (finalExists) { out.orphans.push({ name, reason: 'final_exists' }); continue; }
       const read = readStrict(tmpPath);
       if (read.state !== 'ok') { out.orphans.push({ name, reason: read.state === 'unreadable' ? read.reason : 'absent' }); continue; }
       let valid = false;
@@ -202,7 +220,7 @@ function createAtomicFile(options = {}) {
     return out;
   }
 
-  return { writeAtomic, readStrict, listDir, ensureDir, moveAside, recoverTemps, renameWithRetry, fsyncPath };
+  return { writeAtomic, readStrict, listDir, ensureDir, existsStrict, moveAside, recoverTemps, renameWithRetry, fsyncPath };
 }
 
 module.exports = { createAtomicFile, TMP_SUFFIX, TMP_PATTERN, RETRY_CODES, RETRY_INTERVAL_MS, RETRY_BUDGET_MS };
