@@ -1,0 +1,279 @@
+// 평문 → 암호화 첫 실행 이전과 시작 준비(REFACTORING_ROADMAP Phase 3 P3-23d — 미연결 모듈의 시험).
+// 계획 4절(0 ~ 5단계 · 미해결 · 만들다 만 첫 복사본 · 3 이전의 실패 · 정합 검사) · 3절(열쇠가 디스크에 적힌 뒤에만 잠근다 — 멈춤 ①) ·
+// 검증 "전수 실패 주입"의 단언 ① ~ ⑤.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
+const { openStandaloneStore } = require('../main/fs/storeFacade.js');
+const { collectPlainSources } = require('../main/fs/plainMigration.js');
+const { makeStoreEnv, writeLegacyFixture, tree, decryptGen } = require('../../scripts/lib/storeFixture.cjs');
+const { createFaultFs, enumerateFaults } = require('../../scripts/lib/faultFs.cjs');
+
+let tmp;
+let dataDir;
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-mig-'));
+  dataDir = path.join(tmp, 'wr-eval-data');
+  fs.mkdirSync(dataDir);
+});
+afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+
+/** 연결부가 할 시작(storeRuntime 흉내): 열쇠가 디스크에 없으면 await_key. */
+function boot(env, o = {}) {
+  return openStandaloneStore({
+    atomic: env.atomic, fs: env.fs, state: env.state, plain: env.plain, openGen: env.openGen, archive: env.archive,
+    encryptString: env.ss.encryptString, decryptString: env.ss.decryptString,
+    cryptoRoundTrip: o.cryptoRoundTrip ?? (() => true),
+    localStateKeyOnDisk: o.localStateKeyOnDisk ?? (() => true),
+    isPidAlive: () => false, pid: 4242, startId: o.startId ?? 'run-A', now: env.now, uptimeMs: env.uptimeMs,
+    forcePlainThisRun: o.forcePlainThisRun,
+  });
+}
+
+const legacyRels = () => Object.keys(tree(dataDir)).filter((r) => !r.startsWith('secure/') && !r.startsWith('plain-archive/') && !r.startsWith('store-') && !r.startsWith('stale-tmp/') && !r.startsWith('pending-delete/'));
+
+describe('원본 모으기 — 미해결 분류(4절)', () => {
+  it('읽지 못함 · 이름 규칙 밖 · 목록의 규칙 밖 id · 목록이 가리키는데 없음 · 이름과 내용의 id가 다름', () => {
+    writeLegacyFixture(dataDir, {
+      extra: (d) => {
+        fs.writeFileSync(path.join(d, 'saved', 'bad name.json'), '{}');
+        fs.writeFileSync(path.join(d, 'saved', 'item-9.json'), '{ broken');
+        fs.writeFileSync(path.join(d, 'saved', 'item-8.json'), JSON.stringify({ id: 'other' }));
+        const idx = JSON.parse(fs.readFileSync(path.join(d, 'index.json'), 'utf8'));
+        idx.push({ id: 'p-404' }, { id: '../x' });
+        fs.writeFileSync(path.join(d, 'index.json'), JSON.stringify(idx));
+      },
+    });
+    const env = makeStoreEnv({ dataDir });
+    const s = collectPlainSources(env.plain);
+    expect(s.unresolved.map((u) => [u.kind, u.id, u.reason])).toEqual([
+      ['saved', null, 'bad_name'],
+      ['saved', 'item-8', 'id_mismatch'],
+      ['saved', 'item-9', 'source_unreadable'],
+      ['patients', 'p-404', 'listed_missing'],
+      ['index', null, 'bad_id'],
+    ]);
+    expect(s.items.map((i) => i.rel).sort()).toEqual(['autosave.json', 'custom-presets.json', 'index.json', 'patients/p-1.json', 'patients/p-2.json', 'patients/p-3.json', 'saved/item-1.json', 'saved/item-2.json', 'settings.json']);
+    expect(s.hadIndex && s.hadPresets).toBe(true);
+  });
+
+  it('남은 옛 환자 파일(목록에 없는 것)도 이전 대상이다', () => {
+    writeLegacyFixture(dataDir, { extra: (d) => fs.writeFileSync(path.join(d, 'patients', 'p-old.json'), JSON.stringify({ id: 'p-old' })) });
+    expect(collectPlainSources(makeStoreEnv({ dataDir }).plain).items.map((i) => i.rel)).toContain('patients/p-old.json');
+  });
+});
+
+describe('첫 실행 이전', () => {
+  it('원본 글자 그대로 암호화본에 옮기고, 대조가 끝난 원본만 보관하고, 포인터 done · 이력 · 두 표식', () => {
+    writeLegacyFixture(dataDir);
+    const before = tree(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    const r = boot(env);
+    expect(r).toMatchObject({ status: 'open', action: 'migrate' });
+    const p = env.state.readPointer().pointer;
+    expect(p).toMatchObject({ mode: 'encrypted', phase: 'done', everEncrypted: true, gen: 1, runId: 'run-A', fileStoreInitialized: true, presetsInitialized: true });
+    const dec = decryptGen(env, 1);
+    for (const [rel, text] of Object.entries(before)) {
+      const key = rel.replace(/\.json$/, '').replace('custom-presets', 'presets');
+      expect(dec[key], rel).toBe(text); // 바이트(글자) 대조
+      expect(fs.readFileSync(path.join(dataDir, 'plain-archive', 'run-A', ...rel.split('/')), 'utf8')).toBe(text);
+    }
+    expect(legacyRels()).toEqual([]);
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1', 'ACTIVE'))).toBe(true);
+    const meta = env.state.readMeta().meta;
+    expect(meta).toMatchObject({ backupPromptPending: true, unresolved: [] });
+    expect(Object.keys(meta.verified)).toHaveLength(9);
+    expect(meta.durability['saved/item-1']).toMatchObject({ confirmed: false });
+    expect(r.facade.loadItems().map((i) => i.id)).toEqual(['item-2', 'item-1']);
+  });
+
+  it('평문이 없으면 빈 암호화 저장소를 만든다(키 확인 파일·gen-1·포인터)', () => {
+    const env = makeStoreEnv({ dataDir });
+    const r = boot(env);
+    expect(r.facade.mode).toBe('encrypted');
+    expect(env.state.readPointer().pointer).toMatchObject({ everEncrypted: true, gen: 1, fileStoreInitialized: false, presetsInitialized: false });
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'keycheck.enc'))).toBe(true);
+  });
+
+  it('열쇠가 디스크에 없으면 아무것도 쓰지 않고 await_key — 상한을 넘기면 이번 실행은 평문(암호화 파일 0개)', () => {
+    writeLegacyFixture(dataDir);
+    const before = tree(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    expect(boot(env, { localStateKeyOnDisk: () => false })).toEqual({ status: 'await_key' });
+    expect(tree(dataDir)).toEqual(before);
+    const r = boot(env, { forcePlainThisRun: true });
+    expect(r).toMatchObject({ action: 'plain_this_run' });
+    expect(r.facade.loadItems()).toHaveLength(2);
+    expect(Object.keys(tree(dataDir)).filter((n) => n.startsWith('secure/') || n.startsWith('store-'))).toEqual([]);
+    expect(boot(env).facade.mode).toBe('encrypted'); // 다음 시작에 이전한다
+  });
+
+  it('정본 전환 직전에 열쇠가 디스크에서 사라지면 전환하지 않는다(gen-1을 치우고 평문)', () => {
+    writeLegacyFixture(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    let n = 0;
+    const r = boot(env, { localStateKeyOnDisk: () => (n++ === 0) });
+    expect(r).toMatchObject({ action: 'plain_this_run' });
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(false);
+    expect(env.state.readPointer().pointer.everEncrypted).toBe(false);
+  });
+
+  it('처음부터 암호화를 못 쓰면 평문 유지(포인터 mode plain) — 쓸 수 있게 되면 그 시작에 이전', () => {
+    writeLegacyFixture(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    const r = boot(env, { cryptoRoundTrip: () => false });
+    expect(r).toMatchObject({ action: 'plain' });
+    expect(env.state.readPointer().pointer).toMatchObject({ mode: 'plain', everEncrypted: false });
+    r.facade.saveItem({ id: 'item-3', savedAt: 'x' });
+    expect(boot(env).facade.mode).toBe('encrypted');
+    expect(decryptGen(env, 1)['saved/item-3']).toBeTruthy();
+  });
+
+  it('미해결 원본은 그 자리에 두고(옮기지도 지우지도 않는다) 나머지로 이전을 끝낸다', () => {
+    writeLegacyFixture(dataDir, { extra: (d) => fs.writeFileSync(path.join(d, 'saved', 'item-9.json'), '{ broken') });
+    const env = makeStoreEnv({ dataDir });
+    const r = boot(env);
+    expect(legacyRels()).toEqual(['saved/item-9.json']);
+    expect(r.facade.status().unresolved).toEqual([expect.objectContaining({ kind: 'saved', id: 'item-9', reason: 'source_unreadable' })]);
+    expect(env.state.readPointer().pointer.phase).toBe('done');
+  });
+
+  it('만들다 만 gen-1이 원본과 하나라도 다르면 손대지 않고 locked(store_ambiguous)', () => {
+    writeLegacyFixture(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    env.state.writePointer({ ...env.state.readPointer().pointer ?? {}, ...require('../main/fs/storeState.js').defaultPointer({ mode: 'encrypted', phase: 'migrating' }) });
+    env.openGen(1).writeText('saved', 'item-1', JSON.stringify({ id: 'item-1', changed: true }));
+    const r = boot(env);
+    expect(r).toMatchObject({ action: 'locked' });
+    expect(r.facade.status().lockedReason).toBe('store_ambiguous');
+    expect(() => r.facade.loadItems()).toThrow('STORE_BLOCKED:locked');
+  });
+
+  it('3 이전의 실패(쓰기 오류)는 이 실행의 gen-1을 지우고 평문으로 — 지우지 못하면 locked(migration_failed)', () => {
+    writeLegacyFixture(dataDir);
+    const ff = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, p) => op === 'openSync' && /secure\/gen-1\/saved\/item-2/.test(p ?? ''), code: 'ENOSPC' } });
+    const env = makeStoreEnv({ dataDir, fs: ff.fs });
+    expect(boot(env)).toMatchObject({ action: 'plain_this_run', detail: { error: 'ENOSPC' } });
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(false);
+    expect(legacyRels()).toHaveLength(9);
+
+    const ff2 = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, p) => (op === 'openSync' && /secure\/gen-1\/saved\/item-2/.test(p ?? '')) || (op === 'rmSync' && /secure\/gen-1$/.test(p ?? '')), code: 'EPERM' } });
+    const r2 = boot(makeStoreEnv({ dataDir, fs: ff2.fs }));
+    expect(r2).toMatchObject({ action: 'locked' });
+    expect(r2.facade.status().lockedReason).toBe('migration_failed');
+  });
+
+  it('복사한 암호화본을 되읽은 글자가 원본과 다르면 정본으로 전환하지 않는다(gen-1을 치우고 평문)', () => {
+    writeLegacyFixture(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    const realOpen = env.openGen;
+    env.openGen = (n) => {
+      const g = realOpen(n);
+      return { ...g, read: (kind, id) => { const r = g.read(kind, id); return kind === 'saved' && id === 'item-2' && r.state === 'ok' ? { ...r, text: r.text + ' ' } : r; } };
+    };
+    expect(boot(env)).toMatchObject({ action: 'plain_this_run', detail: { error: 'VERIFY' } });
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(false);
+    expect(legacyRels()).toHaveLength(9);
+  });
+
+  it('정합 검사: 전환 뒤 옛 경로의 평문 — 대조된 원본은 보관, 새로 생긴 평문은 그 자리에 두고 미해결(stray_plain)', () => {
+    writeLegacyFixture(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    boot(env);
+    // 옛 설치본이 다시 쓴 것 흉내: 같은 이름의 다른 내용 + 새 항목
+    fs.writeFileSync(path.join(dataDir, 'saved', 'item-1.json'), JSON.stringify({ id: 'item-1', newer: true }));
+    fs.writeFileSync(path.join(dataDir, 'saved', 'item-7.json'), JSON.stringify({ id: 'item-7' }));
+    const r = boot(env, { startId: 'run-B' });
+    expect(r.facade.status().unresolved.map((u) => [u.kind, u.id, u.reason])).toEqual([['saved', 'item-1', 'stray_plain'], ['saved', 'item-7', 'stray_plain']]);
+    expect(legacyRels()).toEqual(['saved/item-1.json', 'saved/item-7.json']);
+    expect(() => r.facade.saveItem({ id: 'item-1' })).toThrow('STORE_BLOCKED:unresolved');
+  });
+
+  it('보관 확인과 이름 바꾸기 사이에 원본이 바뀌면(옛 설치본의 쓰기) 보관 파일을 stray로 표시하고 삭제 대상에서 뺀다', () => {
+    writeLegacyFixture(dataDir);
+    let tampered = false;
+    const hooked = Object.create(fs);
+    hooked.renameSync = (from, to) => {
+      if (!tampered && String(to).includes('plain-archive') && String(from).endsWith('item-1.json')) {
+        tampered = true;
+        fs.writeFileSync(from, JSON.stringify({ id: 'item-1', racing: true }));
+      }
+      return fs.renameSync(from, to);
+    };
+    const env = makeStoreEnv({ dataDir, fs: hooked });
+    const r = boot(env);
+    const manifest = JSON.parse(fs.readFileSync(path.join(dataDir, 'plain-archive', 'manifest.json'), 'utf8'));
+    expect(manifest.items['plain-archive/run-A/saved/item-1.json']).toMatchObject({ stray: true });
+    expect(r.facade.status().unresolved.map((u) => [u.kind, u.id, u.reason, u.detail])).toEqual([['saved', 'item-1', 'stray_plain', 'changed_after_move']]);
+  });
+});
+
+// ── 전수 실패 주입(검증 절) ─────────────────────────────────────────────────
+// 실패 없이 돌린 시작의 fs 호출 수 T. N = 1..T마다 "N번째부터 종료"·"N번째만 오류"를 넣어 시작한 뒤, 실패 없이 다시 시작해 단언한다.
+describe('전수 실패 주입 — 첫 실행 이전과 보관', () => {
+  it('어느 지점에서 끊겨도 잃지 않고, 다시 시작하면 중단 없는 실행과 같은 끝 상태가 된다', () => {
+    writeLegacyFixture(dataDir, { patients: 2, items: 1 });
+    const original = tree(dataDir);
+    const expectedEnd = (() => {
+      const counter = createFaultFs({ rootDir: dataDir });
+      boot(makeStoreEnv({ dataDir, fs: counter.fs }));
+      const end = tree(dataDir);
+      return { total: counter.count(), end };
+    })();
+    // JSON 상태 파일은 키를 정렬해 비교한다(나중에 다시 읽어 들인 항목은 목록 뒤에 붙는다 — 내용은 같다)
+    const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v);
+    const strip = (t) => Object.fromEntries(Object.entries(t)
+      .filter(([k]) => k !== 'secure/keycheck.enc' && !k.startsWith('stale-tmp/'))
+      .map(([k, v]) => [k, k === 'store-meta.json' || k === 'plain-archive/manifest.json' ? JSON.stringify(sortKeys(JSON.parse(v))) : v]));
+    const reset = () => {
+      fs.rmSync(dataDir, { recursive: true, force: true });
+      fs.mkdirSync(dataDir);
+      for (const [rel, text] of Object.entries(original)) {
+        const p = path.join(dataDir, ...rel.split('/'));
+        fs.mkdirSync(path.dirname(p), { recursive: true });
+        fs.writeFileSync(p, text);
+      }
+    };
+    expect(expectedEnd.total).toBeGreaterThan(50);
+
+    for (const fault of enumerateFaults(expectedEnd.total)) {
+      reset();
+      const ff = createFaultFs({ rootDir: dataDir, fault });
+      try { boot(makeStoreEnv({ dataDir, fs: ff.fs })); } catch { /* 종료 흉내 — 프로세스가 끝났다 */ }
+      const label = JSON.stringify(fault);
+
+      // ① 끊긴 직후: 모든 원본이 원래 자리나 보관 폴더에 있거나, 정본인 암호화본이 같은 글자로 풀린다
+      const env = makeStoreEnv({ dataDir });
+      const after = tree(dataDir);
+      const ptr = env.state.readPointer();
+      const committed = ptr.state === 'ok' && ptr.pointer.everEncrypted;
+      const dec = committed ? decryptGen(env, ptr.pointer.gen) : {};
+      for (const [rel, text] of Object.entries(original)) {
+        const inPlace = after[rel] === text;
+        const archived = Object.entries(after).some(([k, v]) => k.startsWith('plain-archive/') && k.endsWith(`/${rel}`) && v === text);
+        const key = rel.replace(/\.json$/, '').replace('custom-presets', 'presets');
+        const enc = committed && dec[key] === text;
+        expect(inPlace || archived || enc, `${label} ${rel}`).toBe(true);
+      }
+      // ④ 두 상태 파일이 해석된다(있으면)
+      expect(['ok', 'absent']).toContain(ptr.state);
+      // 다시 시작(실패 없이) — "N번째만 오류"로 이번 실행이 평문이었다면 다음 시작이 이전한다
+      let r = boot(env, { startId: 'run-A' });
+      if (r.action === 'plain_this_run') r = boot(env, { startId: 'run-A' });
+      expect(r.status, label).toBe('open');
+      expect(r.facade.mode, label).toBe('encrypted');
+      expect(env.state.readMeta().rebuilt, label).toBe(false);
+      // ⑤ 포인터가 가리키는 세대가 온전하다
+      const v = env.openGen(env.state.readPointer().pointer.gen).verifyAll();
+      expect(v.items.every((i) => i.state === 'ok'), label).toBe(true);
+      // ② 끝 상태가 중단 없는 실행과 같다 · ③ 임시 파일이 없다
+      const end = tree(dataDir);
+      expect(Object.keys(end).filter((k) => k.endsWith('.tmp')), label).toEqual([]);
+      expect(strip(end), label).toEqual(strip(expectedEnd.end));
+    }
+  });
+});
