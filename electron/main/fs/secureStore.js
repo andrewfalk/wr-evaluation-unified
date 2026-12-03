@@ -33,6 +33,7 @@ const KEYCHECK_FILE = 'keycheck.enc';
 const KEYCHECK_PREFIX = 'wr-keycheck-v1:';
 
 const sha256 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+const isContainer = (v) => v !== null && typeof v === 'object';
 
 function assertKind(kind) {
   if (!Object.prototype.hasOwnProperty.call(KINDS, kind)) throw new Error(`store: unknown kind ${String(kind).slice(0, 30)}`);
@@ -85,7 +86,9 @@ function createItemBackend(spec) {
 
   function writeText(kind, id, text) {
     if (typeof text !== 'string') throw new Error('store: writeText needs a string');
-    JSON.parse(text); // 해석되지 않는 글자는 쓰지 않는다(던진다)
+    // 해석되지 않는 글자와 최상위가 객체·배열이 아닌 값은 쓰지 않는다(던진다) — 저장 항목은 모두 객체·배열이다. 그래야 끊긴 임시
+    // 파일의 앞부분이 우연히 해석되는 일(예: 숫자 123456이 123에서 잘림)이 없다(잘린 객체·배열은 해석되지 않는다).
+    if (!isContainer(JSON.parse(text))) throw new Error('store: top-level value must be an object or array');
     const target = pathOf(kind, id);
     atomic.ensureDir(path.dirname(target));
     atomic.writeAtomic(target, encodeText(text));
@@ -168,7 +171,11 @@ function createItemBackend(spec) {
    * 폴더 목록을 읽지 못하면 listErrors로 알린다(복구하지 못한 임시 파일이 있을 수 있다 — 빈 폴더와 구분한다).
    */
   function recoverTemps() {
-    const validate = (data) => decodeItem(data).state === 'ok';
+    // 온전함 = 끝까지 해석되고 최상위가 객체·배열(writeText가 그것만 쓴다 — 잘린 앞부분이 우연히 해석되는 값을 승격하지 않게)
+    const validate = (data) => {
+      const d = decodeItem(data);
+      return d.state === 'ok' && isContainer(d.value);
+    };
     const out = { recovered: [], orphans: [], unsynced: [], listErrors: [] };
     const dirs = [rootDir, ...COLLECTION_KINDS.map((k) => path.join(rootDir, KINDS[k].dir))];
     for (const dir of dirs) {

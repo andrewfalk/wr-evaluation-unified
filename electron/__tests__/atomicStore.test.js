@@ -220,6 +220,25 @@ describe.each(Object.keys(BACKENDS))('%s 백엔드', (name) => {
     expect(s.read('saved', 'b')).toEqual({ state: 'absent' });
   });
 
+  it('최상위가 객체·배열이 아닌 값은 쓰지 않는다', () => {
+    const s = make(fs);
+    for (const text of ['123456', '"x"', 'true', 'null']) expect(() => s.writeText('settings', undefined, text)).toThrow(/object or array/);
+    expect(s.read('settings')).toEqual({ state: 'absent' });
+  });
+
+  it('recoverTemps: 잘린 임시 파일의 앞부분이 해석되는 값(숫자 등)이어도 승격하지 않는다', () => {
+    const s = make(fs);
+    s.write('settings', undefined, { n: 123456 });
+    const full = fs.readFileSync(s.pathOf('settings'));
+    fs.renameSync(s.pathOf('settings'), path.join(tmp, 'gone'));
+    // 평문: 잘린 앞부분 '123'은 JSON으로 해석된다 — 객체·배열이 아니므로 승격하지 않는다
+    fs.writeFileSync(`${s.pathOf('settings')}.5-1-cc.tmp`, name === 'plain' ? '123' : full.subarray(0, 20));
+    const r = s.recoverTemps();
+    expect(r.recovered).toEqual([]);
+    expect(r.orphans.map((o) => o.reason)).toEqual(['invalid']);
+    expect(s.read('settings')).toEqual({ state: 'absent' });
+  });
+
   it('목록: 규칙에 맞는 id와 맞지 않는 이름을 나누고, 임시 파일·다른 확장자는 빼고, 목록 오류는 unreadable', () => {
     const s = make(fs);
     s.write('saved', 'a', {});
