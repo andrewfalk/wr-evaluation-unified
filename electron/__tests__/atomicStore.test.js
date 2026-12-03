@@ -425,6 +425,22 @@ describe('키 확인', () => {
     expect(s.read('settings')).toEqual({ state: 'unreadable', reason: 'decrypt' });
   });
 
+  it('봉투의 잘린 앞부분은 어느 것도 온전한 것으로 읽히지 않는다(끝 줄바꿈만 빠진 경우는 같은 값)', () => {
+    const ss = createFakeSafeStorage({ keyId: () => 'A' });
+    const s = createSecureStore({ atomic: createAtomicFile(), genDir: tmp, encryptString: ss.encryptString, decryptString: ss.decryptString });
+    for (const v of [{ n: 123456 }, [1, 2, 3], { a: '가나다'.repeat(30) }]) {
+      s.write('settings', undefined, v);
+      const full = fs.readFileSync(s.pathOf('settings'));
+      for (let i = 0; i < full.length; i += 1) {
+        const r = s.decodeItem(full.subarray(0, i));
+        if (r.state === 'ok') {
+          expect(i).toBe(full.length - 1); // 끝의 줄바꿈 하나만 빠진 것 — 객체를 닫는 따옴표·중괄호는 끝에 있다
+          expect(r.value).toEqual(v);
+        }
+      }
+    }
+  });
+
   it('암호화본 봉투는 한 줄 JSON {v:1, enc:"safeStorage", data}이고 평문이 드러나지 않는다(가짜 암호의 열쇠 접두사만 빼고)', () => {
     const ss = createFakeSafeStorage({ keyId: () => 'A' });
     const s = createSecureStore({ atomic: createAtomicFile(), genDir: tmp, encryptString: ss.encryptString, decryptString: ss.decryptString });
