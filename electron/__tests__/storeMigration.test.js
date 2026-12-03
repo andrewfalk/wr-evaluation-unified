@@ -306,6 +306,49 @@ describe('저장소 잠금(4절 0단계)', () => {
     expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false, now: () => t + 1000 }).acquired).toBe(false);
     expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false, now: () => t + 60_000 }).acquired).toBe(true);
   });
+
+  // 전수 점검(4회차 전): 잠금의 다섯 상태(없음 · 빈 것 · 죽은 pid · 같은 pid · 읽지 못함) 가운데 앞의 시험이 다루지 않은 것
+  it('없는 잠금은 만들고 풀면 지운다 · 같은 pid의 남은 잠금은 넘겨받는다 · 살아 있는 다른 pid는 기다린다', () => {
+    const atomic = createAtomicFile();
+    const lockPath = path.join(dataDir, 'store.lock');
+    const a = acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => true });
+    expect(a.acquired).toBe(true);
+    a.release();
+    expect(fs.existsSync(lockPath)).toBe(false);
+    fs.writeFileSync(lockPath, '100:earlier'); // 같은 pid를 다시 받은 새 프로세스(앞선 프로세스는 끝났다)
+    expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => true }).acquired).toBe(true);
+    fs.writeFileSync(lockPath, '200:live');
+    expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: (p) => p === 200 }).acquired).toBe(false);
+    expect(fs.readFileSync(lockPath, 'utf8')).toBe('200:live');
+  });
+
+  it('읽지 못하는 잠금(잠금 자리가 폴더 · 읽기 오류)은 넘겨받지 않고 바쁨으로 본다', () => {
+    const atomic = createAtomicFile();
+    const lockPath = path.join(dataDir, 'store.lock');
+    fs.mkdirSync(lockPath);
+    expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false }).acquired).toBe(false);
+    expect(fs.statSync(lockPath).isDirectory()).toBe(true);
+    fs.rmdirSync(lockPath);
+    fs.writeFileSync(lockPath, '999:dead');
+    const fsE = Object.create(fs);
+    fsE.readFileSync = (p, enc) => { if (p === lockPath) throw Object.assign(new Error('EIO'), { code: 'EIO' }); return fs.readFileSync(p, enc); };
+    expect(acquireStoreLock({ atomic, fs: fsE, lockPath, pid: 100, isPidAlive: () => false }).acquired).toBe(false);
+    expect(fs.readFileSync(lockPath, 'utf8')).toBe('999:dead');
+  });
+
+  it('잠금을 잡지 못한 시작은 store_busy로 잠그고 아무 파일도 바꾸지 않는다', () => {
+    writeLegacyFixture(dataDir);
+    fs.writeFileSync(path.join(dataDir, 'store.lock'), '777:live');
+    const before = tree(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    const r = openStandaloneStore({
+      atomic: env.atomic, fs: env.fs, state: env.state, plain: env.plain, openGen: env.openGen, archive: env.archive,
+      encryptString: env.ss.encryptString, decryptString: env.ss.decryptString, cryptoRoundTrip: () => true, localStateKeyOnDisk: () => true,
+      isPidAlive: (p) => p === 777, pid: 4242, startId: 'busy', now: env.now, uptimeMs: env.uptimeMs,
+    });
+    expect(r.facade.status()).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
+    expect(tree(dataDir)).toEqual(before);
+  });
 });
 
 // ── 전수 실패 주입(검증 절) ─────────────────────────────────────────────────

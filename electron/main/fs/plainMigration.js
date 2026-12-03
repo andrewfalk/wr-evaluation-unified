@@ -313,7 +313,7 @@ function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, 
     manifest = r.manifest;
     archive.writeManifest(manifest);
     if (r.status === 'archived') archived.push(src.rel);
-    else if (r.status === 'changed' || r.status === 'changed_after_move') strays.push({ kind: src.kind, id: src.id, reason: 'stray_plain', detail: r.status });
+    else if (r.status === 'changed' || r.status === 'changed_after_move' || r.status === 'duplicate') strays.push({ kind: src.kind, id: src.id, reason: 'stray_plain', detail: r.status });
   }
   // 앞선 실행이 옮기고 목록을 쓰기 전에 끊긴 보관 파일(원본은 이미 없다) — archiveOriginal이 목록만 채운다
   for (const [key, sha] of Object.entries(meta.verified)) {

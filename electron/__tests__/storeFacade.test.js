@@ -7,7 +7,7 @@ import path from 'path';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
-const { openStandaloneStore, createStoreFacade } = require('../main/fs/storeFacade.js');
+const { openStandaloneStore, createStoreFacade, chooseGeneration } = require('../main/fs/storeFacade.js');
 const { defaultPointer } = require('../main/fs/storeState.js');
 const { makeStoreEnv, writeLegacyFixture, synthPatient, tree, decryptGen, ageLeftoverLocks } = require('../../scripts/lib/storeFixture.cjs');
 const { createFaultFs, enumerateFaults } = require('../../scripts/lib/faultFs.cjs');
@@ -602,13 +602,14 @@ describe('세대 준비·전환·되돌리기·정리', () => {
     expect(f.pointer).toMatchObject({ gen: 3, prevGen: 2, retired: [1] });
   });
 
-  it('내려놓은 세대는 그 실행에서 지우지 않고, 다음 시작에서 지금 세대가 온전할 때만 지운다', () => {
+  it('내려놓은 세대는 그 실행에서 지우지 않고, 다음 시작에서 지금 세대가 온전하고 재부팅이 확인됐을 때만 지운다', () => {
     const { f } = openStore('encrypted');
     f.gens.apply(f.gens.prepare(entries));
     f.gens.settingsResynced(); f.gens.confirmReloaded();
     f.gens.apply(f.gens.prepare(entries), { discardPrevious: true });
     expect(f.gens.cleanupRetired()).toEqual({ deleted: [], kept: [{ gen: 1, reason: 'retired_this_run' }] });
     expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(true);
+    advance(H, { reboot: true });
     const g = boot(envOf()).facade;
     expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(false);
     expect(g.pointer.retired).toEqual([]);
@@ -650,16 +651,31 @@ describe('세대 준비·전환·되돌리기·정리', () => {
   });
 
   // 전수 실패 주입 — 세대 전환 · 되돌리기 · 세대 정리
+  const PTR = () => path.join(dataDir, 'store-pointer.json');
   const SCEN = {
     apply: { pre: (f) => f.gens.prepare(entries), run: (f, n) => f.gens.apply(n) },
+    // 적용 → 설정 맞추기 → 다시 불러오기(각 단계 사이의 중단 지점)
+    apply_full: {
+      pre: (f) => f.gens.prepare(entries),
+      run: (f, n) => { f.gens.apply(n); f.gens.settingsResynced(); f.gens.confirmReloaded(); },
+      full: true,
+    },
     revert: {
       pre: (f) => { f.gens.apply(f.gens.prepare(entries)); f.gens.settingsResynced(); f.gens.confirmReloaded(); },
       run: (f) => f.gens.revert(),
     },
+    // 모호 상태(ACTIVE가 있는데 가리키지 않는 세대)에서 고르기
+    choose: {
+      pre: (f) => { const old = fs.readFileSync(PTR()); const n = f.gens.prepare(entries); f.gens.apply(n); fs.writeFileSync(PTR(), old); return n; },
+      run: (f, n, env) => chooseGeneration({ atomic: env.atomic, state: env.state, gen: n, now: env.now, uptimeMs: env.uptimeMs }),
+    },
+    // 포인터 다시 만들기(시작 자체가 하는 일)
+    rebuild: { pre: () => { advance(DAY); fs.unlinkSync(PTR()); }, run: () => {}, rebuild: true },
     cleanup: {
       pre: (f) => {
         f.gens.apply(f.gens.prepare(entries)); f.gens.settingsResynced(); f.gens.confirmReloaded();
         f.gens.apply(f.gens.prepare(entries), { discardPrevious: true }); f.gens.settingsResynced(); f.gens.confirmReloaded();
+        advance(H, { reboot: true }); // 지금 세대의 재부팅 확인은 이 시작이 관찰한다
       },
       run: () => {}, // 다음 시작(boot)이 정리한다
     },
@@ -669,11 +685,12 @@ describe('세대 준비·전환·되돌리기·정리', () => {
     const { f: f0 } = openStore('encrypted');
     const n = s.pre(f0);
     const base = tree(dataDir);
+    const gen0 = base['store-pointer.json'] ? JSON.parse(base['store-pointer.json']).gen : null;
     const restore = () => {
       fs.rmSync(dataDir, { recursive: true, force: true });
       for (const [rel, text] of Object.entries(base)) { const p = path.join(dataDir, ...rel.split('/')); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); }
     };
-    const runOnce = (fsImpl) => { const r = boot(envOf({ fs: fsImpl }), { startId: 'run-X' }); s.run(r.facade, n); };
+    const runOnce = (fsImpl) => { const e = envOf({ fs: fsImpl }); const r = boot(e, { startId: 'run-X' }); s.run(r.facade, n, e); };
     const counter = createFaultFs({ rootDir: dataDir });
     runOnce(counter.fs);
     const genDirsBefore = Object.keys(base).filter((k) => /^secure\/gen-\d+\/ACTIVE$/.test(k) || /^secure\/gen-\d+\/PREPARED$/.test(k)).map((k) => k.split('/')[1]);
@@ -682,7 +699,19 @@ describe('세대 준비·전환·되돌리기·정리', () => {
       try { runOnce(createFaultFs({ rootDir: dataDir, fault }).fs); } catch { /* 끊김 */ }
       const label = `${name} ${JSON.stringify(fault)}`;
       const env = envOf();
-      expect(env.state.readPointer().state, label).toBe('ok'); // ④
+      const pr = env.state.readPointer();
+      if (s.rebuild) expect(['ok', 'absent'], label).toContain(pr.state); else expect(pr.state, label).toBe('ok'); // ④
+      if (pr.state === 'ok' && gen0 !== null && pr.pointer.gen !== gen0) {
+        // 세대가 바뀌었으면: 자동 삭제 금지는 포인터보다 먼저 남았고, 설정 맞추기 전에는 쓰기 관문이 닫힌다
+        expect(env.state.readMeta().meta.archive.autoDisabled, label).toBe(true);
+        if (!s.full) expect(pr.pointer.pendingSettingsResync, label).toBe(true);
+      }
+      if (s.rebuild && pr.state === 'ok') {
+        // 다시 만든 포인터가 디스크에 있으면 14일 재시작(메타)도 이미 있다(메타를 읽지 못해 다시 만들었으면 기준 시각 없음 =
+        // 자동 삭제 없음 — 더 지우지 않는 쪽) · 두 표식은 unknown
+        expect([clock.t, null], label).toContain(env.state.readMeta().meta.archive.archivedAt);
+        expect(pr.pointer.fileStoreInitialized, label).toBe('unknown');
+      }
       const r = boot(env, { startId: 'run-Y' });
       if (r.facade.mode === 'locked') {
         expect(r.facade.status().lockedReason, label).toBe('store_ambiguous');
@@ -877,6 +906,276 @@ describe('P3-23d 검토 3회차 회귀', () => {
     expect(renames.indexOf('store-meta.json')).toBeGreaterThanOrEqual(0);
     expect(renames.indexOf('store-meta.json')).toBeLessThan(renames.indexOf('store-pointer.json'));
   });
+});
+
+// ── 전수 점검(4회차 전) — 표의 빈칸을 메운 시험 ─────────────────────────────
+describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 기록 × 잠김·미해결', () => {
+  const entries = [{ kind: 'saved', id: 'imp-1', text: JSON.stringify(item('imp-1')) }];
+  const ready = (f) => { f.gens.settingsResynced(); f.gens.confirmReloaded(); };
+  const clearUnresolved = () => { const env = envOf(); const m = env.state.readMeta().meta; env.state.writeMeta({ ...m, unresolved: [] }); };
+  const restoreFrom = (base) => {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    for (const [rel, text] of Object.entries(base)) { const p = path.join(dataDir, ...rel.split('/')); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); }
+  };
+
+  it('지연 삭제함: 그 항목·그 종류 전체·알 수 없는 항목(store)·대신한 새 사본이 미해결이면 비우지 않는다', () => {
+    const { f } = openStore('encrypted');
+    f.saveNamed({ item: item('item-new'), patients: [], replacesId: 'item-1' });
+    advance(2 * DAY, { reboot: true });
+    boot(envOf()); // 재부팅 관찰
+    const cases = [
+      { kind: 'saved', id: 'item-1', reason: 'orphan_tmp', detail: 'x' },
+      { kind: 'saved', id: null, reason: 'orphan_tmp', detail: 'saved/x' },
+      { kind: 'store', id: null, reason: 'orphan_tmp', detail: 'x' },
+      { kind: 'saved', id: 'item-new', reason: 'orphan_tmp', detail: 'x' },
+    ];
+    for (const u of cases) {
+      clearUnresolved();
+      const g = boot(envOf()).facade;
+      g._addUnresolved([u]);
+      expect(g.maintainPending().purged, JSON.stringify(u)).not.toContain('saved/item-1');
+    }
+    clearUnresolved();
+    expect(boot(envOf()).facade.maintainPending().purged).toContain('saved/item-1');
+  });
+
+  it('지연 삭제함: 대신한 새 사본의 재부팅 기록이 없으면(메타를 다시 만든 뒤 등) 그 기록을 새로 시작하고 비우지 않는다', () => {
+    const { f } = openStore('encrypted');
+    f.saveNamed({ item: item('item-new'), patients: [], replacesId: 'item-1' });
+    advance(2 * DAY, { reboot: true });
+    const env = envOf();
+    const m = env.state.readMeta().meta;
+    const { 'gen-1:saved/item-new': _gone, ...durability } = m.durability;
+    env.state.writeMeta({ ...m, durability });
+    const g = boot(envOf()).facade;
+    const r = g.maintainPending();
+    expect(r.purged).toEqual([]);
+    expect(g.meta.durability['gen-1:saved/item-new']).toMatchObject({ wallAt: clock.t, confirmed: false });
+  });
+
+  it('지연 삭제함: 묶음에 항목 밖의 파일(함께 옮겨 온 임시 파일 등)이 남으면 묶음 폴더를 지우지 않는다', () => {
+    const { f } = openStore('encrypted');
+    f.saveNamed({ item: item('item-new'), patients: [], replacesId: 'item-1' });
+    const root = path.join(dataDir, 'secure', 'gen-1', 'pending-delete');
+    const [batch] = fs.readdirSync(root);
+    const leftover = path.join(root, batch, 'saved', 'item-1.enc.999-1-abcd.tmp');
+    fs.writeFileSync(leftover, 'partial');
+    advance(2 * DAY, { reboot: true });
+    const r = boot(envOf()).facade.maintainPending();
+    expect(r.purged).toEqual(['saved/item-1', 'autosave']);
+    expect(fs.existsSync(leftover)).toBe(true);
+    expect(r.kept).toEqual([{ batch, reason: 'batch_leftover' }]);
+  });
+
+  it('보관본 삭제: 그 종류 전체가 미해결이면 그 종류의 보관본을 지우지 않는다', () => {
+    const { env, f } = openStore('encrypted');
+    f._addUnresolved([{ kind: 'saved', id: null, reason: 'enc_unreadable', detail: 'list:EIO' }]);
+    const r = f.archiveMaintenance({ archive: env.archive, manual: true });
+    expect(r.deleted.filter((k) => k.includes('/saved/'))).toEqual([]);
+    expect(r.deleted).toHaveLength(7);
+    expect(r.kept).toEqual(expect.arrayContaining([{ key: `plain-archive/run-${T0}/saved/item-1.json`, reason: 'unresolved' }]));
+  });
+
+  it('보관본 삭제: 알 수 없는 항목(store)이 미해결이면 아무것도 지우지 않는다', () => {
+    const { env, f } = openStore('encrypted');
+    f._addUnresolved([{ kind: 'store', id: null, reason: 'orphan_tmp', detail: 'x' }]);
+    expect(f.archiveMaintenance({ archive: env.archive, manual: true }).deleted).toEqual([]);
+  });
+
+  it('보관: 이미 보관한 경로에 평문이 다시 생기면(같은 글자라도) 덮지 않고 그 자리에 둔 채 미해결 — 시작이 실패하지 않는다', () => {
+    openStore('encrypted');
+    const legacy = path.join(dataDir, 'settings.json');
+    const archived = path.join(dataDir, 'plain-archive', `run-${T0}`, 'settings.json');
+    const original = fs.readFileSync(archived, 'utf8');
+    fs.writeFileSync(legacy, original);
+    const r = boot(envOf());
+    expect(r.facade.mode).toBe('encrypted');
+    expect(r.facade.status().unresolved).toEqual([expect.objectContaining({ kind: 'settings', reason: 'stray_plain' })]);
+    expect(fs.readFileSync(legacy, 'utf8')).toBe(original);
+    expect(fs.readFileSync(archived, 'utf8')).toBe(original);
+  });
+
+  it('보관: 보관본을 지운 뒤 같은 경로에 평문이 다시 생겨도 지움 기록을 덮지 않고 미해결', () => {
+    const { env, f } = openStore('encrypted');
+    f.archiveMaintenance({ archive: env.archive, manual: true });
+    const key = `plain-archive/run-${T0}/settings.json`;
+    expect(env.archive.readManifest().manifest.items[key].deletedAt).toBeTruthy();
+    fs.writeFileSync(path.join(dataDir, 'settings.json'), JSON.stringify({ theme: 'light', apiBaseUrl: '' }, null, 2));
+    const g = boot(envOf()).facade;
+    expect(g.status().unresolved).toEqual([expect.objectContaining({ kind: 'settings', reason: 'stray_plain' })]);
+    expect(envOf().archive.readManifest().manifest.items[key].deletedAt).toBeTruthy();
+    expect(fs.existsSync(path.join(dataDir, 'settings.json'))).toBe(true);
+  });
+
+  it('교체된 id를 다시 쓰면 그 id의 보관본 삭제 근거는 새로 쓴 사본의 재부팅 확인이다(옛 사슬이 아니다)', () => {
+    const { env, f } = openStore('encrypted');
+    f.saveNamed({ item: item('item-new'), patients: [], replacesId: 'item-1' });
+    advance(15 * DAY, { reboot: true });
+    boot(envOf()).facade.archiveMaintenance({ archive: env.archive });
+    advance(H);
+    const g = boot(envOf()).facade;
+    g.saveItem(item('item-1', { name: '다시 만듦' }));
+    expect(g.meta.replacements['gen-1:saved/item-1']).toBeUndefined();
+    const r = g.archiveMaintenance({ archive: env.archive });
+    expect(r.kept).toEqual(expect.arrayContaining([{ key: `plain-archive/run-${T0}/saved/item-1.json`, reason: 'not_durable_yet' }]));
+    expect(r.deleted).toContain(`plain-archive/run-${T0}/saved/item-2.json`);
+  });
+
+  it('평문 모드의 지연 삭제함은 이전 뒤 관리 범위 밖이다 — 지우지도 옮기지도 않고 남긴다', () => {
+    const { env, f } = openStore('plain');
+    f.deleteItem('item-1');
+    f.saveNamed({ item: item('item-new'), patients: [], replacesId: 'item-2' });
+    const before = tree(path.join(dataDir, 'pending-delete'));
+    expect(Object.keys(before).length).toBeGreaterThan(0);
+    advance(2 * DAY, { reboot: true });
+    const g = boot(envOf()).facade; // 이제 암호화 가능 → 이전
+    expect(g.mode).toBe('encrypted');
+    advance(2 * DAY, { reboot: true });
+    const h = boot(envOf()).facade;
+    h.maintainPending();
+    h.archiveMaintenance({ archive: env.archive, manual: true });
+    expect(tree(path.join(dataDir, 'pending-delete'))).toEqual(before);
+    expect(h.loadItems().map((i) => i.id)).toEqual(['item-new']);
+  });
+
+  it('준비분 취소는 적용된 적이 있는 세대(ACTIVE · 내려놓음)를 지우지 않는다 — 이 실행이 만들었어도', () => {
+    const { f } = openStore('encrypted');
+    const n2 = f.gens.prepare(entries);
+    f.gens.apply(n2); ready(f);
+    f.gens.revert(); ready(f); // gen 1 · 직전 2
+    f.gens.apply(f.gens.prepare(entries), { discardPrevious: true }); ready(f); // gen 3 · 직전 1 · 내려놓음 [2]
+    expect(f.pointer).toMatchObject({ gen: 3, prevGen: 1, retired: [2] });
+    expect(() => f.gens.discardPrepared(n2)).toThrow('STORE_BLOCKED:not_owned');
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-2', 'ACTIVE'))).toBe(true);
+  });
+
+  it('내려놓은 세대: 지금 세대의 재부팅이 확인되기 전의 시작에서는 지우지 않는다(내려놓은 채 둔다)', () => {
+    const { f } = openStore('encrypted');
+    f.gens.apply(f.gens.prepare(entries)); ready(f);
+    f.gens.apply(f.gens.prepare(entries), { discardPrevious: true }); ready(f);
+    advance(2 * DAY); // 재부팅 없음
+    const g = boot(envOf()).facade;
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(true);
+    expect(g.pointer.retired).toEqual([1]);
+    expect(g.gens.cleanupRetired().kept).toEqual([{ gen: 1, reason: 'current_not_durable' }]);
+  });
+
+  it('새 가져오기의 자동 내려놓기는 저장소가 직접 지금 세대의 재부팅 확인과 전체 검증을 본다', () => {
+    const { env, f } = openStore('encrypted');
+    f.gens.apply(f.gens.prepare(entries)); ready(f);
+    expect(f.gens.canRetirePrevious()).toEqual({ ok: false, reason: 'current_not_durable' });
+    expect(() => f.gens.apply(f.gens.prepare(entries))).toThrow('STORE_BLOCKED:previous_exists');
+    advance(H, { reboot: true });
+    const g = boot(envOf()).facade;
+    const settingsPath = env.openGen(2).pathOf('settings');
+    fs.writeFileSync(settingsPath, 'garbage'); // 지금 세대가 온전하지 않다
+    expect(g.gens.canRetirePrevious()).toEqual({ ok: false, reason: 'current_not_intact' });
+    expect(() => g.gens.apply(g.gens.prepare(entries))).toThrow('STORE_BLOCKED:previous_exists');
+    fs.rmSync(settingsPath);
+    expect(g.gens.canRetirePrevious()).toEqual({ ok: true });
+    const n = g.gens.prepare(entries);
+    g.gens.apply(n);
+    expect(g.pointer).toMatchObject({ gen: n, prevGen: 2, retired: [1] });
+  });
+
+  it('세대 번호를 다시 쓰지 않는다 — 기록이 남은 번호에 새 세대를 준비하지 않는다', () => {
+    const { f } = openStore('encrypted');
+    f.gens.apply(f.gens.prepare(entries)); ready(f);
+    f.gens.revert(); ready(f);
+    f.gens.apply(f.gens.prepare(entries), { discardPrevious: true }); ready(f); // 내려놓음 [2]
+    advance(H, { reboot: true });
+    const g = boot(envOf()).facade;
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-2'))).toBe(false);
+    const used = new Set();
+    for (const k of Object.keys(g.meta.durability)) { const m = /gen-(\d+)/.exec(k); if (m) used.add(Number(m[1])); }
+    const n = g.gens.prepare(entries);
+    expect(n).toBe(4);
+    expect(used.has(n)).toBe(false);
+  });
+
+  it('모호 상태에서 고르기: ACTIVE가 있는 세대 가운데 하나를 같은 전환 절차로 고르고, 고르지 않은 쪽은 직전 상태로 남긴다', () => {
+    const { env, f } = openStore('encrypted');
+    const old = fs.readFileSync(env.state.paths.pointer);
+    f.gens.apply(f.gens.prepare(entries));
+    fs.writeFileSync(env.state.paths.pointer, old); // 포인터가 옛 값으로
+    expect(boot(envOf()).facade.status().lockedReason).toBe('store_ambiguous');
+    const e = envOf();
+    expect(() => chooseGeneration({ atomic: e.atomic, state: e.state, gen: 3, now: e.now, uptimeMs: e.uptimeMs })).toThrow('STORE_BLOCKED:not_candidate');
+    expect(chooseGeneration({ atomic: e.atomic, state: e.state, gen: 2, now: e.now, uptimeMs: e.uptimeMs })).toEqual({ gen: 2, prevGen: 1 });
+    const g = boot(envOf()).facade;
+    expect(g.mode).toBe('encrypted');
+    expect(g.pointer).toMatchObject({ gen: 2, prevGen: 1, retired: [], pendingSettingsResync: true });
+    expect(g.gate).toBe('closed');
+    expect(g.meta.archive.autoDisabled).toBe(true);
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1')) && fs.existsSync(path.join(dataDir, 'secure', 'gen-2'))).toBe(true);
+  });
+
+  it('모호 상태에서 고르기(포인터 없음): 다시 만들기와 같이 14일을 새로 세고 두 표식은 unknown', () => {
+    const { env, f } = openStore('encrypted');
+    f.gens.apply(f.gens.prepare(entries)); ready(f);
+    fs.unlinkSync(env.state.paths.pointer);
+    advance(DAY);
+    expect(boot(envOf()).facade.status().lockedReason).toBe('store_ambiguous');
+    const e = envOf();
+    chooseGeneration({ atomic: e.atomic, state: e.state, gen: 1, now: e.now, uptimeMs: e.uptimeMs });
+    const g = boot(envOf()).facade;
+    expect(g.pointer).toMatchObject({ gen: 1, prevGen: 2, fileStoreInitialized: 'unknown', presetsInitialized: 'unknown', pendingSettingsResync: true });
+    expect(g.meta.archive.archivedAt).toBe(clock.t);
+  });
+
+  it('잠긴 저장소는 어떤 정리·세대·기록 연산으로도 파일을 바꾸지 않는다', () => {
+    const { env } = openStore('encrypted');
+    const lockedBoots = [
+      () => boot(envOf(), { cryptoRoundTrip: () => false }), // crypto_unavailable
+      () => { const k2 = makeStoreEnv({ dataDir, keyId: () => 'K2', clock: { now: () => clock.t, uptimeMs: () => clock.up } }); return boot(k2); }, // key_changed
+    ];
+    for (const make of lockedBoots) {
+      const before = tree(dataDir);
+      const f = make().facade;
+      expect(f.mode).toBe('locked');
+      const calls = [
+        () => f.maintainPending(), () => f.archiveMaintenance({ archive: env.archive }), () => f.archiveMaintenance({ archive: env.archive, manual: true }),
+        () => f.observeDurability(), () => f.recheckUnreadable(), () => f.gens.prepare(entries), () => f.gens.apply(2), () => f.gens.revert(),
+        () => f.gens.settingsResynced(), () => f.gens.confirmReloaded(), () => f.gens.cleanupRetired(), () => f.gens.discardPrepared(1),
+        () => f.gens.describe(), () => f.gens.canRetirePrevious(), () => f.migrateLegacy({ savedItems: [item('x')] }), () => f.migrationSnapshot(),
+        () => f.saveItem(item('x')), () => f.deleteItem('item-1'), () => f.savePatient(synthPatient(9)), () => f.deletePatient('p-1'),
+        () => f.saveAllPatients([]), () => f.saveAutosave({ patients: [] }), () => f.clearAutosave(), () => f.saveSettings({}), () => f.savePresets([]),
+        () => f.saveNamed({ item: item('y'), patients: [] }), () => f.loadAllPatients(), () => f.loadItems(), () => f.loadPresets(),
+      ];
+      for (const c of calls) { try { c(); } catch { /* 거부 */ } }
+      expect(tree(dataDir)).toEqual(before);
+    }
+  });
+
+  it.each(['deletePatient', 'deleteItem', 'clearAutosave'])('전수 실패 주입 — %s: 옛 사본은 원래 자리나 지연 삭제함에 있고, 목록이 없는 환자를 가리키지 않으며, "지움" 기록은 옮긴 것에만', (op) => {
+    openStore('encrypted');
+    const base = tree(dataDir);
+    const [kind, id] = op === 'deletePatient' ? ['patients', 'p-2'] : op === 'deleteItem' ? ['saved', 'item-1'] : ['autosave', undefined];
+    const key = id ? `${kind}/${id}` : kind;
+    const call = (f) => (op === 'deletePatient' ? f.deletePatient(id) : op === 'deleteItem' ? f.deleteItem(id) : f.clearAutosave());
+    const run = (fsImpl) => call(boot(envOf({ fs: fsImpl }), { startId: 'del' }).facade);
+    const counter = createFaultFs({ rootDir: dataDir });
+    run(counter.fs);
+    const rel = envOf().openGen(1).relPathOf(kind, id).split(path.sep).join('/');
+    for (const fault of enumerateFaults(counter.count())) {
+      restoreFrom(base);
+      try { run(createFaultFs({ rootDir: dataDir, fault }).fs); } catch { /* 끊김 */ }
+      const label = `${op} ${JSON.stringify(fault)}`;
+      const env = envOf();
+      const g = boot(env, { startId: 'after' }).facade;
+      const atHome = env.openGen(1).read(kind, id).state === 'ok';
+      const pending = Object.keys(tree(path.join(dataDir, 'secure', 'gen-1', 'pending-delete'))).filter((p) => p.endsWith(`/${rel}`));
+      expect(atHome !== (pending.length === 1), label).toBe(true); // 정확히 한 곳
+      if (g.meta.userDeleted[`gen-1:${key}`]) expect(atHome, label).toBe(false);
+      if (op === 'deletePatient') {
+        g.loadAllPatients();
+        expect(g.status().unresolved.filter((u) => u.reason === 'listed_missing'), label).toEqual([]);
+      }
+      // 끊긴 쓰기의 임시 파일은 지우지 않고 미해결(orphan_tmp)로 알린다(원칙 4)
+      const reported = new Set(g.status().unresolved.filter((u) => u.reason === 'orphan_tmp').map((u) => u.detail));
+      for (const t of Object.keys(tree(dataDir)).filter((k) => k.endsWith('.tmp'))) expect(reported.has(t.replace(/^secure\/gen-1\//, '')), `${label} ${t}`).toBe(true);
+    }
+  }, 120_000);
 });
 
 describe('이관 스냅샷(10절)', () => {

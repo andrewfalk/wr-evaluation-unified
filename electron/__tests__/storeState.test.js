@@ -186,3 +186,32 @@ describe('재부팅 확인(원칙 4 — 멈춤 ① 사용자 결정)', () => {
     expect(observeReboot(c, { now: W - 100 * H, uptimeMs: 999 * H, startId: 's2' }).confirmed).toBe(true);
   });
 });
+
+// 전수 점검(4회차 전): 상태 파일의 남은 임시 파일 — 지우는 길(상태 파일만) × 최종 파일 있음·없음 × 온전함
+describe('상태 파일의 남은 임시 파일 복구(시작 때)', () => {
+  const { recoverStateTemps } = require('../main/fs/storeState.js');
+  it('최종 파일이 있으면 임시 파일을 버리고(옛 최종이 정본), 없고 온전하면 이름 바꾸기를 마저 하며, 깨졌으면 버린다 — 데이터 항목의 임시 파일은 건드리지 않는다', () => {
+    const dataDir = path.join(tmp, 'd');
+    const atomic = createAtomicFile();
+    const state = createStoreState({ atomic, dataDir });
+    fs.mkdirSync(path.join(dataDir, 'secure', 'gen-2', 'saved'), { recursive: true });
+    fs.mkdirSync(path.join(dataDir, 'secure', 'gen-1', 'pending-delete', 'b1'), { recursive: true });
+    const w = (rel, text) => fs.writeFileSync(path.join(dataDir, ...rel.split('/')), text);
+    w('store-meta.json', '{"v":1,"old":true}');
+    w('store-meta.json.1-1-aa.tmp', '{"v":1,"new":true}'); // 최종 있음 → 버림
+    w('store-pointer.json.1-2-bb.tmp', '{"v":1}'); // 최종 없음 + 온전 → 마저 함
+    w('secure/gen-2/ACTIVE.1-3-cc.tmp', '{"gen":2'); // 깨짐 → 버림
+    w('secure/gen-1/pending-delete/b1/BATCH.json.1-4-dd.tmp', '{"v":1,"items":[]}'); // 최종 없음 + 온전 → 마저 함
+    w('secure/gen-2/saved/a.enc.1-5-ee.tmp', 'partial'); // 데이터 항목 — 그대로
+    w('secure/gen-2/index.enc.1-6-ff.tmp', 'partial'); // 데이터 항목 — 그대로
+    const r = recoverStateTemps({ atomic, fs, state });
+    expect(r.errors).toEqual([]);
+    expect(r.recovered.sort()).toEqual(['secure/gen-1/pending-delete/b1/BATCH.json.1-4-dd.tmp', 'store-pointer.json.1-2-bb.tmp']);
+    expect(r.discarded.sort()).toEqual(['secure/gen-2/ACTIVE.1-3-cc.tmp', 'store-meta.json.1-1-aa.tmp']);
+    expect(fs.readFileSync(path.join(dataDir, 'store-meta.json'), 'utf8')).toBe('{"v":1,"old":true}');
+    expect(fs.readFileSync(path.join(dataDir, 'store-pointer.json'), 'utf8')).toBe('{"v":1}');
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-2', 'ACTIVE'))).toBe(false);
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-2', 'saved', 'a.enc.1-5-ee.tmp'))).toBe(true);
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-2', 'index.enc.1-6-ff.tmp'))).toBe(true);
+  });
+});

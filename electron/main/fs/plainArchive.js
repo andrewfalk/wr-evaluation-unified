@@ -59,8 +59,9 @@ function createPlainArchive({ atomic, fs = require('fs'), dataDir }) {
 
   /**
    * 원본 하나를 보관한다(4절 4단계). manifest를 받아 고친 사본을 돌려준다(쓰기는 부른 쪽이 한 번에).
-   * @returns {{ status: 'archived'|'already'|'changed'|'changed_after_move'|'absent', manifest: object }}
-   *   changed — 옮기기 전 해시가 다르다(원본은 그 자리에 둔다) · changed_after_move — 옮긴 뒤 해시가 다르다(보관 파일을 stray로)
+   * @returns {{ status: 'archived'|'already'|'changed'|'changed_after_move'|'duplicate'|'absent', manifest: object }}
+   *   changed — 옮기기 전 해시가 다르다(원본은 그 자리에 둔다) · changed_after_move — 옮긴 뒤 해시가 다르다(보관 파일을 stray로) ·
+   *   duplicate — 이미 보관한 경로에 원본이 다시 생겼다(원본은 그 자리에 둔다)
    */
   function archiveOriginal({ manifest, srcRel, kind, id, expectedSha, runId, now }) {
     const key = archiveRel(runId, srcRel);
@@ -83,6 +84,8 @@ function createPlainArchive({ atomic, fs = require('fs'), dataDir }) {
       return { status: m.items[key] ? 'already' : 'absent', manifest: m };
     }
     if (srcSha !== expectedSha) return { status: 'changed', manifest: m };
+    // 이미 보관한(또는 보관한 뒤 지운) 경로에 원본이 다시 생겼다 — 보관 파일·지움 기록을 덮지 않고 원본을 그 자리에 둔다
+    if (m.items[key] || atomic.existsStrict(dst)) return { status: 'duplicate', manifest: m };
     atomic.moveAside(src, dst);
     const movedSha = hashFile(dst);
     if (movedSha !== expectedSha) {
@@ -130,7 +133,8 @@ function createPlainArchive({ atomic, fs = require('fs'), dataDir }) {
       const entry = manifest.items[key];
       const itemKey = entry.id ? `${entry.kind}/${entry.id}` : entry.kind;
       if (entry.stray) { kept.push({ key, reason: 'stray' }); continue; }
-      if (unresolvedKeys.has(itemKey)) { kept.push({ key, reason: 'unresolved' }); continue; }
+      // 그 항목 · 그 종류 전체(id 없는 미해결 — 목록 오류 등) · 알 수 없는 항목(store)이 미해결이면 남긴다
+      if (unresolvedKeys.has(itemKey) || unresolvedKeys.has(entry.kind) || unresolvedKeys.has('store')) { kept.push({ key, reason: 'unresolved' }); continue; }
       let sha;
       try { sha = hashFile(abs(key)); } catch { kept.push({ key, reason: 'archive_unreadable' }); continue; }
       if (sha === null) { kept.push({ key, reason: 'archive_missing' }); continue; }

@@ -12,7 +12,7 @@
 const path = require('path');
 const crypto = require('crypto');
 const { validId } = require('./secureStore');
-const { classifyGens, durabilityRecord, observeReboot, ACTIVE_FILE, PREPARED_FILE } = require('./storeState');
+const { classifyGens, durabilityRecord, observeReboot, defaultPointer, ACTIVE_FILE, PREPARED_FILE } = require('./storeState');
 const { mergeUnresolved, itemKey } = require('./plainMigration');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -75,6 +75,10 @@ function createStoreFacade(opts) {
     return meta.unresolved.filter((u) => u.kind === kind && (u.id ?? null) === (id ?? null));
   }
   function isUnresolved(kind, id) { return unresolvedFor(kind, id).length > 0; }
+  /** 지우는 일을 막는 미해결이 있는가 — 그 항목 · 그 종류 전체(id 없음 — 목록 오류 등) · 알 수 없는 항목(store). */
+  function blocksDeletion(kind, id) {
+    return meta.unresolved.some((u) => u.kind === 'store' || (u.kind === kind && ((u.id ?? null) === null || u.id === (id ?? null))));
+  }
   function addUnresolved(entries) {
     const next = mergeUnresolved(meta.unresolved, entries);
     if (next.length !== meta.unresolved.length) persistMeta({ ...meta, unresolved: next });
@@ -192,6 +196,22 @@ function createStoreFacade(opts) {
     if (changed) persistMeta({ ...meta, durability: next });
   }
 
+  /** 묶음 폴더에 BATCH.json 밖의 파일이 남았는가(하위 폴더 포함). 목록을 읽지 못하면 남은 것으로 본다. */
+  function batchHasLeftovers(dir) {
+    const walk = (d, top) => {
+      const l = atomic.listDir(d);
+      if (l.state !== 'ok') return true;
+      for (const name of l.names) {
+        if (top && name === BATCH_FILE) continue;
+        let st;
+        try { st = fs.statSync(path.join(d, name)); } catch { return true; }
+        if (!st.isDirectory() || walk(path.join(d, name), false)) return true;
+      }
+      return false;
+    };
+    return walk(dir, true);
+  }
+
   function listBatches() {
     const l = atomic.listDir(pendingRoot());
     if (l.state !== 'ok') return { state: 'unreadable', reason: l.reason };
@@ -249,18 +269,31 @@ function createStoreFacade(opts) {
           }
           continue;
         }
+        // 그 항목·그 종류·대신한 새 사본이 미해결이면 지우지 않는다(되살리기는 빈 자리에만 하므로 위에서 그대로 한다)
+        const endBlocked = it.why === 'replaced' && evidence.by === 'readable' && blocksDeletion(...keyToKindId(evidence.end));
+        if (blocksDeletion(it.kind, it.id) || endBlocked) { remaining += 1; out.kept.push({ batch: name, reason: 'unresolved' }); continue; }
         const old = t - batch.movedAt >= DAY_MS && t >= batch.movedAt;
         let confirmed = !!meta.durability[recKey]?.confirmed;
-        // 대신한 새 사본(사슬 끝)이 그 뒤 다시 쓰였으면 그 최신 쓰기의 하루·재부팅 확인도 본다(기록이 있을 때)
+        // 대신한 새 사본(사슬 끝)의 최신 쓰기도 하루·재부팅 확인을 거쳐야 한다. 그 기록이 없으면(메타를 다시 만든 뒤 등) 지금부터
+        // 새로 센다 — 기록 없음을 확인된 것으로 보지 않는다
         if (confirmed && it.why === 'replaced' && evidence.by === 'readable') {
-          const endRec = meta.durability[sk(evidence.end)];
-          if (endRec && !(endRec.confirmed && t >= endRec.wallAt && t - endRec.wallAt >= DAY_MS)) confirmed = false;
+          const endKey = sk(evidence.end);
+          const endRec = meta.durability[endKey];
+          if (!endRec) {
+            persistMeta({ ...meta, durability: { ...meta.durability, [endKey]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) } });
+            confirmed = false;
+          } else if (!(endRec.confirmed && t >= endRec.wallAt && t - endRec.wallAt >= DAY_MS)) {
+            confirmed = false;
+          }
         }
         if (!old || !confirmed) { remaining += 1; out.kept.push({ batch: name, reason: !old ? 'too_recent' : 'reboot_unconfirmed' }); continue; }
         fs.unlinkSync(pendingFile);
         out.purged.push(key);
       }
-      if (remaining === 0) {
+      if (remaining === 0 && batchHasLeftovers(dir)) {
+        // 항목은 다 처리했는데 묶음 기록 밖의 파일(함께 옮겨 온 임시 파일 등)이 남았다 — 지우지 않고 묶음째 둔다
+        out.kept.push({ batch: name, reason: 'batch_leftover' });
+      } else if (remaining === 0) {
         // 묶음이 비었다 — 기록과 빈 폴더를 치운다(데이터가 아니다)
         try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 다음에 다시 */ }
         const { [recKey]: _gone, ...rest } = meta.durability;
@@ -654,17 +687,34 @@ function createStoreFacade(opts) {
     discardPrepared(n) {
       if (mode === 'locked') throw blocked('locked'); // 전환 결과가 불확실하면(잠김) 디스크의 정본일 수 있다 — 지우지 않는다
       if (!createdThisRun.has(n) || n === pointer?.gen || n === pointer?.prevGen) throw blocked('not_owned');
+      // 이 실행이 만들었어도 한 번 적용된 세대(ACTIVE가 있거나 내려놓은 목록에 있음)는 준비분이 아니다 — 내려놓은 세대는 다음 시작의
+      // 정리(cleanupRetired)만 지운다
+      if (pointer?.retired?.includes(n) || fsExists(path.join(state.paths.genDir(n), ACTIVE_FILE))) throw blocked('not_owned');
       fs.rmSync(state.paths.genDir(n), { recursive: true, force: true });
       createdThisRun.delete(n);
     },
 
     /**
+     * 직전 세대를 자동으로 내려놓을 수 있는가(8절 "직전 세대의 정리"): 지금 세대의 재부팅 확인(원칙 4) + 지금 세대가 온전함(잠김 아님 ·
+     * 미해결 없음 · 전체 검증 통과). 저장소가 직접 판정한다 — 새 가져오기의 적용과 주기 작업(P3-24c)이 같은 판정을 쓴다.
+     * @returns {{ ok: true } | { ok: false, reason: string }}
+     */
+    canRetirePrevious() {
+      if (mode === 'locked') return { ok: false, reason: 'locked' };
+      if (mode !== 'encrypted' || !pointer) return { ok: false, reason: 'plain_mode' };
+      if (pointer.prevGen === null) return { ok: false, reason: 'no_previous' };
+      if (!currentDurable()) return { ok: false, reason: 'current_not_durable' };
+      if (!currentIntact()) return { ok: false, reason: 'current_not_intact' };
+      return { ok: true };
+    },
+
+    /**
      * 세대 전환(가져오기 적용 · 준비분 열기). 같은 전환 절차: 쓰기 관문을 닫고 → 포인터 한 번(gen·prevGen·prevGenAt·retired·
      * pendingSettingsResync=true·두 표식 true) → ACTIVE → 백엔드 교체. 관문은 settingsResynced() + confirmReloaded() 뒤에만 연다.
-     * 직전 세대가 이미 있으면 그것을 내려놓아야 한다: allowRetirePrevious(재부팅 확인 등 — 부른 쪽 판정) 또는 사용자가 지우기를
+     * 직전 세대가 이미 있으면 그것을 내려놓아야 한다: canRetirePrevious()가 통과하거나(저장소가 직접 판정) 사용자가 지우기를
      * 확인한 경우(discardPrevious)만. 아니면 거부(previous_exists).
      */
-    apply(n, { discardPrevious = false, allowRetirePrevious = false } = {}) {
+    apply(n, { discardPrevious = false } = {}) {
       requireEncryptedOpen();
       if (gate !== 'open') throw blocked('write_gate');
       // 적용할 수 있는 것은 적용된 적이 없는 준비분뿐이다 — 지금·직전·내려놓은 세대나 ACTIVE가 있는 세대는 아니다
@@ -673,7 +723,7 @@ function createStoreFacade(opts) {
       if (!preparedMatches(n)) throw blocked('not_prepared');
       const retired = [...pointer.retired];
       if (pointer.prevGen !== null) {
-        if (!(discardPrevious || allowRetirePrevious)) throw blocked('previous_exists');
+        if (!discardPrevious && !gens.canRetirePrevious().ok) throw blocked('previous_exists');
         retired.push(pointer.prevGen);
       }
       switchTo({ gen: n, prevGen: pointer.gen, retired });
@@ -701,14 +751,16 @@ function createStoreFacade(opts) {
     },
 
     /**
-     * 시작 때만: 디스크의 포인터가 여전히 retired라고 적은 세대를 지운다 — 지금 세대가 온전할 때만(잠김 아님 · 미해결 없음 · 전체 검증 통과).
-     * 통과하지 못하면 지우지 않고, 직전 자리가 비어 있으면 retired에서 내려 직전 상태로 되살린다. 이번 실행이 내려놓은 것은 지우지 않는다.
+     * 시작 때만: 디스크의 포인터가 여전히 retired라고 적은 세대를 지운다 — 지금 세대가 온전하고(잠김 아님 · 미해결 없음 · 전체 검증 통과)
+     * 지금 세대의 재부팅이 확인됐을 때만(원칙 4 — 8절의 직전 세대 정리도 대신한 새 사본의 영속성 조건 뒤에만).
+     * 온전하지 않으면 지우지 않고, 직전 자리가 비어 있으면 retired에서 내려 직전 상태로 되살린다. 재부팅이 아직 확인되지 않았으면
+     * 내려놓은 채 둔다(다음 시작에 다시 본다). 이번 실행이 내려놓은 것은 지우지 않는다.
      */
     cleanupRetired() {
       const out = { deleted: [], kept: [] };
       if (mode !== 'encrypted' || !pointer || pointer.retired.length === 0) return out;
-      const v = backend.verifyAll();
-      const intact = meta.unresolved.length === 0 && v.listErrors.length === 0 && v.badNames.length === 0 && v.items.every((i) => i.state === 'ok');
+      const intact = currentIntact();
+      const durable = currentDurable({ startIfMissing: true });
       let next = { ...pointer, retired: [...pointer.retired] };
       for (const n of pointer.retired) {
         if (retiredThisRun.has(n)) { out.kept.push({ gen: n, reason: 'retired_this_run' }); continue; }
@@ -718,6 +770,7 @@ function createStoreFacade(opts) {
           out.kept.push({ gen: n, reason: 'current_not_intact' });
           continue;
         }
+        if (!durable) { out.kept.push({ gen: n, reason: 'current_not_durable' }); continue; }
         fs.rmSync(state.paths.genDir(n), { recursive: true, force: true });
         next = { ...next, retired: next.retired.filter((x) => x !== n) };
         out.deleted.push(n);
@@ -738,6 +791,23 @@ function createStoreFacade(opts) {
       };
     },
   };
+
+  /** 지금 세대가 온전한가 — 미해결 없음 · 목록 오류·이름 규칙 밖 없음 · 모든 항목이 읽힘. */
+  function currentIntact() {
+    if (mode !== 'encrypted' || meta.unresolved.length) return false;
+    const v = backend.verifyAll();
+    return v.listErrors.length === 0 && v.badNames.length === 0 && v.items.every((i) => i.state === 'ok');
+  }
+  /** 지금 세대(포인터가 그 세대를 가리키게 된 때)의 재부팅 확인. 기록이 없으면 확인되지 않은 것 — startIfMissing이면 지금부터 센다. */
+  function currentDurable({ startIfMissing = false } = {}) {
+    const key = `gen-${pointer.gen}`;
+    const rec = meta.durability[key];
+    if (!rec) {
+      if (startIfMissing) persistMeta({ ...meta, durability: { ...meta.durability, [key]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+      return false;
+    }
+    return !!rec.confirmed;
+  }
 
   function switchTo({ gen, prevGen, retired }) {
     gate = 'closed';
@@ -953,4 +1023,48 @@ function openStandaloneStore(ctx) {
   }
 }
 
-module.exports = { createStoreFacade, openStandaloneStore, blocked, BATCH_FILE, sortItems, tmpNameToItem };
+/**
+ * 모호 상태에서 세대 고르기(1절 · 5절 표 "세대 고르기" — 푸는 동작(P3-24c)이 잠긴 저장소(store_ambiguous)에서 부른다). 동기.
+ * ACTIVE가 있고 내려놓지 않은 세대 가운데 하나를 8절과 같은 전환 절차로 포인터에 적는다: 자동 삭제 금지와 그 세대의 재부팅 기록을
+ * 먼저(메타), 그다음 포인터 한 번(gen · 고르지 않은 쪽을 prevGen · pendingSettingsResync=true). 고르지 않은 세대는 지우지 않고 직전
+ * 상태로 남긴다 — 그런 세대가 둘 이상이면 거부한다(직전 자리는 하나다). 포인터가 없었으면 다시 만들기(3절)와 같이 보관 삭제의 14일을
+ * 새로 세고 두 표식은 unknown, 있었으면 두 표식을 그대로 둔다(잠긴 동안에는 localStorage의 옛 사본을 지금 세대로 들일 수 없었다 — 3절).
+ * 쓰고 나면 부른 쪽이 저장소를 다시 연다(openStandaloneStore — 쓰기 관문은 설정 맞추기 + 다시 불러오기 뒤에 열린다).
+ * @param {{ atomic: object, state: object, gen: number, now: () => number, uptimeMs: () => number }} o
+ * @returns {{ gen: number, prevGen: number|null }}
+ */
+function chooseGeneration({ state, gen, now, uptimeMs }) {
+  const pr = state.readPointer();
+  if (pr.state === 'unreadable') throw blocked('state_unreadable');
+  const lg = state.listGens();
+  if (lg.state !== 'ok') throw blocked('state_unreadable');
+  const pointer = pr.state === 'ok' ? pr.pointer : null;
+  const retired = new Set(pointer?.retired ?? []);
+  const candidates = lg.gens.filter((g) => g.active && !retired.has(g.n)).map((g) => g.n);
+  if (!candidates.includes(gen)) throw blocked('not_candidate');
+  const others = candidates.filter((n) => n !== gen);
+  if (others.length > 1) throw blocked('too_many_candidates');
+  const mr = state.readMeta();
+  if (mr.rebuilt && mr.reason !== 'absent') throw blocked('state_unreadable'); // 읽지 못한 메타를 덮어쓰지 않는다
+  const t = now();
+  const m0 = mr.meta;
+  const archive = pointer
+    ? { ...m0.archive, autoDisabled: true }
+    : { ...m0.archive, autoDisabled: true, archivedAt: m0.archive.archivedAt === null ? null : t, dueObservedAt: [], lastSeenAt: null };
+  state.writeMeta({
+    ...m0, archive,
+    durability: { ...m0.durability, [`gen-${gen}`]: m0.durability[`gen-${gen}`] ?? durabilityRecord({ now: t, uptimeMs: uptimeMs() }) },
+  });
+  const base = pointer ?? defaultPointer({ mode: 'encrypted', phase: 'done', everEncrypted: true, gen, fileStoreInitialized: 'unknown', presetsInitialized: 'unknown' });
+  const prevGen = others[0] ?? null;
+  state.writePointer({
+    ...base, mode: 'encrypted', everEncrypted: true,
+    phase: base.phase === 'done' ? 'done' : 'committed', // ACTIVE가 있으면 정본 전환은 끝났다 — 마무리는 다시 열 때 이어 한다
+    gen, prevGen, prevGenAt: new Date(t).toISOString(),
+    retired: [...retired].filter((n) => n !== gen && n !== prevGen),
+    pendingSettingsResync: true,
+  });
+  return { gen, prevGen };
+}
+
+module.exports = { createStoreFacade, openStandaloneStore, chooseGeneration, blocked, BATCH_FILE, sortItems, tmpNameToItem };
