@@ -280,6 +280,17 @@ describe.each(Object.keys(BACKENDS))('%s 백엔드', (name) => {
     expect(fs.existsSync(otherTmp)).toBe(true);
   });
 
+  it('moveToPending: 대소문자만 다른 임시 파일(같은 최종 파일을 가리킴)도 함께 옮긴다', () => {
+    const s = make(fs);
+    s.write('saved', 'a', { v: 'old' });
+    const variant = path.join(tmp, 'saved', `A${s.ext}.5-1-cc.tmp`);
+    fs.copyFileSync(s.pathOf('saved', 'a'), variant);
+    expect(s.moveToPending('saved', 'a', path.join(tmp, 'pending'))).toBe('moved');
+    expect(fs.existsSync(variant)).toBe(false);
+    expect(s.recoverTemps().recovered).toEqual([]);
+    expect(s.read('saved', 'a')).toEqual({ state: 'absent' });
+  });
+
   it('moveToPending: 남은 임시 파일을 옮기지 못하면 최종 파일을 그 자리에 두고 던진다', () => {
     const s = make(fs);
     s.write('saved', 'a', { v: 'old' });

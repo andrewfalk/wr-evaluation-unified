@@ -112,9 +112,10 @@ function createItemBackend(spec) {
       err.code = listed.reason;
       throw err;
     }
+    const baseKey = base.toLowerCase(); // Windows 폴더는 대소문자를 가리지 않는다 — 같은 최종 파일을 가리키는 임시 파일은 모두
     for (const name of listed.names) {
       const m = TMP_PATTERN.exec(name);
-      if (!m || m[1] !== base) continue;
+      if (!m || m[1].toLowerCase() !== baseKey) continue;
       atomic.moveAside(path.join(itemDir, name), path.join(pendingDir, path.dirname(rel), name));
     }
     return atomic.moveAside(pathOf(kind, id), path.join(pendingDir, rel));
