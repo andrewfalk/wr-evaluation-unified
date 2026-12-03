@@ -9,7 +9,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { openStandaloneStore, createStoreFacade } = require('../main/fs/storeFacade.js');
 const { defaultPointer } = require('../main/fs/storeState.js');
-const { makeStoreEnv, writeLegacyFixture, synthPatient, tree, decryptGen } = require('../../scripts/lib/storeFixture.cjs');
+const { makeStoreEnv, writeLegacyFixture, synthPatient, tree, decryptGen, ageLeftoverLocks } = require('../../scripts/lib/storeFixture.cjs');
 const { createFaultFs, enumerateFaults } = require('../../scripts/lib/faultFs.cjs');
 
 const DAY = 24 * 3600_000;
@@ -29,6 +29,7 @@ afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
 const envOf = (o = {}) => makeStoreEnv({ dataDir, fs: o.fs ?? fs, clock: { now: () => clock.t, uptimeMs: () => clock.up } });
 function boot(env, o = {}) {
+  ageLeftoverLocks(dataDir); // 다시 시작은 앞선 프로세스가 끝나고 충분히 지난 뒤
   return openStandaloneStore({
     atomic: env.atomic, fs: env.fs, state: env.state, plain: env.plain, openGen: env.openGen, archive: env.archive,
     encryptString: env.ss.encryptString, decryptString: env.ss.decryptString,
@@ -833,6 +834,48 @@ describe('P3-23d 검토 2회차 회귀', () => {
     const f = boot(envOf()).facade;
     expect(() => f.saveAllPatients([synthPatient(1)])).toThrow('STORE_BLOCKED:unresolved');
     expect(f.status().unresolved).toEqual([expect.objectContaining({ kind: 'patients', id: 'p-2', reason: 'listed_missing' })]);
+  });
+});
+
+describe('P3-23d 검토 3회차 회귀', () => {
+  const entries = [{ kind: 'saved', id: 'imp-1', text: JSON.stringify(item('imp-1')) }];
+
+  it('전환 결과가 불확실해 잠긴 뒤에는 준비분 취소가 세대를 지우지 않는다', () => {
+    openStore('encrypted');
+    // 포인터 이름 바꾸기는 되고 되읽기만 실패하는 저장소(시작은 정상으로 끝낸 뒤 실패를 켠다)
+    let failReadback = false;
+    const ff = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, pth) => failReadback && op === 'readFileSync' && pth === 'store-pointer.json', code: 'EIO' } });
+    const k = boot(envOf({ fs: ff.fs })).facade;
+    const n = k.gens.prepare(entries);
+    failReadback = true;
+    expect(() => k.gens.apply(n)).toThrow();
+    expect(k.status().lockedReason).toBe('switch_incomplete');
+    expect(() => k.gens.discardPrepared(n)).toThrow('STORE_BLOCKED:locked');
+    expect(fs.existsSync(path.join(dataDir, 'secure', `gen-${n}`))).toBe(true);
+    expect(boot(envOf()).facade.pointer.gen).toBe(n); // 디스크의 포인터는 새 세대 — 그 세대가 남아 있다
+  });
+
+  it('지운 id를 다시 쓰면 옛 "지움" 기록을 지운다 — 그 교체본을 잃으면 옛 사본을 되살린다', () => {
+    const { env, f } = openStore('encrypted');
+    f.saveItem(item('item-z')); // 이전된 적 없는 id
+    f.deleteItem('item-z');
+    expect(f.meta.userDeleted['gen-1:saved/item-z']).toBeTruthy();
+    f.saveNamed({ item: item('item-z', { name: '같은 id 새것' }), patients: [], replacesId: 'item-1' });
+    expect(f.meta.userDeleted['gen-1:saved/item-z']).toBeUndefined();
+    fs.unlinkSync(env.openGen(1).pathOf('saved', 'item-z'));
+    advance(2 * DAY, { reboot: true });
+    const g = boot(envOf()).facade;
+    expect(g.maintainPending().restored).toContain('saved/item-1');
+  });
+
+  it('포인터를 다시 만들 때 14일 재시작(메타)을 포인터보다 먼저 남긴다', () => {
+    const { env } = openStore('encrypted');
+    fs.unlinkSync(env.state.paths.pointer);
+    const ff = createFaultFs({ rootDir: dataDir });
+    boot(envOf({ fs: ff.fs }));
+    const renames = ff.calls.filter((c) => c.op === 'renameSync').map((c) => c.to);
+    expect(renames.indexOf('store-meta.json')).toBeGreaterThanOrEqual(0);
+    expect(renames.indexOf('store-meta.json')).toBeLessThan(renames.indexOf('store-pointer.json'));
   });
 });
 

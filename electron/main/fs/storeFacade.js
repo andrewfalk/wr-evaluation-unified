@@ -108,9 +108,13 @@ function createStoreFacade(opts) {
   function writeValue(kind, id, value) {
     if (!isContainer(value)) throw new Error('store: value must be an object or array');
     const key = itemKey(kind, id ?? null);
-    if (tracksDurability(key)) {
-      // 덮어쓰기 전에 재부팅 확인 기록을 새로 시작한다 — 쓰다 끊겨도 옛 기록이 새 파일의 삭제 근거가 되지 않게(원칙 4)
-      persistMeta({ ...meta, durability: { ...meta.durability, [sk(key)]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+    const stale = meta.userDeleted[sk(key)] !== undefined || meta.replacements[sk(key)] !== undefined;
+    if (tracksDurability(key) || stale) {
+      // 덮어쓰기 전에 재부팅 확인 기록을 새로 시작하고, 이 id의 옛 "지움"·"바뀜" 기록을 지운다 — 쓰다 끊겨도 옛 기록이 새 파일이나
+      // 다시 쓴 같은 id의 삭제 근거가 되지 않게(원칙 4)
+      const { [sk(key)]: _d, ...userDeleted } = meta.userDeleted;
+      const { [sk(key)]: _r, ...replacements } = meta.replacements;
+      persistMeta({ ...meta, userDeleted, replacements, durability: { ...meta.durability, [sk(key)]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
     }
     return backend.write(kind, id, value);
   }
@@ -648,6 +652,7 @@ function createStoreFacade(opts) {
 
     /** 이 실행이 만들고 적용하지 않은 준비분을 지운다(취소). 다른 실행이 만든 것은 지우지 않는다. */
     discardPrepared(n) {
+      if (mode === 'locked') throw blocked('locked'); // 전환 결과가 불확실하면(잠김) 디스크의 정본일 수 있다 — 지우지 않는다
       if (!createdThisRun.has(n) || n === pointer?.gen || n === pointer?.prevGen) throw blocked('not_owned');
       fs.rmSync(state.paths.genDir(n), { recursive: true, force: true });
       createdThisRun.delete(n);
@@ -843,7 +848,8 @@ function openStandaloneStore(ctx) {
   const base = { state, atomic, fs, openGen, now, uptimeMs, startId };
   const lockedFacade = (reason, meta) => ({ status: 'open', action: 'locked', facade: createStoreFacade({ ...base, mode: 'locked', lockedReason: reason, pointer: null, meta: meta ?? state.readMeta().meta }) });
 
-  const lock = acquireStoreLock({ atomic, fs, lockPath: state.paths.lock, pid: ctx.pid ?? process.pid, isPidAlive: ctx.isPidAlive, now });
+  // 잠금·표식의 나이는 실제 시간으로 잰다(파일 시각과 같은 시계 — 저장소의 시계 주입과 별개)
+  const lock = acquireStoreLock({ atomic, fs, lockPath: state.paths.lock, pid: ctx.pid ?? process.pid, isPidAlive: ctx.isPidAlive, now: ctx.lockNow });
   if (!lock.acquired) return lockedFacade('store_busy');
   try {
     recoverStateTemps({ atomic, fs, state });
@@ -911,9 +917,10 @@ function openStandaloneStore(ctx) {
       pointer = d.pointer;
       if (d.rebuiltPointer) {
         // 포인터를 다시 만들었다 — 보관 삭제의 14일을 새로 센다, 두 표식은 unknown(3절)
-        pointer = state.writePointer(pointer);
+        // 14일 재시작을 먼저 남기고 포인터를 확정한다(둘 사이에 끊겨도 보호 기간이 줄지 않게)
         meta = { ...meta, archive: { ...meta.archive, archivedAt: meta.archive.archivedAt === null ? null : now(), dueObservedAt: [], lastSeenAt: null } };
         state.writeMeta(meta);
+        pointer = state.writePointer(pointer);
         action = 'open_rebuilt';
       }
     }

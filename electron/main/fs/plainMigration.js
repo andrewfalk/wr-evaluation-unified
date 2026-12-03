@@ -41,10 +41,17 @@ function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive,
   let content;
   try { content = String(fs.readFileSync(lockPath, 'utf8')); } catch { return { acquired: false, release: () => {} }; } // 읽지 못하면 바쁨으로
   const owner = Number(content.split(':')[0]);
-  // 넘겨받는다: 내용이 없거나 형식이 틀림(만들다 끊김) · 같은 pid(앞선 프로세스 — 잠금은 프로세스마다 한 번만 잡고 pid는 재사용된다) ·
-  // 그 pid의 프로세스가 없음
-  const stale = !Number.isInteger(owner) || owner <= 0 || owner === pid || !isPidAlive(owner);
   const busy = { acquired: false, release: () => {} };
+  // 넘겨받는다: 같은 pid(앞선 프로세스 — 잠금은 프로세스마다 한 번만 잡고 pid는 재사용된다) · 그 pid의 프로세스가 없음 ·
+  // 내용이 없거나 형식이 틀림(만들다 끊김)인데 충분히 오래됨(만드는 중일 수 있으므로 바로 넘겨받지 않는다)
+  let stale;
+  if (Number.isInteger(owner) && owner > 0) {
+    stale = owner === pid || !isPidAlive(owner);
+  } else {
+    let age = 0;
+    try { age = now() - fs.statSync(lockPath).mtimeMs; } catch { return busy; }
+    stale = age > CLAIM_STALE_MS;
+  }
   if (!stale) return busy;
   // 넘겨받기는 확인한 그 잠금(내용)마다 표식 파일 하나로 직렬화한다(wx — 하나만 만든다). 표식을 만든 프로세스만 잠금이 아직
   // 확인한 그대로인지 다시 보고 바꾼다. 표식을 만든 프로세스가 도중에 끝났으면(그 pid가 없음) 다음 세대 표식으로.
@@ -317,6 +324,10 @@ function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, 
     if (r.status === 'archived') { manifest = r.manifest; archive.writeManifest(manifest); archived.push(rel); }
     // 바뀐 원본을 옮긴 직후 끊겼다 — 보관 파일을 stray로 목록에 되살리고 미해결로 올린다(변경이 숨지 않게)
     if (r.status === 'changed_after_move') { manifest = r.manifest; archive.writeManifest(manifest); strays.push({ kind, id, reason: 'stray_plain', detail: r.status }); }
+  }
+  // 보관 목록의 stray 항목(옮긴 뒤 바뀐 것으로 판명된 원본)은 시작마다 미해결로 반영한다(목록을 쓰고 메타를 쓰기 전에 끊겨도)
+  for (const entry of Object.values(manifest.items)) {
+    if (entry.stray && !entry.deletedAt && !entry.resolvedAt) strays.push({ kind: entry.kind, id: entry.id ?? null, reason: 'stray_plain', detail: 'changed_after_move' });
   }
   // "읽지 못한 원본"은 매번 지금 읽은 결과로 다시 계산한다 — 이제 읽히는 것(다시 읽어 들였거나, 이미 대조돼 보관했거나,
   // 새로 생긴 평문으로 아래에서 다시 올라오는 것)은 내리고, 아직 읽지 못하는 것은 sources.unresolved로 다시 올라온다

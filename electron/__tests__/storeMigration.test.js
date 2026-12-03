@@ -10,7 +10,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { openStandaloneStore } = require('../main/fs/storeFacade.js');
 const { collectPlainSources } = require('../main/fs/plainMigration.js');
-const { makeStoreEnv, writeLegacyFixture, tree, decryptGen } = require('../../scripts/lib/storeFixture.cjs');
+const { makeStoreEnv, writeLegacyFixture, tree, decryptGen, ageLeftoverLocks } = require('../../scripts/lib/storeFixture.cjs');
 const { createFaultFs, enumerateFaults } = require('../../scripts/lib/faultFs.cjs');
 
 let tmp;
@@ -24,6 +24,7 @@ afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
 /** 연결부가 할 시작(storeRuntime 흉내): 열쇠가 디스크에 없으면 await_key. */
 function boot(env, o = {}) {
+  ageLeftoverLocks(dataDir); // 다시 시작은 앞선 프로세스가 끝나고 충분히 지난 뒤
   return openStandaloneStore({
     atomic: env.atomic, fs: env.fs, state: env.state, plain: env.plain, openGen: env.openGen, archive: env.archive,
     encryptString: env.ss.encryptString, decryptString: env.ss.decryptString,
@@ -225,6 +226,19 @@ describe('첫 실행 이전', () => {
     expect(Object.values(manifest.items).find((m) => m.srcRel === 'saved/item-1.json')).toMatchObject({ stray: true });
   });
 
+  it('보관 목록에 stray를 쓰고 메타를 쓰기 전에 끊겨도, 다음 시작이 목록의 stray를 미해결로 올린다', () => {
+    writeLegacyFixture(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    boot(env);
+    const mPath = path.join(dataDir, 'plain-archive', 'manifest.json');
+    const m = JSON.parse(fs.readFileSync(mPath, 'utf8'));
+    const key = Object.keys(m.items).find((k) => k.endsWith('saved/item-1.json'));
+    m.items[key] = { ...m.items[key], stray: true };
+    fs.writeFileSync(mPath, JSON.stringify(m));
+    const r = boot(env, { startId: 'run-B' });
+    expect(r.facade.status().unresolved).toEqual([expect.objectContaining({ kind: 'saved', id: 'item-1', reason: 'stray_plain' })]);
+  });
+
   it('보관 확인과 이름 바꾸기 사이에 원본이 바뀌면(옛 설치본의 쓰기) 보관 파일을 stray로 표시하고 삭제 대상에서 뺀다', () => {
     writeLegacyFixture(dataDir);
     let tampered = false;
@@ -272,6 +286,16 @@ describe('저장소 잠금(4절 0단계)', () => {
     expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: (p) => p === 300 }).acquired).toBe(false);
     expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false }).acquired).toBe(true);
   });
+  it('만드는 중인 빈 잠금(내용을 아직 쓰지 않음)은 충분히 오래되기 전에는 넘겨받지 않는다', () => {
+    const atomic = createAtomicFile();
+    const lockPath = path.join(dataDir, 'store.lock');
+    fs.writeFileSync(lockPath, '');
+    const t = fs.statSync(lockPath).mtimeMs;
+    expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false, now: () => t + 1000 }).acquired).toBe(false);
+    expect(fs.readFileSync(lockPath, 'utf8')).toBe('');
+    expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false, now: () => t + 60_000 }).acquired).toBe(true);
+  });
+
   it('주인을 아직 쓰지 않은 표식(만드는 중)은 충분히 오래되기 전에는 끝난 것으로 보지 않는다', () => {
     const atomic = createAtomicFile();
     const lockPath = path.join(dataDir, 'store.lock');

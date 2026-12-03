@@ -82,4 +82,18 @@ function decryptGen(env, n) {
   return out;
 }
 
-module.exports = { makeStoreEnv, writeLegacyFixture, synthPatient, tree, decryptGen };
+/**
+ * 시험의 "다시 시작"은 앞선 프로세스가 끝나고 충분히 지난 뒤라고 본다: 만들다 끊긴 빈 잠금·넘겨받기 표식의 파일 시각을 1분 앞당긴다
+ * (그렇지 않으면 실제 시간 30초 동안 store_busy — 그 동작은 잠금 시험이 따로 본다).
+ */
+function ageLeftoverLocks(dataDir) {
+  if (!fs.existsSync(dataDir)) return;
+  const past = new Date(Date.now() - 60_000);
+  for (const name of fs.readdirSync(dataDir)) {
+    if (name === 'store.lock' || name.startsWith('store.lock.reclaim-')) {
+      try { fs.utimesSync(path.join(dataDir, name), past, past); } catch { /* 없으면 그만 */ }
+    }
+  }
+}
+
+module.exports = { makeStoreEnv, writeLegacyFixture, synthPatient, tree, decryptGen, ageLeftoverLocks };
