@@ -140,14 +140,21 @@ describe('atomicFile', () => {
     fs.writeFileSync(path.join(tmp, 'x.enc.9-1-aa.tmp'), 'GOOD');
     const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op, p) => op === 'lstatSync' && p === 'x.enc', code: 'EIO' } });
     const r = createAtomicFile({ fs: ff.fs }).recoverTemps(tmp, () => true);
-    expect(r).toEqual({ recovered: [], orphans: [{ name: 'x.enc.9-1-aa.tmp', reason: 'EIO' }], listError: null });
+    expect(r).toEqual({ recovered: [], orphans: [{ name: 'x.enc.9-1-aa.tmp', reason: 'EIO' }], unsynced: [], listError: null });
     expect(snapshot(tmp)).toEqual({ 'x.enc': 'LATEST', 'x.enc.9-1-aa.tmp': 'GOOD' });
   });
 
   it('recoverTemps: 폴더 목록을 읽지 못하면 빈 결과로 숨기지 않고 listError로 알린다', () => {
     fs.writeFileSync(path.join(tmp, 'x.enc.9-1-aa.tmp'), 'GOOD');
     const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op) => op === 'readdirSync', code: 'EACCES' } });
-    expect(createAtomicFile({ fs: ff.fs }).recoverTemps(tmp, () => true)).toEqual({ recovered: [], orphans: [], listError: 'EACCES' });
+    expect(createAtomicFile({ fs: ff.fs }).recoverTemps(tmp, () => true)).toEqual({ recovered: [], orphans: [], unsynced: [], listError: 'EACCES' });
+  });
+
+  it('recoverTemps: 이름을 바꾼 뒤 최종 이름의 fsync만 실패하면 recovered + unsynced(옛 임시 이름으로 알리지 않는다)', () => {
+    fs.writeFileSync(path.join(tmp, 'x.enc.9-1-aa.tmp'), 'GOOD');
+    const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op) => op === 'fsyncSync', code: 'EIO' } });
+    expect(createAtomicFile({ fs: ff.fs }).recoverTemps(tmp, () => true)).toEqual({ recovered: ['x.enc'], orphans: [], unsynced: [{ name: 'x.enc', reason: 'EIO' }], listError: null });
+    expect(snapshot(tmp)).toEqual({ 'x.enc': 'GOOD' });
   });
 
   it('recoverTemps: 최종 파일이 없고 온전하면 마저 이름을 바꾸고, 그 밖에는 지우지 않고 알린다', () => {
@@ -255,6 +262,31 @@ describe.each(Object.keys(BACKENDS))('%s 백엔드', (name) => {
     expect(r.orphans).toEqual([{ name: `saved/b${s.ext}.5-2-cc.tmp`, reason: 'invalid' }]);
     expect(fs.readFileSync(s.pathOf('saved', 'a'))).toEqual(good);
     expect(r.listErrors).toEqual([]);
+  });
+
+  it('moveToPending: 그 항목의 남은 임시 파일도 함께 옮긴다 — 다음 복구가 지운 항목을 되살리지 않는다', () => {
+    const s = make(fs);
+    s.write('saved', 'a', { v: 'old' });
+    s.write('saved', 'ab', { v: 'other' });
+    const leftover = `${s.pathOf('saved', 'a')}.5-1-cc.tmp`; // 끊긴 덮어쓰기
+    fs.copyFileSync(s.pathOf('saved', 'a'), leftover);
+    const otherTmp = `${s.pathOf('saved', 'ab')}.5-2-cc.tmp`; // 다른 항목의 임시 파일은 건드리지 않는다
+    fs.copyFileSync(s.pathOf('saved', 'ab'), otherTmp);
+    expect(s.recoverTemps().orphans.map((o) => o.reason)).toEqual(['final_exists', 'final_exists']);
+    expect(s.moveToPending('saved', 'a', path.join(tmp, 'pending'))).toBe('moved');
+    expect(s.recoverTemps().recovered).toEqual([]);
+    expect(s.read('saved', 'a')).toEqual({ state: 'absent' });
+    expect(fs.existsSync(path.join(tmp, 'pending', 'saved', path.basename(leftover)))).toBe(true);
+    expect(fs.existsSync(otherTmp)).toBe(true);
+  });
+
+  it('moveToPending: 남은 임시 파일을 옮기지 못하면 최종 파일을 그 자리에 두고 던진다', () => {
+    const s = make(fs);
+    s.write('saved', 'a', { v: 'old' });
+    fs.copyFileSync(s.pathOf('saved', 'a'), `${s.pathOf('saved', 'a')}.5-1-cc.tmp`);
+    const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'failWhere', match: (op, p) => op === 'renameSync' && p.endsWith('.tmp'), code: 'EIO' } });
+    expect(() => make(ff.fs).moveToPending('saved', 'a', path.join(tmp, 'pending'))).toThrow(expect.objectContaining({ code: 'EIO' }));
+    expect(s.read('saved', 'a')).toMatchObject({ state: 'ok', value: { v: 'old' } });
   });
 
   it('recoverTemps: 목록을 읽지 못한 폴더를 listErrors로 알린다', () => {

@@ -14,6 +14,7 @@
 const path = require('path');
 const crypto = require('crypto');
 const { sanitizeId } = require('./jsonStore');
+const { TMP_PATTERN } = require('./atomicFile');
 
 const KINDS = Object.freeze({
   saved: { dir: 'saved' },
@@ -95,9 +96,28 @@ function createItemBackend(spec) {
     return writeText(kind, id, formatValue(value));
   }
 
-  /** 옛 사본을 지우지 않고 pendingDir 아래 같은 상대 경로로 옮긴다. */
+  /**
+   * 옛 사본을 지우지 않고 pendingDir 아래 같은 상대 경로로 옮긴다.
+   * 그 항목의 남은 임시 파일(끊긴 덮어쓰기)도 먼저 함께 옮긴다 — 남겨 두면 다음 복구가 최종 파일이 없다고 보고 그것을 되살린다.
+   * 폴더 목록을 읽지 못하거나 하나라도 옮기지 못하면 던진다(최종 파일은 그 자리에 남는다).
+   * @returns {'moved' | 'absent'}  최종 파일 기준
+   */
   function moveToPending(kind, id, pendingDir) {
-    return atomic.moveAside(pathOf(kind, id), path.join(pendingDir, relPathOf(kind, id)));
+    const rel = relPathOf(kind, id);
+    const itemDir = path.dirname(pathOf(kind, id));
+    const base = path.basename(rel);
+    const listed = atomic.listDir(itemDir);
+    if (listed.state !== 'ok') {
+      const err = new Error(`store: cannot list ${path.basename(itemDir)}`);
+      err.code = listed.reason;
+      throw err;
+    }
+    for (const name of listed.names) {
+      const m = TMP_PATTERN.exec(name);
+      if (!m || m[1] !== base) continue;
+      atomic.moveAside(path.join(itemDir, name), path.join(pendingDir, path.dirname(rel), name));
+    }
+    return atomic.moveAside(pathOf(kind, id), path.join(pendingDir, rel));
   }
 
   /**
@@ -148,7 +168,7 @@ function createItemBackend(spec) {
    */
   function recoverTemps() {
     const validate = (data) => decodeItem(data).state === 'ok';
-    const out = { recovered: [], orphans: [], listErrors: [] };
+    const out = { recovered: [], orphans: [], unsynced: [], listErrors: [] };
     const dirs = [rootDir, ...COLLECTION_KINDS.map((k) => path.join(rootDir, KINDS[k].dir))];
     for (const dir of dirs) {
       const r = atomic.recoverTemps(dir, validate);
@@ -157,6 +177,7 @@ function createItemBackend(spec) {
       if (r.listError) out.listErrors.push({ dir: rel || '.', reason: r.listError });
       for (const name of r.recovered) out.recovered.push(prefix + name);
       for (const o of r.orphans) out.orphans.push({ name: prefix + o.name, reason: o.reason });
+      for (const u of r.unsynced) out.unsynced.push({ name: prefix + u.name, reason: u.reason });
     }
     return out;
   }

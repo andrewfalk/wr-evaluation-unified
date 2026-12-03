@@ -185,13 +185,14 @@ function createAtomicFile(options = {}) {
    * 폴더에 남은 임시 파일을 복구한다 — 지우지 않는다.
    * 최종 파일이 없고 validate(임시 파일 내용)가 참이면 이름 바꾸기를 마저 하고 최종 이름으로 fsync한다.
    * 그 밖(최종 파일이 있음 · 최종 파일의 존재를 확인하지 못함 · 내용이 온전하지 않음 · 읽지 못함 · 이름 규칙 밖)은 그 자리에 두고
-   * orphans로 돌려준다. 폴더 목록을 읽지 못하면 listError로 알린다(빈 폴더와 구분한다).
+   * orphans로 돌려준다. 폴더 목록을 읽지 못하면 listError로 알린다(빈 폴더와 구분한다). 이름을 바꾼 뒤 최종 이름의 fsync만
+   * 실패하면 recovered에 넣고 unsynced에도 알린다(파일은 최종 이름에 있다).
    * @param {string} dir
    * @param {(data: Buffer, finalName: string) => boolean} validate
-   * @returns {{ recovered: string[], orphans: Array<{ name: string, reason: string }>, listError: string|null }}
+   * @returns {{ recovered: string[], orphans: Array<{ name: string, reason: string }>, unsynced: Array<{ name: string, reason: string }>, listError: string|null }}
    */
   function recoverTemps(dir, validate) {
-    const out = { recovered: [], orphans: [], listError: null };
+    const out = { recovered: [], orphans: [], unsynced: [], listError: null };
     const listed = listDir(dir);
     if (listed.state !== 'ok') { out.listError = listed.reason; return out; }
     for (const name of listed.names) {
@@ -211,10 +212,17 @@ function createAtomicFile(options = {}) {
       if (!valid) { out.orphans.push({ name, reason: 'invalid' }); continue; }
       try {
         renameWithRetry(tmpPath, finalPath);
+      } catch (err) {
+        out.orphans.push({ name, reason: err?.code || 'EIO' });
+        continue;
+      }
+      try {
         fsyncPath(finalPath);
         out.recovered.push(finalName);
       } catch (err) {
-        out.orphans.push({ name, reason: err?.code || 'EIO' });
+        // 이름은 이미 바뀌었다 — 파일은 최종 이름에 있고, 디스크에 내려 썼는지만 확인하지 못했다
+        out.recovered.push(finalName);
+        out.unsynced.push({ name: finalName, reason: err?.code || 'EIO' });
       }
     }
     return out;
