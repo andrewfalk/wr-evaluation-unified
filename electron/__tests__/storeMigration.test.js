@@ -212,6 +212,36 @@ describe('첫 실행 이전', () => {
   });
 });
 
+describe('저장소 잠금(4절 0단계)', () => {
+  const { acquireStoreLock } = require('../main/fs/plainMigration.js');
+  const { createAtomicFile } = require('../main/fs/atomicFile.js');
+  it('죽은 잠금을 두 프로세스가 같은 내용으로 봐도 하나만 넘겨받는다', () => {
+    const atomic = createAtomicFile();
+    const lockPath = path.join(dataDir, 'store.lock');
+    fs.writeFileSync(lockPath, '999:dead');
+    const alive = new Set([100, 200]);
+    const a = acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: (p) => alive.has(p) });
+    expect(a.acquired).toBe(true);
+    // B는 A가 넘겨받기 전의 내용(죽은 잠금)을 읽었다
+    let first = true;
+    const fsB = Object.create(fs);
+    fsB.readFileSync = (p, enc) => { if (p === lockPath && first) { first = false; return '999:dead'; } return fs.readFileSync(p, enc); };
+    const b = acquireStoreLock({ atomic, fs: fsB, lockPath, pid: 200, isPidAlive: (p) => alive.has(p) });
+    expect(b.acquired).toBe(false);
+    expect(fs.readFileSync(lockPath, 'utf8').startsWith('100:')).toBe(true);
+    expect(fs.readdirSync(dataDir).filter((n) => n.includes('reclaim'))).toEqual([]);
+  });
+  it('넘겨받는 중인(표식의 pid가 살아 있는) 잠금은 양보하고, 표식의 pid가 죽었으면 다음 세대 표식으로 넘겨받는다', () => {
+    const atomic = createAtomicFile();
+    const lockPath = path.join(dataDir, 'store.lock');
+    fs.writeFileSync(lockPath, '999:dead');
+    const hash = require('crypto').createHash('sha256').update('999:dead').digest('hex').slice(0, 16);
+    fs.writeFileSync(`${lockPath}.reclaim-${hash}-0`, '300');
+    expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: (p) => p === 300 }).acquired).toBe(false);
+    expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false }).acquired).toBe(true);
+  });
+});
+
 // ── 전수 실패 주입(검증 절) ─────────────────────────────────────────────────
 // 실패 없이 돌린 시작의 fs 호출 수 T. N = 1..T마다 "N번째부터 종료"·"N번째만 오류"를 넣어 시작한 뒤, 실패 없이 다시 시작해 단언한다.
 describe('전수 실패 주입 — 첫 실행 이전과 보관', () => {

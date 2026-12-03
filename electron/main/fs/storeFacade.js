@@ -58,7 +58,9 @@ function createStoreFacade(opts) {
   const createdThisRun = new Set();
   const retiredThisRun = new Set();
 
-  const pendingRoot = () => (mode === 'plain' ? state.paths.plainPendingDir : state.paths.securePendingDir);
+  // 지연 삭제함은 세대마다(그 세대 폴더 안) — 묶음의 교체본 확인·되살리기가 그 묶음이 속한 세대에서만 일어난다
+  // (가져온 세대에 옛 세대의 사본이 섞이지 않게). 평문 모드는 wr-eval-data\pending-delete\.
+  const pendingRoot = () => (mode === 'plain' ? state.paths.plainPendingDir : path.join(state.paths.genDir(pointer.gen), 'pending-delete'));
   const unreadableReason = () => (mode === 'plain' ? 'source_unreadable' : 'enc_unreadable');
 
   // ── 상태 ────────────────────────────────────────────────────────────────
@@ -92,8 +94,18 @@ function createStoreFacade(opts) {
     return null;
   }
 
+  /** 삭제 근거로 쓰일 수 있는 항목(이전한 원본이 있거나 교체 사슬에 든 것)인가 — 그 항목의 재부팅 확인 기록을 다룬다. */
+  function tracksDurability(key) {
+    return !!(meta.durability[key] || meta.verified[key] || Object.values(meta.replacements).includes(key));
+  }
+
   function writeValue(kind, id, value) {
     if (!isContainer(value)) throw new Error('store: value must be an object or array');
+    const key = itemKey(kind, id ?? null);
+    if (tracksDurability(key)) {
+      // 덮어쓰기 전에 재부팅 확인 기록을 새로 시작한다 — 쓰다 끊겨도 옛 기록이 새 파일의 삭제 근거가 되지 않게(원칙 4)
+      persistMeta({ ...meta, durability: { ...meta.durability, [key]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+    }
     return backend.write(kind, id, value);
   }
 
@@ -304,6 +316,20 @@ function createStoreFacade(opts) {
     return null;
   }
 
+  /**
+   * 목록 전체를 바꾸는 쓰기(전체 저장·이름 붙여 저장): 지금 목록에서 빠지게 되는 환자 가운데 미해결인 것이 있으면 거부한다
+   * (읽기에서 빠진 미해결 환자가 목록에서 조용히 사라지지 않게 — 5절 "그것을 가리키는 목록").
+   */
+  function assertIndexReplaceable(nextIds) {
+    const current = loadIndexStrict();
+    if (current === null) throw blocked('unresolved');
+    const keep = new Set(nextIds);
+    for (const m of current) {
+      const id = m && validId(m.id);
+      if (id && !keep.has(id) && isUnresolved('patients', id)) throw blocked('unresolved');
+    }
+  }
+
   const ops = {
     loadAllPatients() {
       assertReadable();
@@ -351,6 +377,7 @@ function createStoreFacade(opts) {
       const ids = patients.map((p) => validId(p?.id));
       ids.forEach((id, i) => { if (!id) throw new Error(`Invalid id: ${String(patients[i]?.id).slice(0, 50)}`); });
       assertWritable([['index', null], ...ids.map((id) => ['patients', id])]);
+      assertIndexReplaceable(ids);
       const index = [];
       for (const p of patients) { writeValue('patients', p.id, p); index.push(indexMeta(p)); }
       writeValue('index', undefined, index);
@@ -488,6 +515,7 @@ function createStoreFacade(opts) {
       const pids = pats.map((p) => validId(p?.id));
       pids.forEach((pid, i) => { if (!pid) throw new Error(`Invalid id: ${String(pats[i]?.id).slice(0, 50)}`); });
       assertWritable([['saved', id], ...(oldId ? [['saved', oldId]] : []), ['autosave', null], ['index', null], ...pids.map((pid) => ['patients', pid])]);
+      assertIndexReplaceable(pids);
 
       writeValue('saved', id, item);
       const back = backend.read('saved', id);
@@ -616,6 +644,9 @@ function createStoreFacade(opts) {
     apply(n, { discardPrevious = false, allowRetirePrevious = false } = {}) {
       requireEncryptedOpen();
       if (gate !== 'open') throw blocked('write_gate');
+      // 적용할 수 있는 것은 적용된 적이 없는 준비분뿐이다 — 지금·직전·내려놓은 세대나 ACTIVE가 있는 세대는 아니다
+      if (n === pointer.gen || n === pointer.prevGen || pointer.retired.includes(n)) throw blocked('not_prepared');
+      if (fsExists(path.join(state.paths.genDir(n), ACTIVE_FILE))) throw blocked('not_prepared');
       if (!preparedMatches(n)) throw blocked('not_prepared');
       const retired = [...pointer.retired];
       if (pointer.prevGen !== null) {
@@ -658,6 +689,7 @@ function createStoreFacade(opts) {
       let next = { ...pointer, retired: [...pointer.retired] };
       for (const n of pointer.retired) {
         if (retiredThisRun.has(n)) { out.kept.push({ gen: n, reason: 'retired_this_run' }); continue; }
+        if (n === next.gen || n === next.prevGen) { out.kept.push({ gen: n, reason: 'pointed' }); continue; } // 방어 — 가리키는 세대는 지우지 않는다
         if (!intact) {
           if (next.prevGen === null) { next = { ...next, prevGen: n, retired: next.retired.filter((x) => x !== n) }; }
           out.kept.push({ gen: n, reason: 'current_not_intact' });
@@ -688,17 +720,19 @@ function createStoreFacade(opts) {
     gate = 'closed';
     reloadPending = true;
     const t = now();
+    // 가져오기로 바꾼 뒤의 보관본은 자동 삭제에서 뺀다(해석 ④) — 포인터를 쓰기 전에 남긴다(전환 직후 끊겨도 잃지 않게.
+    // 전환이 일어나지 않아도 더 지우지 않는 쪽으로만 틀린다)
+    persistMeta({
+      ...meta,
+      archive: { ...meta.archive, autoDisabled: true },
+      durability: { ...meta.durability, [`gen-${gen}`]: meta.durability[`gen-${gen}`] ?? durabilityRecord({ now: t, uptimeMs: uptimeMs() }) },
+    });
     persistPointer({
       ...pointer, gen, prevGen, prevGenAt: new Date(t).toISOString(), retired,
       pendingSettingsResync: true, fileStoreInitialized: true, presetsInitialized: true,
     });
     if (!fsExists(path.join(state.paths.genDir(gen), ACTIVE_FILE))) state.writeActive(gen, t);
     backend = openGen(gen);
-    persistMeta({
-      ...meta,
-      archive: { ...meta.archive, autoDisabled: true }, // 가져오기로 바꾼 뒤의 보관본은 자동 삭제에서 뺀다(해석 ④)
-      durability: { ...meta.durability, [`gen-${gen}`]: meta.durability[`gen-${gen}`] ?? durabilityRecord({ now: t, uptimeMs: uptimeMs() }) },
-    });
   }
   function fsExists(p) { try { return atomic.existsStrict(p); } catch { return true; } }
 
@@ -814,6 +848,7 @@ function openStandaloneStore(ctx) {
       facade.recheckUnreadable();
       const unresolved = recoverBackendTemps(plain, 'source_unreadable');
       if (unresolved.length) facade._addUnresolved(unresolved);
+      facade.observeDurability(); // 평문 모드의 지연 삭제 묶음도 재부팅을 관찰한다
       return { status: 'open', action, facade };
     };
 

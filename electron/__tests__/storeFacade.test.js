@@ -137,7 +137,7 @@ describe('16채널 × 정상·미해결·잠김 × 두 백엔드(골든)', () =>
     f.deleteItem('item-1');
     f.deleteItem('item-404');
     expect(Object.keys(f.meta.userDeleted)).toEqual(['saved/item-1']);
-    const pending = Object.keys(tree(path.join(dataDir, 'secure', 'pending-delete')));
+    const pending = Object.keys(tree(path.join(dataDir, 'secure', 'gen-1', 'pending-delete')));
     expect(pending.filter((p) => p.endsWith('item-1.enc'))).toHaveLength(1);
     expect(f.loadItems().map((i) => i.id)).toEqual(['item-2']);
   });
@@ -241,7 +241,7 @@ describe('이름 붙여 저장(store-save-named)', () => {
     const f = boot(env).facade;
     expect(() => f.saveNamed({ item: item('item-new'), patients: [], replacesId: 'item-1' })).toThrow(/readback/);
     expect(f.meta.replacements).toEqual({});
-    expect(fs.existsSync(path.join(dataDir, 'secure', 'pending-delete'))).toBe(false);
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1', 'pending-delete'))).toBe(false);
   });
 
   it('자동저장이 없으면 그 "바뀜" 기록을 남기지 않는다', () => {
@@ -283,7 +283,7 @@ describe('이름 붙여 저장(store-save-named)', () => {
       const f = r.facade;
       expect(f.mode, label).toBe('encrypted');
       const oldHere = f.loadItems().some((i) => i.id === 'item-1');
-      const pendingFiles = Object.keys(tree(path.join(dataDir, 'secure', 'pending-delete')));
+      const pendingFiles = Object.keys(tree(path.join(dataDir, 'secure', 'gen-1', 'pending-delete')));
       const oldPending = pendingFiles.some((p) => p.endsWith('saved/item-1.enc'));
       expect(oldHere || oldPending, label).toBe(true); // 옛 항목을 잃지 않는다
       if (f.meta.replacements['saved/item-1']) expect(f.loadItems().some((i) => i.id === 'item-new'), label).toBe(true);
@@ -302,7 +302,7 @@ describe('지연 삭제함 비우기와 되살리기', () => {
     f.saveNamed({ item: item('item-new'), patients: [], replacesId: 'item-1' });
     return { env, f };
   };
-  const pendingTree = () => tree(path.join(dataDir, 'secure', 'pending-delete'));
+  const pendingTree = () => tree(path.join(dataDir, 'secure', 'gen-1', 'pending-delete'));
   const reopen = () => { const r = boot(envOf()); return r.facade; };
 
   it('하루가 지나지 않았거나 재부팅이 확인되지 않으면 비우지 않는다', () => {
@@ -503,7 +503,7 @@ describe('전수 실패 주입 — 삭제(보관본 · 지연 삭제함)', () =>
       try { run(createFaultFs({ rootDir: dataDir, fault }).fs); } catch { /* 끊김 */ }
       const label = JSON.stringify(fault);
       const g = boot(envOf(), { startId: 'after' }).facade;
-      const pending = Object.keys(tree(path.join(dataDir, 'secure', 'pending-delete')));
+      const pending = Object.keys(tree(path.join(dataDir, 'secure', 'gen-1', 'pending-delete')));
       const items = g.loadItems().map((i) => i.id);
       // item-1: 새 사본(item-new)이 읽히므로 지워져도 된다 — 지워지지 않았다면 지연 삭제함에 있다
       expect(items.includes('item-new'), label).toBe(true);
@@ -695,6 +695,80 @@ describe('세대 준비·전환·되돌리기·정리', () => {
       expect(Object.keys(tree(dataDir)).filter((k) => k.endsWith('.tmp')), label).toEqual([]); // ③ (상태 파일·준비분만 쓴다)
     }
   }, 120_000);
+});
+
+describe('P3-23d 검토 회귀', () => {
+  const entries = [{ kind: 'saved', id: 'imp-1', text: JSON.stringify(item('imp-1')) }, { kind: 'settings', text: '{"theme":"imported"}' }];
+  const ready = (f) => { f.gens.settingsResynced(); f.gens.confirmReloaded(); };
+
+  it('이미 적용된 세대(지금·직전·내려놓음·ACTIVE)는 다시 적용할 수 없다 — 지금 세대가 내려놓은 목록에 들어가지 않는다', () => {
+    const { f } = openStore('encrypted');
+    const n = f.gens.prepare(entries);
+    f.gens.apply(n); ready(f);
+    f.gens.revert(); ready(f);
+    expect(() => f.gens.apply(n, { discardPrevious: true })).toThrow('STORE_BLOCKED:not_prepared');
+    expect(() => f.gens.apply(1, { discardPrevious: true })).toThrow('STORE_BLOCKED:not_prepared');
+    expect(f.pointer).toMatchObject({ gen: 1, prevGen: 2, retired: [] });
+  });
+
+  it('포인터는 gen·prevGen·retired가 겹치면 쓰지 않는다', () => {
+    const { env } = openStore('encrypted');
+    expect(() => env.state.writePointer({ ...env.state.readPointer().pointer, retired: [1] })).toThrow(/invalid pointer/);
+  });
+
+  it('지연 삭제함은 세대마다 — 가져온 세대에 옛 세대의 사본을 되살리지 않는다', () => {
+    const { f } = openStore('encrypted');
+    f.saveNamed({ item: item('item-new'), patients: [], replacesId: 'item-1' });
+    f.gens.apply(f.gens.prepare(entries)); ready(f);
+    advance(2 * DAY, { reboot: true });
+    const g = boot(envOf()).facade;
+    expect(g.maintainPending()).toMatchObject({ purged: [], restored: [] });
+    expect(g.loadItems().map((i) => i.id)).toEqual(['imp-1']);
+    expect(g.loadAutosave()).toBeNull();
+  });
+
+  it('덮어쓰기 전에 그 항목의 재부팅 확인을 새로 시작한다 — 새로 쓴 파일이 옛 확인으로 삭제 근거가 되지 않는다', () => {
+    const { env } = openStore('encrypted');
+    advance(15 * DAY, { reboot: true });
+    boot(envOf()).facade.archiveMaintenance({ archive: env.archive });
+    advance(H);
+    const f = boot(envOf()).facade;
+    f.saveSettings({ theme: 'new' });
+    expect(f.meta.durability.settings).toMatchObject({ wallAt: clock.t, confirmed: false });
+    const r = f.archiveMaintenance({ archive: env.archive });
+    expect(r.kept).toEqual(expect.arrayContaining([{ key: `plain-archive/run-${T0}/settings.json`, reason: 'not_durable_yet' }]));
+  });
+
+  it('전체 저장·이름 붙여 저장은 미해결 환자를 목록에서 빼지 못한다', () => {
+    const { env } = openStore('encrypted');
+    fs.writeFileSync(env.openGen(1).pathOf('patients', 'p-2'), 'garbage');
+    const f = boot(envOf()).facade;
+    const loaded = f.loadAllPatients();
+    expect(loaded.map((p) => p.id)).toEqual(['p-1', 'p-3']);
+    expect(() => f.saveAllPatients(loaded)).toThrow('STORE_BLOCKED:unresolved');
+    expect(() => f.saveNamed({ item: item('item-x'), patients: loaded })).toThrow('STORE_BLOCKED:unresolved');
+    expect(f.loadAllPatients().map((p) => p.id)).toEqual(['p-1', 'p-3']); // 목록은 그대로(p-2를 가리킨다)
+    expect(JSON.parse(env.openGen(1).read('index').text).map((m) => m.id)).toEqual(['p-1', 'p-2', 'p-3']);
+  });
+
+  it('자동 삭제 금지(가져오기 뒤)는 포인터를 쓰기 전에 남긴다', () => {
+    const { f } = openStore('encrypted');
+    const n = f.gens.prepare(entries);
+    const ff = createFaultFs({ rootDir: dataDir });
+    const g = boot(envOf({ fs: ff.fs })).facade;
+    g.gens.apply(n);
+    const renames = ff.calls.filter((c) => c.op === 'renameSync').map((c) => c.to);
+    expect(renames.indexOf('store-meta.json')).toBeLessThan(renames.indexOf('store-pointer.json'));
+  });
+
+  it('평문 모드의 지연 삭제 묶음도 재부팅을 관찰해 비운다', () => {
+    const { f } = openStore('plain');
+    f.deleteItem('item-1');
+    advance(2 * DAY, { reboot: true });
+    const g = boot(envOf(), { cryptoRoundTrip: () => false }).facade;
+    expect(g.mode).toBe('plain');
+    expect(g.maintainPending().purged).toEqual(['saved/item-1']);
+  });
 });
 
 describe('이관 스냅샷(10절)', () => {

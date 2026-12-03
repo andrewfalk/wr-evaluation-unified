@@ -40,6 +40,9 @@ function validatePointer(p) {
   if (!Array.isArray(p.retired) || !p.retired.every(isGenNo)) return null;
   if (!TRI.includes(p.fileStoreInitialized) || !TRI.includes(p.presetsInitialized)) return null;
   if (typeof p.pendingSettingsResync !== 'boolean') return null;
+  // gen · prevGen · retired는 서로 겹치지 않는다(지금 세대가 내려놓은 목록에 들어가 지워지는 일이 없게)
+  if (p.gen !== null && (p.gen === p.prevGen || p.retired.includes(p.gen))) return null;
+  if (p.prevGen !== null && p.retired.includes(p.prevGen)) return null;
   return p;
 }
 
@@ -102,7 +105,7 @@ function createStoreState({ atomic, dataDir }) {
     archiveDir: path.join(dataDir, ARCHIVE_DIR),
     archiveManifest: path.join(dataDir, ARCHIVE_DIR, ARCHIVE_MANIFEST),
     genDir: (n) => path.join(dataDir, SECURE_DIR, `gen-${n}`),
-    securePendingDir: path.join(dataDir, SECURE_DIR, 'pending-delete'),
+    genPendingDir: (n) => path.join(dataDir, SECURE_DIR, `gen-${n}`, 'pending-delete'),
     plainPendingDir: path.join(dataDir, 'pending-delete'),
   };
 
@@ -216,7 +219,8 @@ function recoverStateTemps({ atomic, fs, state }) {
   const gl = atomic.listDir(state.paths.secureDir);
   if (gl.state === 'ok') for (const name of gl.names) if (GEN_PATTERN.test(name)) dirs.push(path.join(state.paths.secureDir, name));
   // 지연 삭제함 묶음 폴더(BATCH.json — 묶음 기록을 쓰다 끊긴 경우)
-  for (const root of [state.paths.securePendingDir, state.paths.plainPendingDir]) {
+  const genPending = gl.state === 'ok' ? gl.names.filter((n) => GEN_PATTERN.test(n)).map((n) => path.join(state.paths.secureDir, n, 'pending-delete')) : [];
+  for (const root of [state.paths.plainPendingDir, ...genPending]) {
     const pl = atomic.listDir(root);
     if (pl.state === 'ok') for (const name of pl.names) dirs.push(path.join(root, name));
   }

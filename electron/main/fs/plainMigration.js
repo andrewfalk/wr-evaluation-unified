@@ -41,12 +41,34 @@ function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive 
   // 넘겨받는다: 내용이 없거나 형식이 틀림(만들다 끊김) · 같은 pid(앞선 프로세스 — 잠금은 프로세스마다 한 번만 잡고 pid는 재사용된다) ·
   // 그 pid의 프로세스가 없음
   const stale = !Number.isInteger(owner) || owner <= 0 || owner === pid || !isPidAlive(owner);
-  if (!stale) return { acquired: false, release: () => {} };
-  try {
-    atomic.writeAtomic(lockPath, token);
-    if (fs.readFileSync(lockPath, 'utf8') === token) return { acquired: true, release };
-  } catch { /* 넘겨받지 못했다 */ }
-  return { acquired: false, release: () => {} };
+  const busy = { acquired: false, release: () => {} };
+  if (!stale) return busy;
+  // 넘겨받기는 확인한 그 잠금(내용)마다 표식 파일 하나로 직렬화한다(wx — 하나만 만든다). 표식을 만든 프로세스만 잠금이 아직
+  // 확인한 그대로인지 다시 보고 바꾼다. 표식을 만든 프로세스가 도중에 끝났으면(그 pid가 없음) 다음 세대 표식으로.
+  const claimBase = `${lockPath}.reclaim-${require('crypto').createHash('sha256').update(content).digest('hex').slice(0, 16)}`;
+  for (let gen = 0; gen < 3; gen += 1) {
+    const claim = `${claimBase}-${gen}`;
+    let fd;
+    try {
+      fd = fs.openSync(claim, 'wx');
+    } catch (err) {
+      if (err?.code !== 'EEXIST') return busy;
+      let claimOwner = NaN;
+      try { claimOwner = Number(String(fs.readFileSync(claim, 'utf8'))); } catch { /* 만들다 끊긴 표식 */ }
+      if (Number.isInteger(claimOwner) && claimOwner > 0 && claimOwner !== pid && isPidAlive(claimOwner)) return busy; // 다른 프로세스가 넘겨받는 중
+      continue;
+    }
+    try { fs.writeSync(fd, String(pid)); } finally { fs.closeSync(fd); }
+    try {
+      if (String(fs.readFileSync(lockPath, 'utf8')) !== content) return busy; // 그사이 다른 프로세스가 넘겨받았다
+      atomic.writeAtomic(lockPath, token);
+      if (fs.readFileSync(lockPath, 'utf8') === token) return { acquired: true, release };
+    } catch { /* 넘겨받지 못했다 */ } finally {
+      try { fs.unlinkSync(claim); } catch { /* 이미 없음 */ }
+    }
+    return busy;
+  }
+  return busy;
 }
 
 /**
