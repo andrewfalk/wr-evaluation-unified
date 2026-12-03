@@ -42,6 +42,19 @@ describe('가짜 safeStorage', () => {
     expect(ss.decryptString(c)).toBe('비밀');
   });
 
+  it('기본 모드는 평문이 무엇이든(열쇠 표시처럼 보여도) 예전처럼 왕복한다', () => {
+    const ss = createFakeSafeStorage();
+    for (const text of ['[k:A]secret', 'fake-dpapi-k:A:x', '']) expect(ss.decryptString(ss.encryptString(text))).toBe(text);
+  });
+
+  it('열쇠 모드의 암호문은 기본 접두사와 겹치지 않고, 열쇠 없이 풀면 실패한다', () => {
+    const keyed = createFakeSafeStorage({ keyId: () => 'A' });
+    const c = keyed.encryptString('x');
+    expect(c.toString('utf8').startsWith(SAFE_PREFIX)).toBe(false);
+    expect(() => createFakeSafeStorage().decryptString(c)).toThrow(DECRYPT_ERROR_MESSAGE);
+    expect(keyed.decryptString(createFakeSafeStorage().encryptString('옛것'))).toBe('옛것'); // 옵션 없이 쓴 암호문은 그대로 풀린다
+  });
+
   it('암호화·복호화 예외를 부를 때마다 넣을 수 있다', () => {
     let fail = true;
     const ss = createFakeSafeStorage({ encryptError: () => (fail ? new Error('Encryption is not available.') : null), decryptError: () => (fail ? new Error('boom') : null) });
@@ -110,6 +123,17 @@ describe('faultFs', () => {
     expect(() => ff.fs.writeFileSync(path.join(tmp, 'z.txt'), 'Z')).toThrow(/injected crash/); // 종료 뒤의 호출도 실패
     expect(ff.crashed()).toBe(true);
     expect(fs.readdirSync(tmp)).toEqual(['a.txt']);
+  });
+
+  it('crashFrom: 종료 순간 열린 핸들을 닫는다 — 종료 뒤 그 파일 위로 이름 바꾸기가 된다', () => {
+    const target = path.join(tmp, 'target.enc');
+    fs.writeFileSync(target, 'old');
+    const ff = createFaultFs({ rootDir: tmp, fault: { kind: 'crashFrom', at: 2 } });
+    ff.fs.openSync(target, 'r+'); // 1번째 — 열고 닫지 않은 채 종료된다
+    expect(() => ff.fs.readFileSync(target)).toThrow(/injected crash/);
+    fs.writeFileSync(path.join(tmp, 'new.tmp'), 'new');
+    fs.renameSync(path.join(tmp, 'new.tmp'), target); // 핸들이 남아 있으면 Windows에서 EPERM
+    expect(fs.readFileSync(target, 'utf8')).toBe('new');
   });
 
   it('failAt: 그 호출 하나만 오류이고 실행되지 않는다, existsSync는 false', () => {

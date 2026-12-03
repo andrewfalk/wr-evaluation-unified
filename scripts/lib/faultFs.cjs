@@ -5,7 +5,9 @@
 // 저장소 모듈은 fs를 주입받는다(원칙 5). 이 감싸개를 넘기면 동기 fs 호출을 차례로 세고, 정한 번째 호출에 실패를 넣는다.
 //   - 실패 없음      { kind: 'none' }                       호출만 센다(전수 시험의 T를 구할 때)
 //   - 프로세스 종료  { kind: 'crashFrom', at: N }           N번째 호출부터 모든 호출이 InjectedCrash를 던진다 — 그 호출은
-//                                                          실행되지 않는다. 디스크에는 N-1번째까지의 결과만 남는다(= 그 순간 꺼짐)
+//                                                          실행되지 않는다. 디스크에는 N-1번째까지의 결과만 남는다(= 그 순간 꺼짐).
+//                                                          종료로 바뀌는 순간 이 감싸개로 열고 닫지 않은 파일 핸들을 닫는다
+//                                                          (실제 프로세스 종료처럼 — Windows에서 열린 핸들은 이름 바꾸기를 막는다)
 //   - 한 번 오류     { kind: 'failAt', at: N, code? }        N번째 호출만 오류(code 기본 'EIO')를 던지고 실행하지 않는다.
 //                                                          existsSync는 던지지 않고 false를 돌려준다(실제 fs와 같은 모양)
 //   - 조건 오류      { kind: 'failWhere', match, code? }     match(op, relPath)가 참인 호출마다 오류
@@ -46,6 +48,13 @@ function createFaultFs(options = {}) {
   const calls = [];
   let index = 0;
   let crashed = false;
+  const openFds = new Set(); // 이 감싸개로 열고 아직 닫지 않은 fd
+
+  const crashNow = () => {
+    crashed = true;
+    for (const fd of openFds) { try { baseFs.closeSync(fd); } catch { /* 이미 닫혔으면 그만 */ } }
+    openFds.clear();
+  };
 
   const relPath = (arg) => {
     if (typeof arg !== 'string' && !(arg instanceof URL) && !Buffer.isBuffer(arg)) return null; // fd 등
@@ -66,7 +75,7 @@ function createFaultFs(options = {}) {
       if (op === 'renameSync' || op === 'copyFileSync') entry.to = relPath(args[1]);
       calls.push(entry);
       if (crashed || (fault.kind === 'crashFrom' && i >= fault.at)) {
-        crashed = true;
+        if (!crashed) crashNow();
         throw new InjectedCrash(i, op);
       }
       const failHere = (fault.kind === 'failAt' && i === fault.at)
@@ -75,7 +84,10 @@ function createFaultFs(options = {}) {
         if (op === 'existsSync') return false;
         throw injectedError(fault.code ?? 'EIO', i, op);
       }
-      return baseFs[op](...args);
+      const result = baseFs[op](...args);
+      if (op === 'openSync') openFds.add(result);
+      if (op === 'closeSync') openFds.delete(args[0]);
+      return result;
     };
   }
   return { fs, calls, count: () => index, crashed: () => crashed };

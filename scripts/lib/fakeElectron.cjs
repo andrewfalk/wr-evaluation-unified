@@ -14,35 +14,39 @@ const { EventEmitter } = require('events');
 const SAFE_PREFIX = 'fake-dpapi:';
 // 실제 Electron 22가 열쇠가 맞지 않는 암호문에 던지는 오류 문구(S0 1번 실측 — P3-23a)
 const DECRYPT_ERROR_MESSAGE = 'Error while decrypting the ciphertext provided to safeStorage.decryptString.';
+// 열쇠를 구분하는 암호문의 접두사 — 기본 접두사와 겹치지 않는다(기본 모드의 평문이 무엇이든 예전처럼 풀리게)
+const KEYED_PREFIX = 'fake-dpapi-k:';
 
 /**
  * 가짜 safeStorage. 옵션이 없으면 예전 그대로다(접두사 + 평문, 열쇠 구분 없음).
- * - keyId: 지금 열쇠를 돌려주는 함수. 주면 암호문에 열쇠 표시가 들어가고, 열쇠가 바뀐 뒤에는 옛 암호문이 실제와 같은 문구로
- *   풀리지 않는다("Local State가 바뀜·없어짐" 흉내). 열쇠 표시가 없는 암호문(옵션 없이 쓴 것)은 열쇠와 상관없이 풀린다.
+ * - keyId: 지금 열쇠를 돌려주는 함수. 주면 암호문이 별도 접두사(KEYED_PREFIX + 열쇠 + ':')로 시작하고, 열쇠가 바뀐 뒤에는
+ *   옛 암호문이 실제와 같은 문구로 풀리지 않는다("Local State가 바뀜·없어짐" 흉내). 기본 접두사의 암호문(옵션 없이 쓴 것)은
+ *   열쇠와 상관없이 예전처럼 풀린다. 열쇠 접두사의 암호문을 keyId 없이 풀면 실패한다.
  * - encryptError / decryptError: 부를 때마다 확인해 Error를 돌려주면 그것을 던진다(null·undefined면 정상).
  * @param {{ available?: () => boolean, keyId?: () => string, encryptError?: () => (Error|null|undefined),
  *           decryptError?: () => (Error|null|undefined) }} [opts]
  */
 function createFakeSafeStorage(opts = {}) {
   const available = opts.available ?? (() => true);
-  const keyTag = (id) => `[k:${id}]`;
+  const keyTag = (id) => `${KEYED_PREFIX}${encodeURIComponent(id)}:`;
   return {
     isEncryptionAvailable: () => available(),
     encryptString: (plain) => {
       const err = opts.encryptError?.();
       if (err) throw err;
-      return Buffer.from(SAFE_PREFIX + (opts.keyId ? keyTag(opts.keyId()) : '') + plain, 'utf8');
+      return Buffer.from((opts.keyId ? keyTag(opts.keyId()) : SAFE_PREFIX) + plain, 'utf8');
     },
     decryptString: (cipher) => {
       const err = opts.decryptError?.();
       if (err) throw err;
       const s = Buffer.from(cipher).toString('utf8');
-      if (!s.startsWith(SAFE_PREFIX)) throw new Error('fake safeStorage: cannot decrypt');
-      const body = s.slice(SAFE_PREFIX.length);
-      const tagged = /^\[k:([^\]]*)\]/.exec(body);
-      if (!tagged) return body;
-      if (!opts.keyId || tagged[1] !== opts.keyId()) throw new Error(DECRYPT_ERROR_MESSAGE);
-      return body.slice(tagged[0].length);
+      if (s.startsWith(SAFE_PREFIX)) return s.slice(SAFE_PREFIX.length); // 예전 그대로
+      if (s.startsWith(KEYED_PREFIX)) {
+        const tag = opts.keyId ? keyTag(opts.keyId()) : null;
+        if (!tag || !s.startsWith(tag)) throw new Error(DECRYPT_ERROR_MESSAGE);
+        return s.slice(tag.length);
+      }
+      throw new Error('fake safeStorage: cannot decrypt');
     },
   };
 }
@@ -122,4 +126,4 @@ function loadShellModule(shellDir, fileName, fake) {
   }
 }
 
-module.exports = { createFakeElectron, createFakeSafeStorage, loadShellModule, SAFE_PREFIX, DECRYPT_ERROR_MESSAGE };
+module.exports = { createFakeElectron, createFakeSafeStorage, loadShellModule, SAFE_PREFIX, KEYED_PREFIX, DECRYPT_ERROR_MESSAGE };
