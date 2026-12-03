@@ -136,7 +136,7 @@ describe('16채널 × 정상·미해결·잠김 × 두 백엔드(골든)', () =>
     const { f } = openStore('encrypted');
     f.deleteItem('item-1');
     f.deleteItem('item-404');
-    expect(Object.keys(f.meta.userDeleted)).toEqual(['saved/item-1']);
+    expect(Object.keys(f.meta.userDeleted)).toEqual(['gen-1:saved/item-1']);
     const pending = Object.keys(tree(path.join(dataDir, 'secure', 'gen-1', 'pending-delete')));
     expect(pending.filter((p) => p.endsWith('item-1.enc'))).toHaveLength(1);
     expect(f.loadItems().map((i) => i.id)).toEqual(['item-2']);
@@ -146,7 +146,7 @@ describe('16채널 × 정상·미해결·잠김 × 두 백엔드(골든)', () =>
     const { f } = openStore('encrypted');
     f.deletePatient('p-2');
     expect(f.loadAllPatients().map((p) => p.id)).toEqual(['p-1', 'p-3']);
-    expect(f.meta.userDeleted['patients/p-2']).toBeTruthy();
+    expect(f.meta.userDeleted['gen-1:patients/p-2']).toBeTruthy();
   });
 
   it('쓰기 값은 객체·배열만', () => {
@@ -226,8 +226,8 @@ describe('이름 붙여 저장(store-save-named)', () => {
     expect(f.loadItems().map((i) => i.id).sort()).toEqual(['item-2', 'item-new']);
     expect(f.loadAutosave()).toBeNull();
     expect(f.loadAllPatients().map((p) => p.id)).toEqual(['p-1', 'p-5']);
-    expect(f.meta.replacements).toEqual({ 'saved/item-1': 'saved/item-new', autosave: 'saved/item-new' });
-    expect(f.meta.durability['saved/item-new']).toMatchObject({ wallAt: T0 });
+    expect(f.meta.replacements).toEqual({ 'gen-1:saved/item-1': 'saved/item-new', 'gen-1:autosave': 'saved/item-new' });
+    expect(f.meta.durability['gen-1:saved/item-new']).toMatchObject({ wallAt: T0 });
   });
 
   it('새 항목을 되읽은 값이 다르면 옛 항목을 옮기지 않고 "바뀜" 기록도 남기지 않는다', () => {
@@ -248,7 +248,7 @@ describe('이름 붙여 저장(store-save-named)', () => {
     const { f } = openStore('encrypted');
     f.clearAutosave();
     f.saveNamed({ item: item('item-new'), patients: [], replacesId: 'item-1' });
-    expect(f.meta.replacements).toEqual({ 'saved/item-1': 'saved/item-new' });
+    expect(f.meta.replacements).toEqual({ 'gen-1:saved/item-1': 'saved/item-new' });
   });
 
   it('거부 판정은 맨 앞에서 한 번(옛 id·자동저장·목록·환자 중 하나라도 미해결이면 아무것도 쓰지 않는다)', () => {
@@ -286,8 +286,8 @@ describe('이름 붙여 저장(store-save-named)', () => {
       const pendingFiles = Object.keys(tree(path.join(dataDir, 'secure', 'gen-1', 'pending-delete')));
       const oldPending = pendingFiles.some((p) => p.endsWith('saved/item-1.enc'));
       expect(oldHere || oldPending, label).toBe(true); // 옛 항목을 잃지 않는다
-      if (f.meta.replacements['saved/item-1']) expect(f.loadItems().some((i) => i.id === 'item-new'), label).toBe(true);
-      if (!f.loadItems().some((i) => i.id === 'item-new')) expect(f.meta.replacements['saved/item-1'], label).toBeUndefined();
+      if (f.meta.replacements['gen-1:saved/item-1']) expect(f.loadItems().some((i) => i.id === 'item-new'), label).toBe(true);
+      if (!f.loadItems().some((i) => i.id === 'item-new')) expect(f.meta.replacements['gen-1:saved/item-1'], label).toBeUndefined();
       const tmps = Object.keys(tree(dataDir)).filter((k) => k.endsWith('.tmp'));
       const reported = new Set(f.status().unresolved.filter((u) => u.reason === 'orphan_tmp').map((u) => u.detail));
       for (const t of tmps) expect(reported.has(t.replace(/^secure\/gen-1\//, '')), `${label} ${t}`).toBe(true);
@@ -734,7 +734,7 @@ describe('P3-23d 검토 회귀', () => {
     advance(H);
     const f = boot(envOf()).facade;
     f.saveSettings({ theme: 'new' });
-    expect(f.meta.durability.settings).toMatchObject({ wallAt: clock.t, confirmed: false });
+    expect(f.meta.durability['gen-1:settings']).toMatchObject({ wallAt: clock.t, confirmed: false });
     const r = f.archiveMaintenance({ archive: env.archive });
     expect(r.kept).toEqual(expect.arrayContaining([{ key: `plain-archive/run-${T0}/settings.json`, reason: 'not_durable_yet' }]));
   });
@@ -768,6 +768,71 @@ describe('P3-23d 검토 회귀', () => {
     const g = boot(envOf(), { cryptoRoundTrip: () => false }).facade;
     expect(g.mode).toBe('plain');
     expect(g.maintainPending().purged).toEqual(['saved/item-1']);
+  });
+});
+
+describe('P3-23d 검토 2회차 회귀', () => {
+  const entries = [{ kind: 'saved', id: 'imp-1', text: JSON.stringify(item('imp-1')) }];
+  const ready = (f) => { f.gens.settingsResynced(); f.gens.confirmReloaded(); };
+
+  it('교체 사슬·지움 기록은 세대마다 — 다른 세대의 사슬로 이 세대의 묶음을 되살리지 않는다', () => {
+    const { f } = openStore('encrypted');
+    f.saveNamed({ item: item('item-b'), patients: [], replacesId: 'item-1' }); // gen-1: item-1 → item-b
+    f.gens.apply(f.gens.prepare([...entries, { kind: 'saved', id: 'item-b', text: JSON.stringify(item('item-b')) }])); ready(f);
+    f.saveNamed({ item: item('item-c'), patients: [], replacesId: 'item-b' }); // gen-2: item-b → item-c
+    f.gens.revert(); ready(f); // gen-1로
+    advance(2 * DAY, { reboot: true });
+    const g = boot(envOf()).facade;
+    expect(g.pointer.gen).toBe(1);
+    expect(g.maintainPending()).toMatchObject({ restored: [] }); // gen-1의 item-b가 읽힌다(gen-2의 사슬을 따르지 않는다)
+  });
+
+  it('교체본을 그 뒤 다시 쓰면 그 쓰기의 하루·재부팅 확인 전에는 지연 삭제함을 비우지 않는다', () => {
+    const { f } = openStore('encrypted');
+    f.saveNamed({ item: item('item-b'), patients: [], replacesId: 'item-1' });
+    advance(2 * DAY, { reboot: true });
+    const g = boot(envOf()).facade;
+    g.saveItem(item('item-b', { name: '다시 씀' }));
+    expect(g.maintainPending().purged).not.toContain('saved/item-1');
+  });
+
+  it('전환 중 포인터 쓰기가 실패하면 그 실행은 잠그고(쓰기 대상이 어긋나지 않게), 다시 시작이 디스크 포인터로 연다', () => {
+    const { f } = openStore('encrypted');
+    const n = f.gens.prepare(entries);
+    const ff = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, p, to) => op === 'renameSync' && to === 'store-pointer.json', code: 'EIO' } });
+    const g = boot(envOf({ fs: ff.fs })).facade;
+    expect(() => g.gens.apply(n)).toThrow();
+    expect(g.status()).toMatchObject({ mode: 'locked', lockedReason: 'switch_incomplete' });
+    expect(() => g.saveItem(item('x'))).toThrow('STORE_BLOCKED:locked');
+    expect(boot(envOf()).facade.pointer.gen).toBe(1);
+  });
+
+  it('전환 중 ACTIVE 쓰기만 실패해도 쓰기 대상은 포인터와 같은 세대다', () => {
+    const { f } = openStore('encrypted');
+    const n = f.gens.prepare(entries);
+    const ff = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, p, to) => op === 'renameSync' && String(to) === `secure/gen-${n}/ACTIVE`, code: 'ENOSPC' } });
+    const g = boot(envOf({ fs: ff.fs })).facade;
+    g.gens.apply(n); ready(g);
+    g.saveItem(item('after'));
+    expect(envOf().openGen(n).read('saved', 'after').state).toBe('ok');
+    expect(boot(envOf()).facade.loadItems().map((i) => i.id)).toContain('after');
+  });
+
+  it('목록이 가리키는데 파일이 없는 환자: 읽기가 미해결(listed_missing)로 올리고 전체 저장이 조용히 빼지 못한다', () => {
+    const { env } = openStore('plain');
+    fs.unlinkSync(env.plain.pathOf('patients', 'p-2'));
+    const f = boot(envOf(), { cryptoRoundTrip: () => false }).facade;
+    const loaded = f.loadAllPatients();
+    expect(f.status().unresolved).toEqual([expect.objectContaining({ kind: 'patients', id: 'p-2', reason: 'listed_missing' })]);
+    expect(() => f.saveAllPatients(loaded)).toThrow('STORE_BLOCKED:unresolved');
+  });
+
+  it('전체 저장은 읽기 전에도 빠지게 되는 없는 환자를 알아챈다', () => {
+    const { env } = openStore('encrypted');
+    fs.unlinkSync(env.openGen(1).pathOf('patients', 'p-2'));
+    const f = boot(envOf()).facade;
+    expect(() => f.saveAllPatients([synthPatient(1)])).toThrow('STORE_BLOCKED:unresolved');
+    expect(f.status().unresolved).toEqual([expect.objectContaining({ kind: 'patients', id: 'p-2', reason: 'listed_missing' })]);
   });
 });
 

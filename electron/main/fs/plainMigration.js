@@ -22,7 +22,10 @@ const itemKey = (kind, id) => (id === null || id === undefined ? kind : `${kind}
  * 잠금(4절 0단계). 이미 있으면 그 pid가 살아 있는지 보고, 죽었으면 넘겨받는다(원자적으로 바꿔 쓰고 되읽어 확인).
  * @returns {{ acquired: boolean, release: () => void }}
  */
-function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive }) {
+/** 주인을 아직 쓰지 않은(또는 읽지 못하는) 넘겨받기 표식은 이 시간이 지나야 끝난 것으로 본다 */
+const CLAIM_STALE_MS = 30_000;
+
+function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive, now = () => Date.now() }) {
   const token = `${pid}:${Math.random().toString(36).slice(2)}`;
   const release = () => {
     try { if (fs.readFileSync(lockPath, 'utf8') === token) fs.unlinkSync(lockPath); } catch { /* 이미 없음 */ }
@@ -54,8 +57,15 @@ function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive 
     } catch (err) {
       if (err?.code !== 'EEXIST') return busy;
       let claimOwner = NaN;
-      try { claimOwner = Number(String(fs.readFileSync(claim, 'utf8'))); } catch { /* 만들다 끊긴 표식 */ }
-      if (Number.isInteger(claimOwner) && claimOwner > 0 && claimOwner !== pid && isPidAlive(claimOwner)) return busy; // 다른 프로세스가 넘겨받는 중
+      try { claimOwner = Number(String(fs.readFileSync(claim, 'utf8'))); } catch { /* 읽지 못함 — 아래에서 나이로 */ }
+      if (Number.isInteger(claimOwner) && claimOwner > 0) {
+        if (claimOwner !== pid && isPidAlive(claimOwner)) return busy; // 다른 프로세스가 넘겨받는 중
+        continue; // 표식의 주인이 끝났다 — 다음 세대 표식으로
+      }
+      // 주인을 아직 쓰지 않은 표식(만드는 중일 수 있다): 충분히 오래됐을 때만 끝난 것으로 본다
+      let age = 0;
+      try { age = now() - fs.statSync(claim).mtimeMs; } catch { return busy; }
+      if (age <= CLAIM_STALE_MS) return busy;
       continue;
     }
     try { fs.writeSync(fd, String(pid)); } finally { fs.closeSync(fd); }
@@ -208,7 +218,7 @@ function migratePlainToEncrypted(ctx) {
   const t = now();
   const rec = durabilityRecord({ now: t, uptimeMs: uptimeMs() });
   meta.durability = { ...meta.durability };
-  for (const src of sources.items) meta.durability[itemKey(src.kind, src.id)] = rec;
+  for (const src of sources.items) meta.durability[`gen-1:${itemKey(src.kind, src.id)}`] = rec; // 범위:항목(storeFacade와 같은 키)
   meta.migratedAt = meta.migratedAt ?? t;
   state.writeMeta(meta);
   const pointer = state.writePointer(defaultPointer({
@@ -228,7 +238,7 @@ function migratePlainToEncrypted(ctx) {
  * @returns {{ pointer: object, meta: object }}
  */
 function completeMigration({ state, plain, archive, gen, pointer, meta, now, uptimeMs }) {
-  const reconciled = reconcileLegacy({ plain, archive, gen, meta, runId: pointer.runId, now, uptimeMs });
+  const reconciled = reconcileLegacy({ plain, archive, gen, scope: `gen-${pointer.gen}`, meta, runId: pointer.runId, now, uptimeMs });
   const doneMeta = {
     ...reconciled.meta,
     archive: { ...reconciled.meta.archive, archivedAt: reconciled.meta.archive.archivedAt ?? now() },
@@ -259,7 +269,7 @@ function mergeUnresolved(list, more) {
  * 이미 다른 이유로 미해결인 항목은 건드리지 않는다.
  * @returns {{ meta: object, archived: string[], reread: string[] }}
  */
-function reconcileLegacy({ plain, archive, gen, meta: meta0, runId, now, uptimeMs }) {
+function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, uptimeMs }) {
   let meta = { ...meta0, unresolved: [...meta0.unresolved], verified: { ...meta0.verified }, durability: { ...meta0.durability } };
   const archived = [];
   const reread = [];
@@ -279,12 +289,16 @@ function reconcileLegacy({ plain, archive, gen, meta: meta0, runId, now, uptimeM
     const key = itemKey(src.kind, src.id);
     if (otherUnresolvedKeys.has(key)) continue;
     const rereadable = unreadableItem.has(key) || (src.id === null && unreadableSingle.has(src.kind)) || (src.id !== null && unlistedKinds.has(src.kind));
-    if (meta.verified[key] !== src.sha256 && rereadable && gen && gen.read(src.kind, src.id ?? undefined).state === 'absent') {
-      gen.writeText(src.kind, src.id ?? undefined, src.text);
-      const back = gen.read(src.kind, src.id ?? undefined);
-      if (back.state !== 'ok' || back.text !== src.text) continue; // 다음 시작에 다시
+    const existing = meta.verified[key] !== src.sha256 && rereadable && gen ? gen.read(src.kind, src.id ?? undefined) : null;
+    // 암호화본이 없으면 쓰고, 이미 원본과 글자가 같은 암호화본이 있으면(앞선 다시 읽기가 기록 전에 끊김) 그대로 확정한다
+    if (existing && (existing.state === 'absent' || (existing.state === 'ok' && existing.text === src.text))) {
+      if (existing.state === 'absent') {
+        gen.writeText(src.kind, src.id ?? undefined, src.text);
+        const back = gen.read(src.kind, src.id ?? undefined);
+        if (back.state !== 'ok' || back.text !== src.text) continue; // 다음 시작에 다시
+        meta.durability[`${scope}:${key}`] = durabilityRecord({ now: now(), uptimeMs: uptimeMs() });
+      }
       meta.verified[key] = src.sha256;
-      meta.durability[key] = durabilityRecord({ now: now(), uptimeMs: uptimeMs() });
       reread.push(src.rel);
     }
     if (meta.verified[key] !== src.sha256) { strays.push({ kind: src.kind, id: src.id, reason: 'stray_plain' }); continue; }
@@ -301,6 +315,8 @@ function reconcileLegacy({ plain, archive, gen, meta: meta0, runId, now, uptimeM
     if (sources.items.some((s) => s.rel === rel)) continue;
     const r = archive.archiveOriginal({ manifest, srcRel: rel, kind, id, expectedSha: sha, runId, now: now() });
     if (r.status === 'archived') { manifest = r.manifest; archive.writeManifest(manifest); archived.push(rel); }
+    // 바뀐 원본을 옮긴 직후 끊겼다 — 보관 파일을 stray로 목록에 되살리고 미해결로 올린다(변경이 숨지 않게)
+    if (r.status === 'changed_after_move') { manifest = r.manifest; archive.writeManifest(manifest); strays.push({ kind, id, reason: 'stray_plain', detail: r.status }); }
   }
   // "읽지 못한 원본"은 매번 지금 읽은 결과로 다시 계산한다 — 이제 읽히는 것(다시 읽어 들였거나, 이미 대조돼 보관했거나,
   // 새로 생긴 평문으로 아래에서 다시 올라오는 것)은 내리고, 아직 읽지 못하는 것은 sources.unresolved로 다시 올라온다

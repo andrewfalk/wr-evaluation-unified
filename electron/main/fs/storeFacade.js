@@ -62,6 +62,10 @@ function createStoreFacade(opts) {
   // (가져온 세대에 옛 세대의 사본이 섞이지 않게). 평문 모드는 wr-eval-data\pending-delete\.
   const pendingRoot = () => (mode === 'plain' ? state.paths.plainPendingDir : path.join(state.paths.genDir(pointer.gen), 'pending-delete'));
   const unreadableReason = () => (mode === 'plain' ? 'source_unreadable' : 'enc_unreadable');
+  // 교체 사슬·사용자 지움·항목의 재부팅 확인 기록은 정본 범위(세대 또는 평문)마다 — 다른 세대의 기록이 이 세대의 삭제·되살리기
+  // 근거가 되지 않게. 키 = '<범위>:<kind/id>'
+  const scope = () => (mode === 'plain' ? 'plain' : `gen-${pointer.gen}`);
+  const sk = (key) => `${scope()}:${key}`;
 
   // ── 상태 ────────────────────────────────────────────────────────────────
   function persistMeta(next) { meta = next; state.writeMeta(meta); }
@@ -96,7 +100,9 @@ function createStoreFacade(opts) {
 
   /** 삭제 근거로 쓰일 수 있는 항목(이전한 원본이 있거나 교체 사슬에 든 것)인가 — 그 항목의 재부팅 확인 기록을 다룬다. */
   function tracksDurability(key) {
-    return !!(meta.durability[key] || meta.verified[key] || Object.values(meta.replacements).includes(key));
+    const prefix = `${scope()}:`;
+    return !!(meta.durability[sk(key)] || (scope() === 'gen-1' && meta.verified[key])
+      || Object.entries(meta.replacements).some(([k, v]) => k.startsWith(prefix) && v === key));
   }
 
   function writeValue(kind, id, value) {
@@ -104,7 +110,7 @@ function createStoreFacade(opts) {
     const key = itemKey(kind, id ?? null);
     if (tracksDurability(key)) {
       // 덮어쓰기 전에 재부팅 확인 기록을 새로 시작한다 — 쓰다 끊겨도 옛 기록이 새 파일의 삭제 근거가 되지 않게(원칙 4)
-      persistMeta({ ...meta, durability: { ...meta.durability, [key]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+      persistMeta({ ...meta, durability: { ...meta.durability, [sk(key)]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
     }
     return backend.write(kind, id, value);
   }
@@ -126,7 +132,7 @@ function createStoreFacade(opts) {
       items: present.map((m) => ({ kind: m.kind, id: m.id ?? null, why: m.why, replacedBy: m.replacedBy ?? null })),
     })}\n`);
     // 재부팅 확인의 출발점 — 묶음을 만든 순간(그 직전에 새 사본을 썼다)
-    persistMeta({ ...meta, durability: { ...meta.durability, [`pending/${name}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) } });
+    persistMeta({ ...meta, durability: { ...meta.durability, [`pending/${scope()}/${name}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) } });
     for (const m of present) backend.moveToPending(m.kind, m.id, dir);
     return { name, moved: present };
   }
@@ -135,7 +141,7 @@ function createStoreFacade(opts) {
   function followReplacement(key) {
     const seen = new Set();
     let cur = key;
-    while (meta.replacements[cur] && !seen.has(cur)) { seen.add(cur); cur = meta.replacements[cur]; }
+    while (meta.replacements[sk(cur)] && !seen.has(cur)) { seen.add(cur); cur = meta.replacements[sk(cur)]; }
     return cur;
   }
   function keyToKindId(key) {
@@ -145,7 +151,7 @@ function createStoreFacade(opts) {
   /** 사슬 끝이 지금 읽히거나 사용자가 지운 것이면 ok. */
   function chainEndOk(key) {
     const end = followReplacement(key);
-    if (meta.userDeleted[end]) return { ok: true, end, by: 'user_deleted' };
+    if (meta.userDeleted[sk(end)]) return { ok: true, end, by: 'user_deleted' };
     const [kind, id] = keyToKindId(end);
     const r = backend.read(kind, id);
     return r.state === 'ok' ? { ok: true, end, by: 'readable' } : { ok: false, end, reason: r.state === 'absent' ? 'replacement_missing' : 'replacement_unreadable' };
@@ -208,7 +214,7 @@ function createStoreFacade(opts) {
     const t = now();
     for (const { name, dir, batch } of lb.batches) {
       if (!batch || !Array.isArray(batch.items)) { out.kept.push({ batch: name, reason: 'batch_unreadable' }); continue; }
-      const recKey = `pending/${name}`;
+      const recKey = `pending/${scope()}/${name}`;
       let rec = meta.durability[recKey];
       if (!rec) {
         rec = { wallAt: batch.movedAt, uptimeAt: batch.uptimeAt, candidates: [], confirmed: false };
@@ -240,7 +246,12 @@ function createStoreFacade(opts) {
           continue;
         }
         const old = t - batch.movedAt >= DAY_MS && t >= batch.movedAt;
-        const confirmed = !!meta.durability[recKey]?.confirmed;
+        let confirmed = !!meta.durability[recKey]?.confirmed;
+        // 대신한 새 사본(사슬 끝)이 그 뒤 다시 쓰였으면 그 최신 쓰기의 하루·재부팅 확인도 본다(기록이 있을 때)
+        if (confirmed && it.why === 'replaced' && evidence.by === 'readable') {
+          const endRec = meta.durability[sk(evidence.end)];
+          if (endRec && !(endRec.confirmed && t >= endRec.wallAt && t - endRec.wallAt >= DAY_MS)) confirmed = false;
+        }
         if (!old || !confirmed) { remaining += 1; out.kept.push({ batch: name, reason: !old ? 'too_recent' : 'reboot_unconfirmed' }); continue; }
         fs.unlinkSync(pendingFile);
         out.purged.push(key);
@@ -272,7 +283,7 @@ function createStoreFacade(opts) {
     const unresolvedKeys = new Set(meta.unresolved.map((u) => itemKey(u.kind, u.id)));
     const durable = (key) => {
       if (manual) return true;
-      const r = meta.durability[key];
+      const r = meta.durability[sk(key)];
       return !!(r && r.confirmed && t >= r.wallAt && t - r.wallAt >= DAY_MS);
     };
     const evidenceFor = (entry) => {
@@ -280,10 +291,10 @@ function createStoreFacade(opts) {
       const cur = backend.read(entry.kind, entry.id ?? undefined);
       if (cur.state === 'ok') return durable(key) ? { ok: true } : { ok: false, reason: 'not_durable_yet' };
       if (cur.state === 'unreadable') return { ok: false, reason: 'current_unreadable' };
-      if (meta.userDeleted[key]) return { ok: true };
-      if (meta.replacements[key]) {
+      if (meta.userDeleted[sk(key)]) return { ok: true };
+      if (meta.replacements[sk(key)]) {
         const end = followReplacement(key);
-        if (meta.userDeleted[end]) return { ok: true };
+        if (meta.userDeleted[sk(end)]) return { ok: true };
         const [k, i] = keyToKindId(end);
         const r = backend.read(k, i);
         if (r.state !== 'ok') return { ok: false, reason: 'replacement_unreadable' };
@@ -326,7 +337,12 @@ function createStoreFacade(opts) {
     const keep = new Set(nextIds);
     for (const m of current) {
       const id = m && validId(m.id);
-      if (id && !keep.has(id) && isUnresolved('patients', id)) throw blocked('unresolved');
+      if (!id || keep.has(id)) continue;
+      if (isUnresolved('patients', id)) throw blocked('unresolved');
+      // 빠지게 되는 환자의 파일이 없거나 읽히지 않으면 조용히 빼지 않는다(목록이 가리키는데 없는 환자 — 미해결로 올린다)
+      const r = backend.read('patients', id);
+      if (r.state === 'absent') { addUnresolved([{ kind: 'patients', id, reason: 'listed_missing' }]); throw blocked('unresolved'); }
+      if (r.state === 'unreadable') { addUnresolved([{ kind: 'patients', id, reason: unreadableReason(), detail: r.reason }]); throw blocked('unresolved'); }
     }
   }
 
@@ -338,8 +354,10 @@ function createStoreFacade(opts) {
       for (const m of index) {
         const id = m && validId(m.id);
         if (!id) continue;
-        const p = readValue('patients', id);
-        if (p) patients.push(p);
+        const r = backend.read('patients', id);
+        if (r.state === 'ok') patients.push(r.value);
+        else if (r.state === 'unreadable') addUnresolved([{ kind: 'patients', id, reason: unreadableReason(), detail: r.reason }]);
+        else addUnresolved([{ kind: 'patients', id, reason: 'listed_missing' }]); // 목록이 가리키는데 없다
       }
       return patients;
     },
@@ -370,7 +388,7 @@ function createStoreFacade(opts) {
       // 목록을 먼저 고치고 파일을 옮긴다(끊겨도 "목록이 가리키는데 없는 환자"가 생기지 않는다)
       writeValue('index', undefined, index.filter((m) => m.id !== id));
       if (moveToPendingBatch([{ kind: 'patients', id: safe, why: 'user_deleted' }])) {
-        persistMeta({ ...meta, userDeleted: { ...meta.userDeleted, [itemKey('patients', safe)]: now() } });
+        persistMeta({ ...meta, userDeleted: { ...meta.userDeleted, [sk(itemKey('patients', safe))]: now() } });
       }
     },
     saveAllPatients(patients) {
@@ -405,7 +423,7 @@ function createStoreFacade(opts) {
       if (!safe) throw new Error(`Invalid id: ${String(id).slice(0, 50)}`);
       assertWritable([['saved', safe]]);
       if (moveToPendingBatch([{ kind: 'saved', id: safe, why: 'user_deleted' }])) {
-        persistMeta({ ...meta, userDeleted: { ...meta.userDeleted, [itemKey('saved', safe)]: now() } });
+        persistMeta({ ...meta, userDeleted: { ...meta.userDeleted, [sk(itemKey('saved', safe))]: now() } });
       }
     },
     saveAutosave(data) {
@@ -528,12 +546,12 @@ function createStoreFacade(opts) {
       const moves = [];
       if (oldId && oldId !== id) moves.push({ kind: 'saved', id: oldId, why: 'replaced', replacedBy: newKey });
       moves.push({ kind: 'autosave', why: 'replaced', replacedBy: newKey });
-      persistMeta({ ...meta, durability: { ...meta.durability, [newKey]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+      persistMeta({ ...meta, durability: { ...meta.durability, [sk(newKey)]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
       // 옮긴 것에만 "새 id로 바뀜"을 남긴다(옮기다 끊기면 기록이 없다 — 보관 원본을 지울 근거가 생기지 않는 쪽)
       const batch = moveToPendingBatch(moves);
       if (batch) {
         const replacements = { ...meta.replacements };
-        for (const m of batch.moved) replacements[itemKey(m.kind, m.id)] = newKey;
+        for (const m of batch.moved) replacements[sk(itemKey(m.kind, m.id))] = newKey;
         persistMeta({ ...meta, replacements });
       }
     },
@@ -727,12 +745,20 @@ function createStoreFacade(opts) {
       archive: { ...meta.archive, autoDisabled: true },
       durability: { ...meta.durability, [`gen-${gen}`]: meta.durability[`gen-${gen}`] ?? durabilityRecord({ now: t, uptimeMs: uptimeMs() }) },
     });
-    persistPointer({
-      ...pointer, gen, prevGen, prevGenAt: new Date(t).toISOString(), retired,
-      pendingSettingsResync: true, fileStoreInitialized: true, presetsInitialized: true,
-    });
-    if (!fsExists(path.join(state.paths.genDir(gen), ACTIVE_FILE))) state.writeActive(gen, t);
-    backend = openGen(gen);
+    try {
+      persistPointer({
+        ...pointer, gen, prevGen, prevGenAt: new Date(t).toISOString(), retired,
+        pendingSettingsResync: true, fileStoreInitialized: true, presetsInitialized: true,
+      });
+    } catch (err) {
+      // 포인터가 새 값으로 디스크에 남았는지 알 수 없다 — 이 실행에서는 더 쓰지 않는다(다시 시작이 디스크의 포인터로 연다)
+      mode = 'locked';
+      lockedReason = 'switch_incomplete';
+      throw err;
+    }
+    backend = openGen(gen); // 쓰기 대상은 포인터와 늘 같은 세대
+    // ACTIVE를 못 써도 다음 시작이 만든다(가리키는 세대에 ACTIVE가 없으면 만든다 — 1절)
+    try { if (!fsExists(path.join(state.paths.genDir(gen), ACTIVE_FILE))) state.writeActive(gen, t); } catch { /* 다음 시작 */ }
   }
   function fsExists(p) { try { return atomic.existsStrict(p); } catch { return true; } }
 
@@ -817,7 +843,7 @@ function openStandaloneStore(ctx) {
   const base = { state, atomic, fs, openGen, now, uptimeMs, startId };
   const lockedFacade = (reason, meta) => ({ status: 'open', action: 'locked', facade: createStoreFacade({ ...base, mode: 'locked', lockedReason: reason, pointer: null, meta: meta ?? state.readMeta().meta }) });
 
-  const lock = acquireStoreLock({ atomic, fs, lockPath: state.paths.lock, pid: ctx.pid ?? process.pid, isPidAlive: ctx.isPidAlive });
+  const lock = acquireStoreLock({ atomic, fs, lockPath: state.paths.lock, pid: ctx.pid ?? process.pid, isPidAlive: ctx.isPidAlive, now });
   if (!lock.acquired) return lockedFacade('store_busy');
   try {
     recoverStateTemps({ atomic, fs, state });
@@ -909,7 +935,7 @@ function openStandaloneStore(ctx) {
       const done = completeMigration({ state, plain, archive, gen: backend, pointer, meta: facade.meta, now, uptimeMs });
       facade._reload(done.pointer, done.meta);
     } else if (d.action !== 'migrate') {
-      const rec = reconcileLegacy({ plain, archive, gen: backend, meta: facade.meta, runId: pointer.runId ?? startId, now, uptimeMs });
+      const rec = reconcileLegacy({ plain, archive, gen: backend, scope: `gen-${pointer.gen}`, meta: facade.meta, runId: pointer.runId ?? startId, now, uptimeMs });
       if (JSON.stringify(rec.meta) !== JSON.stringify(facade.meta)) { state.writeMeta(rec.meta); facade._reload(pointer, rec.meta); }
     }
     facade.observeDurability();

@@ -87,7 +87,7 @@ describe('첫 실행 이전', () => {
     const meta = env.state.readMeta().meta;
     expect(meta).toMatchObject({ backupPromptPending: true, unresolved: [] });
     expect(Object.keys(meta.verified)).toHaveLength(9);
-    expect(meta.durability['saved/item-1']).toMatchObject({ confirmed: false });
+    expect(meta.durability['gen-1:saved/item-1']).toMatchObject({ confirmed: false });
     expect(r.facade.loadItems().map((i) => i.id)).toEqual(['item-2', 'item-1']);
   });
 
@@ -193,6 +193,38 @@ describe('첫 실행 이전', () => {
     expect(() => r.facade.saveItem({ id: 'item-1' })).toThrow('STORE_BLOCKED:unresolved');
   });
 
+  it('다시 읽기가 암호화본을 쓴 뒤 기록 전에 끊겨도, 같은 사본이면 다음 시작에 확정한다(충돌로 굳지 않는다)', () => {
+    writeLegacyFixture(dataDir, { extra: (d) => fs.writeFileSync(path.join(d, 'saved', 'item-9.json'), '{ broken') });
+    const env = makeStoreEnv({ dataDir });
+    boot(env);
+    fs.writeFileSync(path.join(dataDir, 'saved', 'item-9.json'), JSON.stringify({ id: 'item-9' }, null, 2)); // 고쳐짐
+    env.openGen(1).writeText('saved', 'item-9', JSON.stringify({ id: 'item-9' }, null, 2)); // 앞선 다시 읽기가 쓰고 끊김
+    const r = boot(env, { startId: 'run-B' });
+    expect(r.facade.status().unresolved).toEqual([]);
+    expect(legacyRels()).toEqual([]);
+  });
+
+  it('바뀐 원본을 보관 폴더로 옮긴 직후(목록을 쓰기 전) 끊겨도 다음 시작이 stray로 되살리고 미해결로 올린다', () => {
+    writeLegacyFixture(dataDir);
+    const env0 = makeStoreEnv({ dataDir });
+    let armed = true;
+    const hooked = Object.create(fs);
+    hooked.renameSync = (from, to) => {
+      if (armed && String(to).includes('plain-archive') && String(from).endsWith('item-1.json')) {
+        armed = false;
+        fs.writeFileSync(from, JSON.stringify({ id: 'item-1', racing: true }));
+        fs.renameSync(from, to);
+        throw Object.assign(new Error('injected crash'), { code: 'EFAULTCRASH' }); // 옮긴 뒤 바로 꺼짐
+      }
+      return fs.renameSync(from, to);
+    };
+    try { boot({ ...env0, ...makeStoreEnv({ dataDir, fs: hooked }) }); } catch { /* 끊김 */ }
+    const r = boot(makeStoreEnv({ dataDir }), { startId: 'run-B' });
+    expect(r.facade.status().unresolved).toEqual([expect.objectContaining({ kind: 'saved', id: 'item-1', reason: 'stray_plain', detail: 'changed_after_move' })]);
+    const manifest = JSON.parse(fs.readFileSync(path.join(dataDir, 'plain-archive', 'manifest.json'), 'utf8'));
+    expect(Object.values(manifest.items).find((m) => m.srcRel === 'saved/item-1.json')).toMatchObject({ stray: true });
+  });
+
   it('보관 확인과 이름 바꾸기 사이에 원본이 바뀌면(옛 설치본의 쓰기) 보관 파일을 stray로 표시하고 삭제 대상에서 뺀다', () => {
     writeLegacyFixture(dataDir);
     let tampered = false;
@@ -239,6 +271,16 @@ describe('저장소 잠금(4절 0단계)', () => {
     fs.writeFileSync(`${lockPath}.reclaim-${hash}-0`, '300');
     expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: (p) => p === 300 }).acquired).toBe(false);
     expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false }).acquired).toBe(true);
+  });
+  it('주인을 아직 쓰지 않은 표식(만드는 중)은 충분히 오래되기 전에는 끝난 것으로 보지 않는다', () => {
+    const atomic = createAtomicFile();
+    const lockPath = path.join(dataDir, 'store.lock');
+    fs.writeFileSync(lockPath, '999:dead');
+    const hash = require('crypto').createHash('sha256').update('999:dead').digest('hex').slice(0, 16);
+    fs.writeFileSync(`${lockPath}.reclaim-${hash}-0`, '');
+    const t = fs.statSync(`${lockPath}.reclaim-${hash}-0`).mtimeMs;
+    expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false, now: () => t + 1000 }).acquired).toBe(false);
+    expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false, now: () => t + 60_000 }).acquired).toBe(true);
   });
 });
 

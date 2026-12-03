@@ -75,6 +75,11 @@ function createPlainArchive({ atomic, fs = require('fs'), dataDir }) {
         m.items[key] = { srcRel, kind, id, runId, sha256: expectedSha, archivedAt: now };
         return { status: 'archived', manifest: m };
       }
+      if (dstSha !== null && dstSha !== expectedSha && !m.items[key]) {
+        // 옮긴 파일이 기대와 다른데(확인과 이름 바꾸기 사이에 바뀜) 목록을 쓰기 전에 끊겼다 — stray로 목록에 되살린다
+        m.items[key] = { srcRel, kind, id, runId, sha256: dstSha, archivedAt: now, stray: true };
+        return { status: 'changed_after_move', manifest: m };
+      }
       return { status: m.items[key] ? 'already' : 'absent', manifest: m };
     }
     if (srcSha !== expectedSha) return { status: 'changed', manifest: m };
