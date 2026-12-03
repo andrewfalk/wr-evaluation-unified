@@ -77,6 +77,10 @@ function createNormalizer(dirs) {
  *   packageBuildTarget?: string | null,  패키지 메타의 buildTarget(기본 = target, null이면 메타 없음)
  *   singleInstanceLock?: boolean,       app.requestSingleInstanceLock()의 결과(기본 true)
  *   dialogResponses?: number[],         showMessageBox가 차례로 돌려줄 response(없으면 0)
+ *   saveDialogResults?: Array<{ canceled: boolean, filePath?: string }>,     showSaveDialog가 차례로 돌려줄 값(없으면 취소)
+ *   openDialogResults?: Array<{ canceled: boolean, filePaths?: string[] }>,  showOpenDialog가 차례로 돌려줄 값(없으면 취소)
+ *   encryptionAvailable?: () => boolean, safeStorage.isEncryptionAvailable()의 결과(기본 true)
+ *   safeStorage?: object,               가짜 safeStorage 옵션(fakeElectron.cjs createFakeSafeStorage — 열쇠 바뀜·예외)
  *   send?: Function,                    net.request 대본(fakeElectron.cjs와 같은 모양)
  * }} options
  */
@@ -209,6 +213,8 @@ function loadMain(options) {
     setApplicationMenu(menu) { applicationMenu = menu; record('Menu.setApplicationMenu'); },
   };
   const dialogResponses = [...(options.dialogResponses ?? [])];
+  const saveDialogResults = [...(options.saveDialogResults ?? [])];
+  const openDialogResults = [...(options.openDialogResults ?? [])];
   const dialog = {
     showMessageBox(win, opts) {
       const response = dialogResponses.length ? dialogResponses.shift() : 0;
@@ -216,6 +222,17 @@ function loadMain(options) {
       return Promise.resolve({ response });
     },
     showErrorBox(title, content) { record('dialog.showErrorBox', { title, content }); },
+    // 저장·열기 창(구간 B 백업) — 대본이 없으면 취소. 창을 띄운 창의 id와 옵션을 기록한다.
+    showSaveDialog(win, opts) {
+      const result = saveDialogResults.length ? saveDialogResults.shift() : { canceled: true };
+      record('dialog.showSaveDialog', { window: win?.id ?? null, options: opts, result });
+      return Promise.resolve({ canceled: !!result.canceled, filePath: result.filePath });
+    },
+    showOpenDialog(win, opts) {
+      const result = openDialogResults.length ? openDialogResults.shift() : { canceled: true };
+      record('dialog.showOpenDialog', { window: win?.id ?? null, options: opts, result });
+      return Promise.resolve({ canceled: !!result.canceled, filePaths: result.filePaths ?? [] });
+    },
   };
   const cookies = [];
   const session = {
@@ -233,6 +250,8 @@ function loadMain(options) {
   const base = createFakeElectron({
     userDataDir,
     send: options.send ?? (() => Promise.reject(new Error('main harness: no network'))),
+    encryptionAvailable: options.encryptionAvailable,
+    safeStorage: options.safeStorage,
   });
   const fakeElectron = { app, ipcMain, BrowserWindow: FakeBrowserWindow, Menu, dialog, session, net: base.net, safeStorage: base.safeStorage };
 
@@ -372,6 +391,8 @@ function loadMain(options) {
     windows,
     autoUpdater,
     session,
+    /** 가짜 electron 모듈(dialog·safeStorage를 시험에서 직접 볼 때) */
+    electron: fakeElectron,
     mainWindow,
     trustedEvent,
     get applicationMenu() { return applicationMenu; },

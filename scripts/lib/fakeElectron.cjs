@@ -12,6 +12,40 @@ const path = require('path');
 const { EventEmitter } = require('events');
 
 const SAFE_PREFIX = 'fake-dpapi:';
+// 실제 Electron 22가 열쇠가 맞지 않는 암호문에 던지는 오류 문구(S0 1번 실측 — P3-23a)
+const DECRYPT_ERROR_MESSAGE = 'Error while decrypting the ciphertext provided to safeStorage.decryptString.';
+
+/**
+ * 가짜 safeStorage. 옵션이 없으면 예전 그대로다(접두사 + 평문, 열쇠 구분 없음).
+ * - keyId: 지금 열쇠를 돌려주는 함수. 주면 암호문에 열쇠 표시가 들어가고, 열쇠가 바뀐 뒤에는 옛 암호문이 실제와 같은 문구로
+ *   풀리지 않는다("Local State가 바뀜·없어짐" 흉내). 열쇠 표시가 없는 암호문(옵션 없이 쓴 것)은 열쇠와 상관없이 풀린다.
+ * - encryptError / decryptError: 부를 때마다 확인해 Error를 돌려주면 그것을 던진다(null·undefined면 정상).
+ * @param {{ available?: () => boolean, keyId?: () => string, encryptError?: () => (Error|null|undefined),
+ *           decryptError?: () => (Error|null|undefined) }} [opts]
+ */
+function createFakeSafeStorage(opts = {}) {
+  const available = opts.available ?? (() => true);
+  const keyTag = (id) => `[k:${id}]`;
+  return {
+    isEncryptionAvailable: () => available(),
+    encryptString: (plain) => {
+      const err = opts.encryptError?.();
+      if (err) throw err;
+      return Buffer.from(SAFE_PREFIX + (opts.keyId ? keyTag(opts.keyId()) : '') + plain, 'utf8');
+    },
+    decryptString: (cipher) => {
+      const err = opts.decryptError?.();
+      if (err) throw err;
+      const s = Buffer.from(cipher).toString('utf8');
+      if (!s.startsWith(SAFE_PREFIX)) throw new Error('fake safeStorage: cannot decrypt');
+      const body = s.slice(SAFE_PREFIX.length);
+      const tagged = /^\[k:([^\]]*)\]/.exec(body);
+      if (!tagged) return body;
+      if (!opts.keyId || tagged[1] !== opts.keyId()) throw new Error(DECRYPT_ERROR_MESSAGE);
+      return body.slice(tagged[0].length);
+    },
+  };
+}
 
 /**
  * @param {{
@@ -19,11 +53,13 @@ const SAFE_PREFIX = 'fake-dpapi:';
  *   send: (req: { url: string, method: string, headers: Record<string, string>, body: Buffer }) =>
  *     Promise<{ status: number, body: string, headers?: Record<string, string> }>,
  *   encryptionAvailable?: () => boolean,
+ *   safeStorage?: Parameters<typeof createFakeSafeStorage>[0],  열쇠 바뀜·예외 흉내(createFakeSafeStorage). available이 없으면 encryptionAvailable을 쓴다.
  * }} options  send가 reject하면 net 요청의 'error' 이벤트가 된다(네트워크 오류).
  */
 function createFakeElectron(options) {
   const { userDataDir, send } = options;
   const encryptionAvailable = options.encryptionAvailable ?? (() => true);
+  const safeStorage = createFakeSafeStorage({ available: encryptionAvailable, ...(options.safeStorage ?? {}) });
 
   function request({ url, method = 'GET' }) {
     const req = new EventEmitter();
@@ -62,15 +98,7 @@ function createFakeElectron(options) {
         return userDataDir;
       },
     },
-    safeStorage: {
-      isEncryptionAvailable: () => encryptionAvailable(),
-      encryptString: (plain) => Buffer.from(SAFE_PREFIX + plain, 'utf8'),
-      decryptString: (cipher) => {
-        const s = Buffer.from(cipher).toString('utf8');
-        if (!s.startsWith(SAFE_PREFIX)) throw new Error('fake safeStorage: cannot decrypt');
-        return s.slice(SAFE_PREFIX.length);
-      },
-    },
+    safeStorage,
     net: { request },
   };
 }
@@ -94,4 +122,4 @@ function loadShellModule(shellDir, fileName, fake) {
   }
 }
 
-module.exports = { createFakeElectron, loadShellModule, SAFE_PREFIX };
+module.exports = { createFakeElectron, createFakeSafeStorage, loadShellModule, SAFE_PREFIX, DECRYPT_ERROR_MESSAGE };
