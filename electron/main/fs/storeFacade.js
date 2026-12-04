@@ -170,7 +170,12 @@ function createStoreFacade(opts) {
     persistMeta({ ...meta, durability: { ...meta.durability, [`pending/${scope()}/${name}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }) } });
     const dest = path.join(dir, backend.relPathOf(kind));
     atomic.ensureDir(path.dirname(dest));
-    fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
+    // 사본을 원자적 쓰기(fsync까지)로 확정한 뒤에야 부른 쪽이 그 자리를 바꾼다(#589 검토 — copyFileSync는 fsync를 보장하지 않는다)
+    const r = atomic.readStrict(src);
+    if (r.state !== 'ok') throw blocked('settings_unreadable');
+    atomic.writeAtomic(dest, r.data);
+    const back = atomic.readStrict(dest);
+    if (back.state !== 'ok' || !back.data.equals(r.data)) throw blocked('verify_failed');
     return name;
   }
 

@@ -17,6 +17,8 @@ const PROVIDERS = Object.freeze(['gemini', 'claude']);
 const STATES = new Set(['unset', 'set', 'cleared']);
 const MAX_KEY_LENGTH = 512;
 const SECRETS_FILE = 'secrets.enc';
+/** secrets.enc를 한 번이라도 만들었다는 표식(secure 안 — 잃은 secrets.enc를 빈 문서로 다시 만들지 않게, #589 검토) */
+const ESTABLISHED_FILE = 'secrets.established';
 
 /** 헤더로 들어가는 값 — 비어 있지 않고 길이 상한 · 공백·제어문자 없음(aiRequest와 같은 규칙) */
 function validKey(k) {
@@ -51,6 +53,8 @@ function normalizeDoc(d) {
 function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptString }) {
   const codec = createEnvelopeCodec({ encryptString, decryptString });
   const file = () => path.join(state.paths.secureDir, SECRETS_FILE);
+  const marker = () => path.join(state.paths.secureDir, ESTABLISHED_FILE);
+  const established = () => atomic.readStrict(marker()).state !== 'absent';
 
   function mode() {
     const m = getFacade().mode;
@@ -62,7 +66,11 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
     const r = atomic.readStrict(file());
     // 아직 없다 — 평문 모드에서 암호화로 넘어온 PC면 이전 때 복사된 settings.enc의 키 칸과 상태 칸을 원천으로 이어받는다
     // (localStorage는 보지 않는다 — 7절). 평문에서 정한 set·cleared가 unset으로 돌아가지 않게(#587 검토)
-    if (r.state === 'absent') return docFromSettings();
+    if (r.state === 'absent') {
+      // 한 번 만든 뒤 사라졌다 — 이어받기(빈 문서·settings.enc)로 대신하지 않고 읽기 실패로 둔다(키가 든 옛 사본을 지우지 않게)
+      if (established()) throw blocked('secrets_missing');
+      return docFromSettings();
+    }
     if (r.state !== 'ok') throw blocked('secrets_unreadable');
     const d = codec.decode(r.data);
     if (!d.ok) throw blocked('secrets_unreadable');
@@ -75,6 +83,7 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
   function writeEncrypted(doc0) {
     const doc = { v: 1, keys: Object.fromEntries(PROVIDERS.map((p) => [p, doc0.keys[p].state === 'set' ? { state: 'set', value: doc0.keys[p].value } : { state: doc0.keys[p].state }])) };
     atomic.ensureDir(state.paths.secureDir);
+    if (!established()) atomic.writeAtomic(marker(), `${JSON.stringify({ v: 1 })}\n`); // 처음 만들기 전에 표식을 먼저
     atomic.writeAtomic(file(), codec.encodeText(JSON.stringify(doc)));
     if (JSON.stringify(readEncrypted()) !== JSON.stringify(doc)) throw blocked('verify_failed');
   }
@@ -249,4 +258,4 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
   };
 }
 
-module.exports = { createAiKeyStore, PROVIDERS, KEY_FIELD, STATE_FIELD, SECRETS_FILE, validKey };
+module.exports = { createAiKeyStore, PROVIDERS, KEY_FIELD, STATE_FIELD, SECRETS_FILE, ESTABLISHED_FILE, validKey };

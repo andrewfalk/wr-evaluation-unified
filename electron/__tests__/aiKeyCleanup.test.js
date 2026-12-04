@@ -132,3 +132,40 @@ describe('암호화 모드 키 사본 정리', () => {
     expect(fresh.cleanupDone({})).toBe(true);
   });
 });
+
+describe('#589 검토', () => {
+  it('정리 뒤 secrets.enc만 사라지면 빈 문서로 다시 만들지 않고, 키가 든 옛 사본도 지우지 않는다', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1, extra: legacySettings() });
+    const { env, facade, keys } = open();
+    keys.adoptLegacy({});
+    keys.runCleanup();
+    const [copy] = pendingCopies(env);
+    fs.rmSync(path.join(env.state.paths.secureDir, 'secrets.enc'));
+    expect(keys.status()).toMatchObject({ unreadable: true, reason: 'secrets_missing' });
+    expect(keys.runCleanup()).toMatchObject({ done: false, reason: 'secrets_missing' });
+    expect(fs.existsSync(path.join(env.state.paths.secureDir, 'secrets.enc'))).toBe(false);
+    expect(() => keys.set('gemini', 'new')).toThrow('STORE_BLOCKED:secrets_missing');
+    clk.t += 2 * DAY; clk.up = 5_000;
+    facade.observeDurability();
+    expect(facade.maintainPending().kept).toEqual([{ batch: copy.b, reason: 'secrets_unreadable' }]);
+    expect(fs.existsSync(copy.file)).toBe(true);
+  });
+
+  it('보존 사본을 원자적 쓰기로 확정하지 못하면 원본의 키를 지우지 않는다', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1, extra: legacySettings() });
+    let fail = false;
+    const ffs = { ...fs, renameSync: (a, b) => { if (fail && String(b).includes(`${path.sep}pending-delete${path.sep}`) && String(b).endsWith('settings.enc')) throw Object.assign(new Error('io'), { code: 'EIO' }); return fs.renameSync(a, b); } };
+    ageLeftoverLocks(dataDir);
+    const env = makeStoreEnv({ dataDir, fs: ffs, clock: { now: () => clk.t, uptimeMs: () => clk.up } });
+    const facade = openStandaloneStore({
+      atomic: env.atomic, fs: env.fs, state: env.state, plain: env.plain, openGen: env.openGen, archive: env.archive,
+      encryptString: env.ss.encryptString, decryptString: env.ss.decryptString, cryptoRoundTrip: () => true, localStateKeyOnDisk: () => true,
+      isPidAlive: () => false, pid: 4242, startId: 'run-A', now: env.now, uptimeMs: env.uptimeMs, hrMs: env.hrMs,
+    }).facade;
+    const keys = createAiKeyStore({ getFacade: () => facade, state: env.state, atomic: env.atomic, encryptString: env.ss.encryptString, decryptString: env.ss.decryptString });
+    keys.adoptLegacy({});
+    fail = true;
+    expect(keys.runCleanup()).toMatchObject({ done: false });
+    expect(env.openGen(1).read('settings').value).toMatchObject({ geminiApiKey: 'file-gemini' });
+  });
+});
