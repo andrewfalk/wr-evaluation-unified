@@ -304,6 +304,8 @@ async function prepareInner(deps) {
       try { writeKeyBackupIfChanged({ state, atomic, key: localStateKeyValue(fs, env.userDataDir), now }); } catch (err) { console.warn('[store] key backup:', err?.code || 'error'); }
     }
     current = { startId, facade: r.facade, env, lock: lockOf(r.facade) };
+    // 키가 든 옛 설정 사본(지연 삭제함 key_cleanup)은 secrets.enc가 읽힐 때만 지운다(P3-25b-2)
+    r.facade.setSecretsReadable(() => getAiKeyStore().secretsReadable());
     if (restore === 'failed') relaunch();
     lastSentStatus = null;
     return { action: r.action, closeGuide };
@@ -402,6 +404,8 @@ function runStoreMaintenance(getMainWindow) {
   let out = null;
   try {
     out = current.facade.maintenance();
+    // 암호화 모드의 API 키 사본 정리(P3-25b-2 — 정리가 끝났을 때만, 실패해도 다음 주기에 다시)
+    if (current.env && current.facade.mode === 'encrypted') out.keyCleanup = getAiKeyStore().runCleanup();
     if (out.errors.length) console.warn('[store] maintenance:', out.errors.join(' '));
   } catch (err) {
     console.error('[store] maintenance failed:', err?.blockCode || err?.code || 'error');
