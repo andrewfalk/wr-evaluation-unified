@@ -42,6 +42,40 @@ describe('WorkspaceBoundary — 독립형 저장소 상태', () => {
     expect(rescan).toHaveBeenCalledTimes(1);
   });
 
+  it('잠김 화면은 셸이 알려 준 푸는 동작만 보이고, 고르면 셸에 맡긴다(P3-24c-3) — 되지 않으면 안내, 취소는 알리지 않는다', async () => {
+    const resolve = vi.fn((req: { action: string }) => Promise.resolve(req.action === 'detach' ? { ok: false, reason: 'user_canceled' } : { ok: false, reason: 'store_busy' }));
+    win.electron = makeBridgeStub('standalone', {
+      surface: 'current',
+      overrides: {
+        storeGetStatus: () => Promise.resolve(status('locked', {
+          lockedReason: 'store_ambiguous', lockActions: ['retry', 'choose_generation', 'detach'],
+          lockCandidates: [{ gen: 1, items: 3, lastWriteAt: null }, { gen: 2, items: 1, lastWriteAt: null }],
+        })),
+        storeResolve: resolve,
+      },
+    });
+    mount();
+    await screen.findByRole('alertdialog', { name: '저장소 잠김' });
+    fireEvent.click(screen.getByRole('button', { name: '데이터 2번으로 열기 (항목 1개 · 마지막 저장 알 수 없음)' }));
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith({ action: 'choose_generation', gen: 2 }));
+    expect(await screen.findByRole('status')).toHaveProperty('textContent', '다른 창이 저장소를 쓰고 있어 하지 못했습니다. 잠시 뒤 다시 해 주세요.');
+    fireEvent.click(screen.getByRole('button', { name: '떼어 두고 새로 시작' }));
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith({ action: 'detach' }));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+
+  it('잠김 화면: 개발 실행 보호처럼 푸는 동작이 없으면 버튼이 없고, 옛 셸(정보 없음)이면 다시 시도만', async () => {
+    win.electron = makeBridgeStub('standalone', { surface: 'current', overrides: { storeGetStatus: () => Promise.resolve(status('locked', { lockedReason: 'dev_default_userdata', lockActions: [] })) } });
+    mount();
+    await screen.findByRole('alertdialog', { name: '저장소 잠김' });
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    cleanup();
+    win.electron = makeBridgeStub('standalone', { surface: 'current', overrides: { storeGetStatus: () => Promise.resolve(status('locked', { lockedReason: 'store_busy' })) } });
+    mount();
+    await screen.findByRole('alertdialog', { name: '저장소 잠김' });
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['다시 시도']);
+  });
+
   it('셸이 잠김을 밀어 주면 그때 잠김 화면으로 바꾼다', async () => {
     const stub = makeBridgeStub('standalone', { surface: 'current', overrides: { storeGetStatus: () => Promise.resolve(status('encrypted')) } });
     win.electron = stub;

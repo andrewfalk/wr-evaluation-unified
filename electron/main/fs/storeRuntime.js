@@ -21,6 +21,7 @@ const { createStoreState, defaultMeta } = require('./storeState');
 const { createPlainArchive } = require('./plainArchive');
 const { createStoreFacade, openStandaloneStore } = require('./storeFacade');
 const { createBootClock } = require('./bootClock');
+const { lockInfo, chooseGenerationLocked, detachLocked } = require('./storeLocked');
 
 /** 기본 userData 폴더 이름(package.json name — 설치본·개발 실행이 함께 쓰는 자리, F6) */
 const DEFAULT_USERDATA_DIRNAME = 'wr-evaluation-unified';
@@ -35,7 +36,7 @@ const GUIDE_TEXT = Object.freeze({
   big_migration: '저장된 데이터를 암호화 저장소로 옮기고 있습니다. 데이터가 많아 시간이 걸릴 수 있습니다. 창을 닫지 마세요.',
 });
 
-let current = null; // { facade, startId } — 이 프로세스의 저장소(한 곳)
+let current = null; // { facade, startId, env, lock } — 이 프로세스의 저장소(한 곳). env: 잠긴 저장소의 푸는 동작이 쓰는 것 · lock: 잠김 화면 정보
 let lastSentStatus = null;
 let lastDeps = null; // 다시 준비(잠김 화면의 "다시 시도")에 쓰는 첫 준비의 의존성
 let reopening = null; // 다시 준비는 한 번에 하나
@@ -188,14 +189,24 @@ async function prepareStandaloneStore(deps) {
   const startId = makeStartId(now(), pid);
   const atomic = createAtomicFile({ fs });
   const state = createStoreState({ atomic, dataDir });
+  const env = {
+    fs, atomic, state, archive: createPlainArchive({ atomic, fs, dataDir }), now, pid, isPidAlive, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs,
+    packaged: !!app.isPackaged,
+    ownsUserData: !!(app.isPackaged && typeof app.hasSingleInstanceLock === 'function' && app.hasSingleInstanceLock()),
+  };
+  /** 잠겼으면 잠김 화면 정보(푸는 동작 · 세대 후보)를 한 번 센다 — 개발 실행 보호는 아무 파일도 읽지 않는다 */
+  const lockOf = (facade) => {
+    const reason = facade.mode === 'locked' ? facade.status().lockedReason : null;
+    if (!reason) return null;
+    if (reason === 'dev_default_userdata') return { actions: [], candidates: [], hasArchive: false };
+    try { return lockInfo({ reason, state, atomic, fs }); } catch { return { actions: ['retry'], candidates: [], hasArchive: true }; }
+  };
   const locked = (reason) => {
-    current = {
-      startId,
-      facade: createStoreFacade({
-        mode: 'locked', lockedReason: reason, pointer: null, meta: defaultMeta(), state, atomic, fs,
-        now, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs, startId,
-      }),
-    };
+    const facade = createStoreFacade({
+      mode: 'locked', lockedReason: reason, pointer: null, meta: defaultMeta(), state, atomic, fs,
+      now, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs, startId,
+    });
+    current = { startId, facade, env, lock: lockOf(facade) };
     lastSentStatus = null;
     return { action: 'locked', closeGuide };
   };
@@ -216,8 +227,8 @@ async function prepareStandaloneStore(deps) {
       isPidAlive, pid, startId, now, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs,
       // 단일 실행 잠금을 쥔 패키지 실행이면 패키지된 실행이 쓴 다른 pid의 저장소 잠금은 남은 것이다(위험 16 — 개발 실행은 단일 실행
       // 잠금에 참여하지 않으므로 개발 실행이 쓴 잠금은 넘겨받지 않는다)
-      packaged: !!app.isPackaged,
-      ownsUserData: !!(app.isPackaged && typeof app.hasSingleInstanceLock === 'function' && app.hasSingleInstanceLock()),
+      packaged: env.packaged,
+      ownsUserData: env.ownsUserData,
     };
     if (legacyPlainBytes(fs, dataDir) >= BIG_PLAIN_BYTES && cryptoRoundTrip(safeStorage)) {
       // 동기 이전이 이벤트 루프를 묶기 전에 안내 페이지가 다 그려지게 기다린다(P3-24b 검토)
@@ -237,7 +248,7 @@ async function prepareStandaloneStore(deps) {
       }
       if (r.status === 'await_key') r = openStandaloneStore({ ...ctx, forcePlainThisRun: true });
     }
-    current = { startId, facade: r.facade };
+    current = { startId, facade: r.facade, env, lock: lockOf(r.facade) };
     lastSentStatus = null;
     return { action: r.action, closeGuide };
   } catch (err) {
@@ -256,9 +267,28 @@ function getStoreFacade() {
   return current.facade;
 }
 
-/** 화면에 내주는 상태 값(storeFacade.status()). */
+/** 화면에 내주는 상태 값(storeFacade.status() — 잠겼으면 잠김 화면의 푸는 동작 · 세대 후보 · 보관 원본 있음). */
 function storeStatus() {
-  return getStoreFacade().status();
+  const s = getStoreFacade().status();
+  if (s.mode !== 'locked' || !current?.lock) return s;
+  return { ...s, lockActions: current.lock.actions, lockCandidates: current.lock.candidates, lockHasArchive: current.lock.hasArchive };
+}
+
+/** 잠긴 저장소의 푸는 동작 — 쓸 수 있는지 보고(지금 잠김 정보 기준) 하고, 되면 저장소를 다시 준비한다 */
+async function runLockedAction(action, fn) {
+  if (!current || current.facade.mode !== 'locked') return { ok: false, reason: 'not_locked' };
+  if (!current.lock?.actions.includes(action)) return { ok: false, reason: 'not_allowed' };
+  const r = fn(current.env);
+  if (r.ok) await reopenStandaloneStore();
+  return r;
+}
+/** 세대 고르기(store_ambiguous — 5절) */
+function chooseGenerationNow(gen) {
+  return runLockedAction('choose_generation', (env) => (current.lock.candidates.some((c) => c.gen === gen) ? chooseGenerationLocked(env, gen) : { ok: false, reason: 'not_candidate' }));
+}
+/** 떼어 두고 새로 시작(그 밖의 잠김 — 5절). remigrate: 보관 원본으로 이전을 다시 */
+function detachNow({ remigrate = false } = {}) {
+  return runLockedAction('detach', (env) => detachLocked(env, { remigrate }));
 }
 
 /** 상태가 바뀌었으면 메인 창에 밀어 준다(store-status-changed). */
@@ -320,7 +350,7 @@ function resetStoreRuntimeForTests() { current = null; lastSentStatus = null; la
 
 module.exports = {
   prepareStandaloneStore, getStoreFacade, storeStatus, notifyStatusIfChanged, resetStoreRuntimeForTests,
-  reopenStandaloneStore, runStoreMaintenance, startStoreMaintenance, MAINTENANCE_INTERVAL_MS,
+  reopenStandaloneStore, runStoreMaintenance, startStoreMaintenance, MAINTENANCE_INTERVAL_MS, chooseGenerationNow, detachNow,
   isDevRunOnDefaultUserData, makeStartId, localStateKeyOnDisk, isDpapiBlob, cryptoRoundTrip, legacyPlainBytes,
   KEY_WAIT_LIMIT_MS, BIG_PLAIN_BYTES, GUIDE_TEXT, DEFAULT_USERDATA_DIRNAME,
 };

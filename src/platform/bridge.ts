@@ -120,6 +120,12 @@ export interface StoreStatus {
   /** 버린 것(plain-archive\discarded) · 들인 원천(plain-archive\strays)의 묶음 이름(P3-24c-2) */
   discarded?: string[];
   strays?: string[];
+  /** 잠김 화면의 푸는 동작(P3-24c-3 — retry · choose_generation · detach) */
+  lockActions?: string[];
+  /** 세대 고르기의 후보(store_ambiguous) */
+  lockCandidates?: Array<{ gen: number; items: number; lastWriteAt: number | null }>;
+  /** 이전 전 평문 원본이 남아 있다(떼어 두고 새로 시작할 때 그것으로 이전을 다시 할 수 있다) */
+  lockHasArchive?: boolean;
   previous?: { gen: number; at: string | null } | null;
   migratedAt?: number | null;
   lastBackupAt?: number | null;

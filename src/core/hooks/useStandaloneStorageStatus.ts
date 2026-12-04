@@ -14,6 +14,8 @@ export interface StandaloneStorage {
   ready: boolean;
   /** 다시 검사(store-rescan)하고 그 결과로 바꾼다 */
   retry: () => Promise<void>;
+  /** 푸는 동작(store-resolve — 셸이 확인 창을 띄우고, 되면 창을 다시 불러온다). 결과는 셸이 돌려준 값 그대로 */
+  resolve: (request: Record<string, unknown>) => Promise<unknown>;
 }
 
 export function useStandaloneStorageStatus(): StandaloneStorage | null {
@@ -45,5 +47,7 @@ export function useStandaloneStorageStatus(): StandaloneStorage | null {
     if (pushCountRef.current === asked) setStatus(next);
   }, [bridge]);
 
-  return useMemo(() => (bridge ? { status, ready, retry } : null), [bridge, status, ready, retry]);
+  const resolve = useCallback(async (request: Record<string, unknown>) => (bridge ? bridge.resolve(request) : null), [bridge]);
+
+  return useMemo(() => (bridge ? { status, ready, retry, resolve } : null), [bridge, status, ready, retry, resolve]);
 }
