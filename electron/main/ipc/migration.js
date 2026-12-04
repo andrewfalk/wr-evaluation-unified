@@ -1,6 +1,6 @@
 'use strict';
 // electron/main/ipc/migration.js — 인트라넷 이관용 로컬 데이터 읽기(REFACTORING_ROADMAP Phase 3 P3-11)
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, safeStorage } = require('electron');
 const { getDataPaths } = require('../../paths');
 const { readMigrationSnapshot } = require('../../migrationDataReader');
 const { evaluateMigrationGate } = require('../../migrationGate');
@@ -43,7 +43,8 @@ function registerMigrationIpc(ipc) {
     }
 
     try {
-      return await readMigrationSnapshot(dataDir);
+      // 독립형 저장소와 같은 판정으로 평문·암호화 두 형식을 읽는다. 막히면 { blocked, reason, items }(10절, P3-26a)
+      return readMigrationSnapshot({ dataDir, safeStorage });
     } catch (err) {
       return { ...empty, error: String(err && err.message ? err.message : err) };
     }

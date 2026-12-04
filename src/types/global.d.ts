@@ -28,6 +28,8 @@ interface ElectronBridge {
   extractConsultation?: IpcInvoke;
   // 인트라넷 preload
   loadLocalMigrationData?: IpcInvoke;
+  /** 이관 리더 형식(P3-26a). 2 = 저장소 두 형식 읽기·막힘 사유. 옛 셸에는 없다. */
+  migrationReaderFormat?: number;
   notifyQuitLogoutDone?: IpcSend;
   onQuitRequested?: IpcSubscribe;
   setAccessToken?: IpcSend;

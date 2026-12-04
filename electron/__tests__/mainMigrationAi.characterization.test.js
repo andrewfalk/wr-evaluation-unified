@@ -54,10 +54,10 @@ async function migrationCall(h, event) {
 }
 
 describe('G7-기타 보강 — migration-load-local-data(인트라넷, 골든)', () => {
-  it('관문 사유 · 확인창 취소 · 계속하면 로컬 데이터를 읽어 돌려준다', async () => {
+  it('관문 사유 · 확인창 취소 · 목록이 가리키는 환자가 없으면 막힘 · 온전하면 로컬 데이터를 읽어 돌려준다', async () => {
     const userDataDir = tempUserData();
     seedLocalData(userDataDir);
-    const h = loadMain({ target: 'intranet', userDataDir, dialogResponses: [0, 1] });
+    const h = loadMain({ target: 'intranet', userDataDir, dialogResponses: [0, 1, 1] });
     await h.ready();
     const out = {};
     out.noToken = await migrationCall(h);
@@ -65,7 +65,10 @@ describe('G7-기타 보강 — migration-load-local-data(인트라넷, 골든)',
     out.foreignSenderPage = await migrationCall(h, { sender: { getURL: () => 'https://other.test/' }, senderFrame: { url: `${TEST_INTRANET_URL}/` } });
     h.emit('set-access-token', ['token-1']);
     out.userCanceled = await migrationCall(h);
+    // 이관 리더 형식 2(P3-26a): 엄격하게 읽는다 — 목록이 가리키는 환자 파일이 없으면 일부만 내주지 않고 막는다
     out.proceed = await migrationCall(h);
+    writeJson(path.join(userDataDir, 'wr-eval-data', 'index.json'), [{ id: 'p-1', name: '시험환자1' }]);
+    out.proceedIntact = await migrationCall(h);
     await expect(goldenJson(out)).toMatchFileSnapshot('./__goldens__/main-migration.json');
   });
 });

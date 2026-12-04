@@ -65,6 +65,9 @@ if (!originAllowed) {
     // Read-only local-data snapshot for one-shot server migration.
     // Main-process gates: build target + origin + access token + native confirm dialog.
     loadLocalMigrationData: () => ipcRenderer.invoke('migration-load-local-data'),
+    // 이관 리더의 형식(Phase 3 구간 B 10절 — 2 = 독립형 저장소의 평문·암호화를 같은 판정으로 읽고 막힘 사유를 돌려준다).
+    // 이 키가 없거나 2 미만인 옛 셸에서는 화면이 이관을 시작하지 않는다(버전 번호 비교를 쓰지 않는다).
+    migrationReaderFormat: 2,
 
     // Version metadata
     version: {

@@ -60,6 +60,7 @@
       ],
       "returnsUnsubscribe": false
     },
+    "migrationReaderFormat": 2,
     "notifyQuitLogoutDone": {
       "calls": [
         {
