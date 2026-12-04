@@ -1278,6 +1278,19 @@ describe('계획 세션 확인 — 세대 기록 · 하루 조건 · 작은 방�
     expect(boot(envOf()).facade.maintainPending().purged).toEqual(['saved/item-1']);
   });
 
+  it('잃은 묶음 기록을 되살릴 때 지금 값도 관찰해 적는다 — 되살린 시작에서 ①만, 다음 시작에서 ②만 줄면 확인이 아니다', () => {
+    const { env, f } = openStore('encrypted');
+    f.deleteItem('item-1'); // 묶음 기준 (10시간, 9시간)
+    const m = env.state.readMeta().meta;
+    env.state.writeMeta({ ...m, durability: Object.fromEntries(Object.entries(m.durability).filter(([k]) => !k.startsWith('pending/'))) });
+    clock.t += 2 * DAY; clock.up = 60_000; clock.hr = 57 * H; // ①만 줄어듦
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual([]);
+    clock.t += H; clock.up = 61 * 60_000; clock.hr = 60_000; // ②만 줄어듦(①은 직전보다 늘었다)
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual([]);
+    clock.t += H; clock.up = 30_000; clock.hr = 30_000; // 진짜 재부팅 — 같은 간격에서 둘 다 직전보다 줄어듦
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual(['saved/item-1']);
+  });
+
   it('묶음 기록의 항목 이유가 아는 값이 아니면 지우지도 되살리지도 않는다', () => {
     const { f } = openStore('encrypted');
     f.deleteItem('item-1');

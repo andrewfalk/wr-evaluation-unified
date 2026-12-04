@@ -245,7 +245,9 @@ function createStoreFacade(opts) {
       const recKey = `pending/${scope()}/${name}`;
       let rec = meta.durability[recKey];
       if (!rec) {
-        rec = { wallAt: batch.movedAt, uptimeAt: batch.uptimeAt, hrAt: batch.hrAt, confirmed: false }; // hrAt이 없는 옛 묶음은 관찰이 채운다
+        // 잃은 기록은 묶음 기록의 두 기준으로 되살리고, 지금 두 값으로 곧바로 한 번 관찰해 적는다(직전 관찰값이 묶음의 값으로 남아
+        // 다음 시작의 한쪽 감소가 재부팅으로 합쳐지지 않게). hrAt이 없는 옛 묶음은 관찰이 채운다
+        rec = observeReboot({ wallAt: batch.movedAt, uptimeAt: batch.uptimeAt, hrAt: batch.hrAt, confirmed: false }, { uptimeMs: uptimeMs(), hrMs: hrMs() });
         persistMeta({ ...meta, durability: { ...meta.durability, [recKey]: rec } });
       }
       let remaining = 0;
