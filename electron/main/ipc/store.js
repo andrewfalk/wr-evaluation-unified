@@ -82,8 +82,24 @@ const KIND_LABEL = { saved: '저장 항목', patients: '환자', index: '환자 
 function itemLabel(u) {
   if (u.reason === 'legacy_pending' || u.reason === 'legacy_conflict') return '이 PC 브라우저 저장소에 남은 옛 데이터';
   if (u.reason === 'bad_name' || u.reason === 'orphan_tmp') return `파일 ${u.detail}`;
+  // 대상 표현(멈춤 ② 넘김): 목록의 줄 · 되살리지 못한 옛 사본은 그것이 무엇인지 그대로 말한다
+  if (u.reason === 'bad_id') return '환자 목록에서 이름 규칙에 맞지 않는 줄';
+  if (u.reason === 'listed_missing') return `환자 목록의 ${u.id} 줄(그 환자 파일이 없음)`;
   const base = KIND_LABEL[u.kind] ?? u.kind;
+  if (u.reason === 'restore_conflict') return `${u.id ? `${base} ${u.id}` : base}의 옛 사본(되살릴 자리에 이미 파일이 있어 지연 삭제함에 남겨 둔 것)`;
   return u.id ? `${base} ${u.id}` : base;
+}
+/**
+ * 확인 창의 덧붙임 설명(멈춤 ② 넘김): 목록의 줄만 지우는 경우 · 설정은 키 칸을 지운 사본만 남기는 경우를 그대로 말한다.
+ * @returns {string}
+ */
+function resolveDetail(action, u) {
+  if (action === 'discard' && (u.reason === 'listed_missing' || u.reason === 'bad_id')) return '환자 목록에서 그 줄만 지웁니다. 환자 파일은 건드리지 않습니다.';
+  const base = RESOLVE_TEXT[action].detail;
+  if (u.kind === 'settings') {
+    return `${base} 설정 파일은 API 키가 들어 있을 수 있어 그대로 보관하지 않습니다 — 키 칸을 지운 사본만 남기고, 해석되지 않는 설정은 내용을 지우고 크기·해시만 남깁니다.`;
+  }
+  return base;
 }
 const RESOLVE_TEXT = {
   import: { title: '새로 생긴 데이터 들이기', message: (l) => `${l}을(를) 지금 데이터에 들입니다.`, detail: '같은 항목이 지금 데이터에 없을 때만 들입니다. 원래 파일은 보관 폴더로 옮깁니다.' },
@@ -114,7 +130,7 @@ async function resolveNow(request) {
   }
   const t = RESOLVE_TEXT[req.action];
   const label = itemLabel(found);
-  if (!(await confirm({ title: t.title, message: t.message(label), detail: t.detail }))) return { ok: false, reason: 'user_canceled' };
+  if (!(await confirm({ title: t.title, message: t.message(label), detail: resolveDetail(req.action, found) }))) return { ok: false, reason: 'user_canceled' };
   let out;
   try {
     out = withStore((s) => s.resolveUnresolved(req)); // 창이 닫힌 뒤 지금 목록에서 다시 찾는다
@@ -154,7 +170,8 @@ async function resolveLocked(req) {
     const yes = await confirm({
       title: '원래 열쇠로 되돌리기',
       message: '이 PC에 남겨 둔 열쇠 사본으로 되돌리고 프로그램을 다시 시작합니다.',
-      detail: '지금 설정 파일(Local State)은 사본으로 남깁니다. 다시 시작한 뒤에도 열리지 않으면 그 사본으로 되돌리고 잠긴 채로 둡니다.',
+      detail: '지금 설정 파일(Local State)은 사본으로 남깁니다. 다시 시작한 뒤에도 열리지 않으면 그 사본으로 되돌리고 잠긴 채로 둡니다. '
+        + '같은 PC·계정에서 인트라넷 설치본도 쓰고 있다면, 열쇠가 바뀐 뒤에 만들어진 인트라넷 설치본의 자료(장치 등록 등)를 쓸 수 없게 되어 다시 등록해야 할 수 있습니다.',
     });
     if (!yes) return { ok: false, reason: 'user_canceled' };
     return restoreKeyNow();

@@ -240,6 +240,16 @@
       ],
       "returnsUnsubscribe": false
     },
+    "aiKeyReset": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "ai-key-reset",
+          "args": []
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
     "aiKeySet": {
       "calls": [
         {
@@ -340,6 +350,16 @@
           "args": [
             "arg1"
           ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "backupPreviousDiscard": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "backup-previous-discard",
+          "args": []
         }
       ],
       "returnsUnsubscribe": false

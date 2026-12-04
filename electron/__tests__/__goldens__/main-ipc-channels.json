@@ -3,6 +3,7 @@
     "handle": [
       "ai-key-adopt-legacy",
       "ai-key-clear",
+      "ai-key-reset",
       "ai-key-set",
       "ai-key-status",
       "analyze-ai",
@@ -12,6 +13,7 @@
       "backup-import-apply",
       "backup-import-discard",
       "backup-import-prepare",
+      "backup-previous-discard",
       "backup-prompt-dismiss",
       "backup-recover-item",
       "backup-revert",
