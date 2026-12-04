@@ -10,6 +10,7 @@ const LABEL: Record<AiKeyProvider, string> = { gemini: 'Gemini API Key', claude:
 function failText(reason: string | undefined): string {
   if (reason === 'bad_key') return '키 형식이 올바르지 않습니다. 공백 없이 다시 입력하세요.';
   if (reason === 'locked') return '저장소가 잠겨 있어 키를 바꿀 수 없습니다.';
+  if (reason === 'user_canceled') return '취소했습니다.';
   return '키를 저장하지 못했습니다. 다시 해 주세요.';
 }
 
@@ -100,6 +101,12 @@ export function StandaloneAiKeySection({ bridge }: { bridge: AiKeyBridge }) {
           </div>
         );
       })}
+      {status?.unreadable && bridge.reset && (
+        <div className="settings-row">
+          <span>저장된 키를 읽지 못해 키를 바꾸거나 지울 수 없습니다.</span>
+          <button type="button" className="btn" disabled={busy} onClick={() => { void run(() => bridge.reset!()); }}>키 저장소 비우기</button>
+        </div>
+      )}
       {message && <div className="settings-help-text" role="status">{message}</div>}
       <div className="settings-help-text">
         선택한 모델에 맞는 API 키가 필요합니다. 키는 이 PC에만 저장되며, 저장한 키는 다시 보이지 않습니다.

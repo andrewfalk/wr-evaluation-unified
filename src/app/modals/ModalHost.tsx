@@ -22,6 +22,7 @@ import { isPatientIdentityPushConflict } from '../../core/services/patientRecord
 import { resolveApiBaseUrl } from '../../platform/dataMode';
 import { lazyWithReload } from '../../core/components/lazyWithReload';
 import { useWorkspace } from '../providers/WorkspaceContext';
+import { useStandaloneStorage } from '../StandaloneStorageContext';
 
 // 일괄입력 모달은 xlsx(약 490 KB)를 쓰므로 처음 열 때 내려받는다(P-2a, P2-22). 청크를 못 받으면 새로고침 안내.
 interface BatchImportModalProps {
@@ -42,7 +43,7 @@ const PresetBrowseModal = lazyWithReload<ComponentProps<typeof PresetBrowseModal
 
 export function ModalHost() {
   const {
-    session, settings, integrationStatus, syncState, syncNow, handleLogout, handleClearLocalData,
+    session, settings, integrationStatus, syncState, syncNow, handleLogout, handleClearLocalData, standaloneBackup,
     patients, activePatient, steps,
     setActiveId, setCurrentStepIndex, setShowHome,
     dirtyAssessmentPatientId, blockedByUnsavedDraftAlert,
@@ -67,6 +68,7 @@ export function ModalHost() {
     presetBrowseJobId, setPresetBrowseJobId,
     presets, handleSaveCustomPreset, closePresetManageModal, handleDeleteCustomPreset, handlePresetSelect,
   } = useWorkspace();
+  const storage = useStandaloneStorage(); // 독립형 저장소 상태(P3-24a) — 없으면 설정 창의 독립형 구역을 그리지 않는다
   const hasUnsavedAssessmentDraft = !!dirtyAssessmentPatientId;
   const onBlockedByUnsavedDraft = blockedByUnsavedDraftAlert;
 
@@ -111,6 +113,7 @@ export function ModalHost() {
           onMigrate={() => { setShowSettings(false); setShowMigrationReport(true); }}
           onPresetsImported={reloadPresets}
           onClearLocalData={handleClearLocalData}
+          standaloneStorage={storage && standaloneBackup ? { status: storage.status, resolve: storage.resolve, deleteArchive: storage.deleteArchive, backup: standaloneBackup } : undefined}
         />
       )}
       {showMigrationReport && (

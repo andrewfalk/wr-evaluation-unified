@@ -6,7 +6,7 @@
 //   준비분을 지운다(이 실행이 만든 것만). 적용되면 셸이 쓰기를 닫고, 화면은 설정을 맞춘 뒤 셸이 다시 불러온다(useStandaloneStorageStatus).
 // - 되돌리기 · 준비분 열기도 같은 전환 절차(초안 확인 → 확인 창 → 셸).
 // - 옛 AI 키(localStorage)를 셸에 함께 보낸다 — 키 정리가 끝나지 않았으면 셸이 거부한다(7절).
-import type { BackupBridge } from '../platform/bridge';
+import type { BackupBridge, BackupFail } from '../platform/bridge';
 import { readLocalAiKeys } from '../core/services/aiKeys';
 import { backupReasonText, backupText } from './backupText';
 
@@ -23,6 +23,9 @@ export interface BackupSwitchFlowArgs extends BackupFlowDialogs {
 /** 흐름의 끝 — 화면이 다음에 할 일을 고른다(시험용으로도) */
 export type BackupFlowOutcome = 'done' | 'switched' | 'canceled' | 'failed' | 'blocked_by_draft';
 
+/** 거부 결과의 사유(설정에 따라 ok 판별로 좁혀지지 않으므로 직접 꺼낸다) */
+const reasonOf = (r: unknown): string => (r as BackupFail).reason;
+
 async function alertReason(alertAlive: BackupFlowDialogs['alertAlive'], reason: string): Promise<BackupFlowOutcome> {
   const text = backupReasonText(reason);
   if (text === null) return 'canceled';
@@ -33,7 +36,7 @@ async function alertReason(alertAlive: BackupFlowDialogs['alertAlive'], reason: 
 /** 내보내기. 비밀번호 확인(두 번 입력 · 10자)은 비밀번호 창이 한다 */
 export async function runBackupExportFlow({ bridge, password, alertAlive }: { bridge: BackupBridge; password: string; alertAlive: BackupFlowDialogs['alertAlive'] }): Promise<BackupFlowOutcome> {
   const r = await bridge.exportBackup(password);
-  if (!r.ok) return alertReason(alertAlive, r.reason);
+  if (!r.ok) return alertReason(alertAlive, reasonOf(r));
   await alertAlive(r.recorded ? backupText.exported(r.fileName) : backupText.exportedNotRecorded(r.fileName));
   return 'done';
 }
@@ -43,14 +46,14 @@ export async function runBackupImportFlow({ bridge, password, blockIfDraftDirty,
   if (blockIfDraftDirty()) return 'blocked_by_draft';
   const local = readLocalAiKeys();
   const prep = await bridge.importPrepare(password, local);
-  if (!prep.ok) return alertReason(alertAlive, prep.reason);
+  if (!prep.ok) return alertReason(alertAlive, reasonOf(prep));
   let applied = false;
   try {
     if (!(await confirmAlive(backupText.importConfirm(prep.fileName, prep.counts)))) return 'canceled';
     // 확인 창을 기다리는 사이 초안이 생겼을 수 있다
     if (blockIfDraftDirty()) return 'blocked_by_draft';
     const r = await bridge.importApply(prep.gen, readLocalAiKeys());
-    if (!r.ok) return alertReason(alertAlive, r.reason);
+    if (!r.ok) return alertReason(alertAlive, reasonOf(r));
     applied = true;
     return 'switched';
   } finally {
@@ -65,7 +68,7 @@ export async function runBackupRevertFlow({ bridge, blockIfDraftDirty, confirmAl
   if (!(await confirmAlive(backupText.revertConfirm))) return 'canceled';
   if (blockIfDraftDirty()) return 'blocked_by_draft';
   const r = await bridge.revert(readLocalAiKeys());
-  if (!r.ok) return alertReason(alertAlive, r.reason);
+  if (!r.ok) return alertReason(alertAlive, reasonOf(r));
   return 'switched';
 }
 
@@ -75,21 +78,28 @@ export async function runOpenPreparedFlow({ bridge, gen, fileName, counts, block
   if (!(await confirmAlive(backupText.openPreparedConfirm(fileName, counts)))) return 'canceled';
   if (blockIfDraftDirty()) return 'blocked_by_draft';
   const r = await bridge.importApply(gen, readLocalAiKeys());
-  if (!r.ok) return alertReason(alertAlive, r.reason);
+  if (!r.ok) return alertReason(alertAlive, reasonOf(r));
   return 'switched';
 }
 
 /** 적용되지 않은 세대 지우기 — 확인 창은 셸이 띄운다 */
 export async function runDiscardGenerationFlow({ bridge, gen, alertAlive }: { bridge: BackupBridge; gen: number; alertAlive: BackupFlowDialogs['alertAlive'] }): Promise<BackupFlowOutcome> {
   const r = await bridge.generationDiscard(gen);
-  if (!r.ok) return alertReason(alertAlive, r.reason);
+  if (!r.ok) return alertReason(alertAlive, reasonOf(r));
   return 'done';
 }
 
 /** 복구 원천의 항목 하나를 새 저장 목록으로 들이기 */
 export async function runRecoverItemFlow({ bridge, gen, kind, id, alertAlive }: { bridge: BackupBridge; gen: number; kind: string; id: string | null; alertAlive: BackupFlowDialogs['alertAlive'] }): Promise<BackupFlowOutcome> {
   const r = await bridge.recoverItem(gen, kind, id);
-  if (!r.ok) return alertReason(alertAlive, r.reason);
+  if (!r.ok) return alertReason(alertAlive, reasonOf(r));
   await alertAlive(backupText.recovered);
+  return 'done';
+}
+
+/** 직전 상태 바로 지우기 — 확인 창은 셸이 띄운다(확인한 그 세대만 — 기다리는 사이 바뀌면 셸이 거부) */
+export async function runDiscardPreviousFlow({ bridge, alertAlive }: { bridge: BackupBridge; alertAlive: BackupFlowDialogs['alertAlive'] }): Promise<BackupFlowOutcome> {
+  const r = await bridge.previousDiscard();
+  if (!r.ok) return alertReason(alertAlive, reasonOf(r));
   return 'done';
 }

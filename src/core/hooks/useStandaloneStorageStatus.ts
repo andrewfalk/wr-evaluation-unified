@@ -19,6 +19,8 @@ export interface StandaloneStorage {
   resolve: (request: Record<string, unknown>) => Promise<unknown>;
   /** 세대 전환 뒤 설정 맞추기를 다시 한다(셸이 창을 다시 불러온다 — P3-27b). 셸에 그 통로가 없으면 아무것도 하지 않는다 */
   resync: () => Promise<boolean>;
+  /** 바로 지우기(store-delete-archive — 셸이 확인 창을 띄운다). { target: 'archive' } · { target: 'plain_pending' } */
+  deleteArchive: (request: Record<string, unknown>) => Promise<unknown>;
 }
 
 /** 세대 전환 뒤 쓰기가 아직 열리지 않았다(설정 맞추기가 남았거나, 맞췄지만 다시 불러오기를 셸이 아직 보지 못함) */
@@ -56,6 +58,7 @@ export function useStandaloneStorageStatus(): StandaloneStorage | null {
   }, [bridge]);
 
   const resolve = useCallback(async (request: Record<string, unknown>) => (bridge ? bridge.resolve(request) : null), [bridge]);
+  const deleteArchive = useCallback(async (request: Record<string, unknown>) => (bridge ? bridge.deleteArchive(request) : null), [bridge]);
 
   // 세대 전환 뒤(가져오기 · 되돌리기 · 세대 고르기 — P3-27b): 셸의 설정으로 localStorage 사본을 맞추고 알린다(셸이 창을 다시 불러오고
   // 그 끝을 보고 쓰기를 연다). 맞춘 뒤 다시 불러오기가 끊겨 쓰기만 닫힌 채 남은 문서에서도 같은 길로 다시 한다. 문서마다 한 번만 저절로
@@ -73,5 +76,5 @@ export function useStandaloneStorageStatus(): StandaloneStorage | null {
     resync().catch((err) => console.warn('[store] settings resync failed:', err));
   }, [status, resync]);
 
-  return useMemo(() => (bridge ? { status, ready, retry, resolve, resync } : null), [bridge, status, ready, retry, resolve, resync]);
+  return useMemo(() => (bridge ? { status, ready, retry, resolve, resync, deleteArchive } : null), [bridge, status, ready, retry, resolve, resync, deleteArchive]);
 }

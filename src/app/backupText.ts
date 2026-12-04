@@ -39,7 +39,11 @@ export function backupReasonText(reason: string): string | null {
     case 'prepare_failed':
       return '파일을 읽거나 쓰지 못했습니다. 다른 곳을 골라 다시 시도해 주세요.';
     case 'no_previous':
-      return '되돌릴 직전 상태가 없습니다.';
+      return '직전 상태가 없습니다.';
+    case 'previous_changed':
+      return '확인하는 사이 직전 상태가 바뀌어 지우지 않았습니다. 다시 확인해 주세요.';
+    case 'current_not_intact':
+      return '지금 데이터에 확인이 필요한 항목이 있어 직전 상태를 지우지 않았습니다(직전 상태가 유일한 복구본일 수 있습니다).';
     case 'not_prepared':
       return '가져오기 준비분이 맞지 않아 적용하지 않았습니다. 백업을 다시 가져와 주세요.';
     case 'not_unapplied':
