@@ -36,3 +36,5 @@ f6c643dfc58d8eb1c8600d91e178a2f0bf3db825:src/core/utils/__tests__/__goldens__/ca
 f6c643dfc58d8eb1c8600d91e178a2f0bf3db825:src/core/utils/__tests__/__goldens__/calc-wrist.json:generic-api-key:3102
 f6c643dfc58d8eb1c8600d91e178a2f0bf3db825:src/core/utils/__tests__/__goldens__/calc-wrist.json:generic-api-key:3212
 f6c643dfc58d8eb1c8600d91e178a2f0bf3db825:src/core/utils/__tests__/__goldens__/calc-wrist.json:generic-api-key:3256
+# Made-up Local State key (base64 of a fixed test word) that the main-process test harness writes into a temporary profile (P3-24b).
+e767d488dff4d25fd7055bc501f9cdf773ce1653:scripts/lib/mainHarness.cjs:generic-api-key:96

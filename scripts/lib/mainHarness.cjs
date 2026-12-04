@@ -93,7 +93,7 @@ function loadMain(options) {
   if (target === 'standalone' && options.localStateKey !== false) {
     fs.mkdirSync(userDataDir, { recursive: true });
     const localState = path.join(userDataDir, 'Local State');
-    if (!fs.existsSync(localState)) fs.writeFileSync(localState, JSON.stringify({ os_crypt: { encrypted_key: 'aGFybmVzcy1rZXk=' } }));
+    if (!fs.existsSync(localState)) fs.writeFileSync(localState, JSON.stringify({ os_crypt: { encrypted_key: 'harness' } }));
   }
   const intranetUrl = options.intranetUrl ?? TEST_INTRANET_URL;
   const normalize = createNormalizer({
