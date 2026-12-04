@@ -1,0 +1,180 @@
+'use strict';
+// electron/main/secrets/aiKeyStore.js — 독립형의 AI API 키 저장소(REFACTORING_ROADMAP Phase 3 P3-25a, 구간 B 계획 7절 · M5)
+//
+// 정본:
+//   - 암호화 모드: secure\secrets.enc(세대 밖 — 백업·세대 전환에 닿지 않는다). 봉투는 저장소와 같다(한 줄 JSON, safeStorage).
+//   - 평문 유지 모드: settings.json의 기존 두 칸(geminiApiKey · claudeApiKey)이 정본이다 — 새 평문 파일을 만들지 않는다.
+// 키마다 상태(unset 한 번도 정해진 적 없음 · set 값이 있음 · cleared 사용자가 지움)를 키 값과 **한 파일 · 한 번의 쓰기**로 적는다
+// (암호화 모드는 secrets.enc 안, 평문 모드는 settings.json의 셸 전용 칸). 쓰면 되읽어 확인한다. 키 값은 화면에 내주지 않는다(상태만).
+// 잠긴 저장소에서는 읽기·쓰기를 거부하고, 미해결이 있어도 허용한다(키는 세대 밖이다 — 5절 표).
+// 화면 연결 · 요청 모양 · 설정 쓰기의 키 보존 · 1회 정리의 "지워도 됨"은 P3-25b.
+const path = require('path');
+const { createEnvelopeCodec } = require('../fs/secureStore');
+const { blocked } = require('../fs/storeFacade');
+
+const PROVIDERS = Object.freeze(['gemini', 'claude']);
+/** 설정 값의 키 칸(옛 형식 그대로) */
+const KEY_FIELD = Object.freeze({ gemini: 'geminiApiKey', claude: 'claudeApiKey' });
+/** 평문 모드의 셸 전용 상태 칸(settings.json — 화면에는 내주지 않는다, P3-25b에서 fs-load-settings가 뺀다) */
+const STATE_FIELD = '__shellAiKeyState';
+const STATES = new Set(['unset', 'set', 'cleared']);
+const MAX_KEY_LENGTH = 512;
+const SECRETS_FILE = 'secrets.enc';
+
+/** 헤더로 들어가는 값 — 비어 있지 않고 길이 상한 · 공백·제어문자 없음(aiRequest와 같은 규칙) */
+function validKey(k) {
+  return typeof k === 'string' && k.length > 0 && k.length <= MAX_KEY_LENGTH && ![...k].some((ch) => ch <= ' ' || ch === '\u007f');
+}
+function assertProvider(p) {
+  if (!PROVIDERS.includes(p)) throw blocked('bad_provider');
+}
+const emptyDoc = () => ({ v: 1, keys: { gemini: { state: 'unset' }, claude: { state: 'unset' } } });
+
+/** secrets.enc의 내용이 모양에 맞는가 — 아니면 읽지 못함 */
+function normalizeDoc(d) {
+  if (!d || d.v !== 1 || !d.keys || typeof d.keys !== 'object') return null;
+  const out = emptyDoc();
+  for (const p of PROVIDERS) {
+    const k = d.keys[p];
+    if (k === undefined) continue;
+    if (!k || !STATES.has(k.state)) return null;
+    if (k.state === 'set' && !validKey(k.value)) return null;
+    out.keys[p] = k.state === 'set' ? { state: 'set', value: k.value } : { state: k.state };
+  }
+  return out;
+}
+
+/**
+ * @param {{
+ *   getFacade: () => object,                    지금 저장소 파사드(모드 · 평문 모드의 설정 원본 읽기·쓰기)
+ *   state: { paths: { secureDir: string } }, atomic: object,
+ *   encryptString: (text: string) => Buffer, decryptString: (buf: Buffer) => string,
+ * }} o
+ */
+function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptString }) {
+  const codec = createEnvelopeCodec({ encryptString, decryptString });
+  const file = () => path.join(state.paths.secureDir, SECRETS_FILE);
+
+  function mode() {
+    const m = getFacade().mode;
+    if (m === 'locked') throw blocked('locked');
+    return m;
+  }
+
+  function readEncrypted() {
+    const r = atomic.readStrict(file());
+    if (r.state === 'absent') return emptyDoc();
+    if (r.state !== 'ok') throw blocked('secrets_unreadable');
+    const d = codec.decode(r.data);
+    if (!d.ok) throw blocked('secrets_unreadable');
+    let parsed;
+    try { parsed = JSON.parse(d.text); } catch { throw blocked('secrets_unreadable'); }
+    const doc = normalizeDoc(parsed);
+    if (!doc) throw blocked('secrets_unreadable');
+    return doc;
+  }
+  function writeEncrypted(doc) {
+    atomic.ensureDir(state.paths.secureDir);
+    atomic.writeAtomic(file(), codec.encodeText(JSON.stringify(doc)));
+    if (JSON.stringify(readEncrypted()) !== JSON.stringify(doc)) throw blocked('verify_failed');
+  }
+
+  /** 평문 모드: settings.json의 두 칸과 셸 전용 상태 칸 → 문서. 상태 칸이 없으면 unset(값이 있어도 — 아직 1회 정리 전) */
+  function readPlain() {
+    const s = getFacade().readSettingsRaw() ?? {};
+    const st = s[STATE_FIELD] && typeof s[STATE_FIELD] === 'object' ? s[STATE_FIELD] : {};
+    const doc = emptyDoc();
+    for (const p of PROVIDERS) {
+      const value = typeof s[KEY_FIELD[p]] === 'string' && s[KEY_FIELD[p]] ? s[KEY_FIELD[p]] : undefined;
+      const stateOf = STATES.has(st[p]) ? st[p] : 'unset';
+      doc.keys[p] = stateOf === 'set' && value ? { state: 'set', value } : stateOf === 'set' ? { state: 'unset' } : { state: stateOf, ...(value ? { fileValue: value } : {}) };
+    }
+    return doc;
+  }
+  /** 평문 모드: 키 값과 상태를 설정 파일 한 번의 쓰기로(다른 칸은 그대로) */
+  function writePlain(doc) {
+    const facade = getFacade();
+    const s = facade.readSettingsRaw() ?? {};
+    const next = { ...s, [STATE_FIELD]: Object.fromEntries(PROVIDERS.map((p) => [p, doc.keys[p].state])) };
+    for (const p of PROVIDERS) {
+      if (doc.keys[p].state === 'set') next[KEY_FIELD[p]] = doc.keys[p].value;
+      else if (doc.keys[p].state === 'cleared') delete next[KEY_FIELD[p]];
+    }
+    facade.writeSettingsRaw(next);
+    const back = readPlain();
+    for (const p of PROVIDERS) {
+      if (back.keys[p].state !== doc.keys[p].state || (doc.keys[p].state === 'set' && back.keys[p].value !== doc.keys[p].value)) throw blocked('verify_failed');
+    }
+  }
+
+  const load = () => (mode() === 'encrypted' ? readEncrypted() : readPlain());
+  const save = (doc) => (mode() === 'encrypted' ? writeEncrypted(doc) : writePlain(doc));
+  const statesOf = (doc) => Object.fromEntries(PROVIDERS.map((p) => [p, { state: doc.keys[p].state }]));
+
+  return {
+    /** 저장됨 여부만(값은 내주지 않는다). 잠겼으면 available:false, 읽지 못하면 unreadable(빈 키로 숨기지 않는다) */
+    status() {
+      const m = getFacade().mode;
+      if (m === 'locked') return { available: false, reason: 'locked' };
+      try {
+        return { available: true, mode: m, keys: statesOf(load()) };
+      } catch (err) {
+        if (err?.code === 'STORE_BLOCKED') return { available: true, mode: m, unreadable: true, reason: err.blockCode };
+        throw err;
+      }
+    },
+    /** 키를 정한다(상태 set) */
+    set(provider, key) {
+      assertProvider(provider);
+      if (!validKey(key)) throw blocked('bad_key');
+      const doc = load();
+      doc.keys[provider] = { state: 'set', value: key };
+      save(doc);
+    },
+    /** 키를 지운다(상태 cleared — 1회 정리가 옛 값을 다시 들이지 않는다) */
+    clear(provider) {
+      assertProvider(provider);
+      const doc = load();
+      doc.keys[provider] = { state: 'cleared' };
+      save(doc);
+    },
+    /**
+     * 옛 평문 키 들이기(7절 1회 정리의 셸 쪽): 상태가 unset인 키에 한해 비어 있지 않은 값을 고른다 — 화면이 넘긴 localStorage 값이
+     * 먼저, 없으면 설정 파일의 값(평문 모드는 settings.json, 암호화 모드는 이전 때 복사된 settings.enc). 고른 값과 상태 set을 한 번의
+     * 쓰기로 저장하고 되읽어 확인한다. 상태가 set·cleared인 키는 덮지 않는다. 빈 값은 다른 쪽의 키를 지우지 않는다.
+     * localStorage 사본을 지워도 되는지(재부팅 확인 뒤)는 P3-25b.
+     * @param {{ gemini?: string, claude?: string }} local
+     * @returns {{ adopted: string[], keys: object }}
+     */
+    adoptLegacy(local) {
+      const m = mode();
+      const doc = load();
+      let fileValues = {};
+      if (m === 'encrypted') {
+        const s = getFacade().readSettingsRaw() ?? {};
+        fileValues = Object.fromEntries(PROVIDERS.map((p) => [p, s[KEY_FIELD[p]]]));
+      } else {
+        fileValues = Object.fromEntries(PROVIDERS.map((p) => [p, doc.keys[p].fileValue]));
+      }
+      const adopted = [];
+      for (const p of PROVIDERS) {
+        if (doc.keys[p].state !== 'unset') continue;
+        const pick = validKey(local?.[p]) ? local[p] : validKey(fileValues[p]) ? fileValues[p] : null;
+        if (!pick) continue;
+        doc.keys[p] = { state: 'set', value: pick };
+        adopted.push(p);
+      }
+      for (const p of PROVIDERS) delete doc.keys[p].fileValue;
+      if (adopted.length) save(doc);
+      return { adopted, keys: statesOf(doc) };
+    },
+    /** 셸 안에서만: AI 호출에 쓸 키(P3-25b가 부른다). 없으면 null, 읽지 못하면 던진다 */
+    getKey(provider) {
+      assertProvider(provider);
+      const k = load().keys[provider];
+      return k.state === 'set' ? k.value : null;
+    },
+  };
+}
+
+module.exports = { createAiKeyStore, PROVIDERS, KEY_FIELD, STATE_FIELD, SECRETS_FILE, validKey };

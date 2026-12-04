@@ -20,6 +20,10 @@
     "version": "value"
   },
   "standalone": {
+    "aiKeyAdoptLegacy": "invoke",
+    "aiKeyClear": "invoke",
+    "aiKeySet": "invoke",
+    "aiKeyStatus": "invoke",
     "analyzeAI": "invoke",
     "buildTarget": "value",
     "extractConsultation": "invoke",

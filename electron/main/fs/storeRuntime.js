@@ -224,7 +224,7 @@ async function prepareInner(deps) {
   const atomic = createAtomicFile({ fs });
   const state = createStoreState({ atomic, dataDir });
   const env = {
-    fs, atomic, state, archive: createPlainArchive({ atomic, fs, dataDir }), now, pid, isPidAlive, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs,
+    safeStorage, fs, atomic, state, archive: createPlainArchive({ atomic, fs, dataDir }), now, pid, isPidAlive, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs,
     packaged: !!app.isPackaged,
     ownsUserData: !!(app.isPackaged && typeof app.hasSingleInstanceLock === 'function' && app.hasSingleInstanceLock()),
   };
@@ -323,6 +323,17 @@ function getStoreFacade() {
   return current.facade;
 }
 
+/** AI API 키 저장소(P3-25a — 지금 저장소의 모드를 따른다). 준비 전이거나 데이터 폴더를 모르면 잠긴 것으로 거부 */
+function getAiKeyStore() {
+  if (!current?.env) throw Object.assign(new Error('STORE_BLOCKED:locked'), { code: 'STORE_BLOCKED', blockCode: 'locked' });
+  const { createAiKeyStore } = require('../secrets/aiKeyStore');
+  const { safeStorage, state, atomic } = current.env;
+  return createAiKeyStore({
+    getFacade: getStoreFacade, state, atomic,
+    encryptString: (t) => safeStorage.encryptString(t), decryptString: (b) => safeStorage.decryptString(b),
+  });
+}
+
 /** 화면에 내주는 상태 값(storeFacade.status() — 잠겼으면 잠김 화면의 푸는 동작 · 세대 후보 · 보관 원본 있음). */
 function storeStatus() {
   const s = getStoreFacade().status();
@@ -418,7 +429,7 @@ function resetStoreRuntimeForTests() { current = null; lastSentStatus = null; la
 
 module.exports = {
   prepareStandaloneStore, getStoreFacade, storeStatus, notifyStatusIfChanged, resetStoreRuntimeForTests,
-  reopenStandaloneStore, runStoreMaintenance, startStoreMaintenance, MAINTENANCE_INTERVAL_MS, chooseGenerationNow, detachNow, restoreKeyNow,
+  reopenStandaloneStore, runStoreMaintenance, startStoreMaintenance, MAINTENANCE_INTERVAL_MS, chooseGenerationNow, detachNow, restoreKeyNow, getAiKeyStore,
   isDevRunOnDefaultUserData, makeStartId, localStateKeyOnDisk, localStateKeyValue, isDpapiBlob, cryptoRoundTrip, legacyPlainBytes,
   KEY_WAIT_LIMIT_MS, BIG_PLAIN_BYTES, GUIDE_TEXT, DEFAULT_USERDATA_DIRNAME,
 };
