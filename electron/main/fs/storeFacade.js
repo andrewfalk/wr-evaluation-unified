@@ -52,6 +52,26 @@ const sameContent = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  *   randomHex?: () => string,
  * }} opts
  */
+/**
+ * 미해결 목록을 세대별로 나눈다(멈춤 ② 넘김 — "미해결이 세대를 가리지 않음"). 지금 목록이 어느 세대 것인지를 unresolvedGen에 적어 두고,
+ * 열 때(그리고 전환 직후) **포인터가 가리키는 세대**와 다르면 지금 목록을 unresolvedStash['gen-<주인>']에 맡기고 그 세대에 맡겨 둔 것을
+ * 꺼낸다. 포인터에서 판정하므로 메타와 포인터 사이에서 끊겨도 잃지 않는다(전환은 메타의 목록을 먼저 바꾸지 않는다).
+ * 주인을 모르면(이 기능 전의 메타) 지금 목록을 그 세대 것으로 삼는다(지금까지의 동작). 바뀐 것이 없으면 같은 객체를 돌려준다.
+ * @param {object} meta
+ * @param {number} gen  포인터가 가리키는 세대
+ */
+function scopeUnresolvedToGen(meta, gen) {
+  const owner = Number.isInteger(meta.unresolvedGen) ? meta.unresolvedGen : null;
+  if (owner === gen) return meta;
+  if (owner === null) return { ...meta, unresolvedGen: gen };
+  const stash = meta.unresolvedStash && typeof meta.unresolvedStash === 'object' && !Array.isArray(meta.unresolvedStash) ? { ...meta.unresolvedStash } : {};
+  if (meta.unresolved.length) stash[`gen-${owner}`] = meta.unresolved;
+  else delete stash[`gen-${owner}`];
+  const back = Array.isArray(stash[`gen-${gen}`]) ? stash[`gen-${gen}`] : [];
+  delete stash[`gen-${gen}`];
+  return { ...meta, unresolved: back, unresolvedStash: stash, unresolvedGen: gen };
+}
+
 function createStoreFacade(opts) {
   const { state, atomic, fs, openGen, now, uptimeMs, hrMs, startId } = opts;
   const randomHex = opts.randomHex ?? (() => crypto.randomBytes(4).toString('hex'));
@@ -1200,6 +1220,8 @@ function createStoreFacade(opts) {
       throw err;
     }
     backend = openGen(gen); // 쓰기 대상은 포인터와 늘 같은 세대
+    // 미해결 목록을 새 세대 것으로(포인터를 쓴 뒤 — 여기서 끊겨도 다음 열기가 포인터로 맞춘다)
+    try { const scoped = scopeUnresolvedToGen(meta, gen); if (scoped !== meta) persistMeta(scoped); } catch { /* 다음 열기 */ }
     // ACTIVE를 못 써도 다음 시작이 만든다(가리키는 세대에 ACTIVE가 없으면 만든다 — 1절)
     try { if (!fsExists(path.join(state.paths.genDir(gen), ACTIVE_FILE))) state.writeActive(gen, t); } catch { /* 다음 시작 */ }
   }
@@ -1421,6 +1443,9 @@ function openStandaloneStore(ctx) {
         if (g && !g.active) state.writeActive(n, now());
       }
     }
+    // 미해결 목록이 포인터가 가리키는 세대 것인지 맞춘다(세대 전환·고르기 뒤 — 다른 세대의 항목을 이 세대에서 풀지 않게)
+    const scoped = scopeUnresolvedToGen(meta, pointer.gen);
+    if (scoped !== meta) { state.writeMeta(scoped); meta = scoped; }
     const backend = openGen(pointer.gen);
     const facade = createStoreFacade({ ...base, mode: 'encrypted', backend, pointer, meta });
     facade.recheckUnreadable();
@@ -1486,4 +1511,4 @@ function chooseGeneration({ state, gen, now, uptimeMs, hrMs }) {
   return { gen, prevGen };
 }
 
-module.exports = { createStoreFacade, openStandaloneStore, chooseGeneration, blocked, BATCH_FILE, sortItems, tmpNameToItem };
+module.exports = { createStoreFacade, openStandaloneStore, chooseGeneration, blocked, BATCH_FILE, sortItems, tmpNameToItem, scopeUnresolvedToGen };

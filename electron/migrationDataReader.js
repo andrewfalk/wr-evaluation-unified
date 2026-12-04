@@ -15,7 +15,7 @@ const { createAtomicFile, TMP_SUFFIX, TMP_PATTERN } = require('./main/fs/atomicF
 const { createStoreState, decideStart, STATE_FILE_NAMES, GEN_PATTERN } = require('./main/fs/storeState');
 const { createSecureStore, checkKey, COLLECTION_KINDS, KINDS } = require('./main/fs/secureStore');
 const { createPlainStore } = require('./main/fs/plainStore');
-const { createStoreFacade } = require('./main/fs/storeFacade');
+const { createStoreFacade, scopeUnresolvedToGen } = require('./main/fs/storeFacade');
 const { collectPlainSources, itemKey } = require('./main/fs/plainMigration');
 
 const EMPTY = Object.freeze({
@@ -164,7 +164,8 @@ function readMigrationSnapshot({ dataDir, safeStorage, fs = fsReal, pid = proces
 
   // 암호화(open_encrypted) — 정본 전환 전(migrating)이면 막는다
   if (!pointer || pointer.phase === 'migrating') return blockedResult('store_migrating');
-  if (meta.unresolved.length) return blockedResult('store_unresolved', meta.unresolved);
+  const scopedMeta = scopeUnresolvedToGen(meta, pointer.gen); // 포인터가 가리키는 세대의 미해결만(독립형이 열 때와 같은 판정 — 쓰지 않는다)
+  if (scopedMeta.unresolved.length) return blockedResult('store_unresolved', scopedMeta.unresolved);
   const genDir = state.paths.genDir(pointer.gen);
   const gen = createSecureStore({ atomic, genDir, encryptString: (t) => safeStorage.encryptString(t), decryptString });
   const problems = [...pendingBackendTemps({ atomic, rootDir: genDir }), ...verifyProblems(gen, 'enc_unreadable')];
@@ -174,11 +175,11 @@ function readMigrationSnapshot({ dataDir, safeStorage, fs = fsReal, pid = proces
   const sources = collectPlainSources(createPlainStore({ atomic, dataDir }));
   const strays = [
     ...sources.unresolved,
-    ...sources.items.filter((s) => meta.verified[itemKey(s.kind, s.id)] !== s.sha256).map((s) => ({ kind: s.kind, id: s.id ?? null, reason: 'stray_plain' })),
+    ...sources.items.filter((s) => scopedMeta.verified[itemKey(s.kind, s.id)] !== s.sha256).map((s) => ({ kind: s.kind, id: s.id ?? null, reason: 'stray_plain' })),
     ...pendingBackendTemps({ atomic, rootDir: dataDir }),
   ];
   if (strays.length) return blockedResult('store_unresolved', strays);
-  const facade = createStoreFacade({ state, atomic, fs, mode: 'encrypted', backend: gen, pointer, meta, now: () => Date.now(), uptimeMs: () => 0, hrMs: () => 0, startId: 'migration-reader' });
+  const facade = createStoreFacade({ state, atomic, fs, mode: 'encrypted', backend: gen, pointer, meta: scopedMeta, now: () => Date.now(), uptimeMs: () => 0, hrMs: () => 0, startId: 'migration-reader' });
   const snap = facade.migrationSnapshot();
   return snap.blocked ? snap : { ...snap, storeFormat: 'encrypted' };
 }

@@ -286,12 +286,60 @@
       ],
       "returnsUnsubscribe": false
     },
+    "backupImportApply": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "backup-import-apply",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "backupImportDiscard": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "backup-import-discard",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "backupImportPrepare": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "backup-import-prepare",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
     "backupPromptDismiss": {
       "calls": [
         {
           "method": "invoke",
           "channel": "backup-prompt-dismiss",
           "args": []
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "backupRevert": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "backup-revert",
+          "args": [
+            "arg1"
+          ]
         }
       ],
       "returnsUnsubscribe": false
@@ -697,6 +745,16 @@
           "args": [
             "arg1"
           ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "storeSettingsResynced": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "store-settings-resynced",
+          "args": []
         }
       ],
       "returnsUnsubscribe": false

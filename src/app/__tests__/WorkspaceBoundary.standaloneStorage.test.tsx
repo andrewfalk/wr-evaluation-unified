@@ -85,6 +85,25 @@ describe('WorkspaceBoundary — 독립형 저장소 상태', () => {
     expect(screen.getByText(lockReasonText('switch_incomplete'))).toBeTruthy();
   });
 
+  it('세대가 바뀐 뒤 쓰기가 열리기 전에는 작업 화면을 띄우지 않는다 — [다시 불러오기]는 같은 맞추기를 다시, 열리면 작업 화면(P3-27b)', async () => {
+    const storeSettingsResynced = vi.fn(() => Promise.resolve({ ok: false, reason: 'locked' }));
+    const stub = makeBridgeStub('standalone', { surface: 'current', overrides: {
+      storeGetStatus: () => Promise.resolve(status('encrypted', { pendingSettingsResync: true })), storeSettingsResynced,
+    } });
+    win.electron = stub;
+    mount();
+    expect(await screen.findByText(/설정을 맞추는 중/)).toBeTruthy();
+    expect(screen.queryByText(/작업 화면/)).toBeNull();
+    await waitFor(() => expect(storeSettingsResynced).toHaveBeenCalledTimes(1));
+    // 맞췄지만 셸이 다시 불러오기를 아직 못 봄(쓰기 닫힘) — 여전히 작업 화면 없음
+    act(() => { stub.__emit('onStoreStatusChanged', status('encrypted', { pendingSettingsResync: false, writable: { gate: 'closed', reloadPending: false } })); });
+    expect(screen.getByText(/설정을 맞추는 중/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    await waitFor(() => expect(storeSettingsResynced).toHaveBeenCalledTimes(2));
+    act(() => { stub.__emit('onStoreStatusChanged', status('encrypted')); });
+    expect(await screen.findByText(/작업 화면/)).toBeTruthy();
+  });
+
   it('옛 셸(상태 키 없음)·웹(브리지 없음)이면 그대로 작업 화면', async () => {
     win.electron = makeBridgeStub('standalone');
     mount();

@@ -27,7 +27,11 @@
     "aiKeyStatus": "invoke",
     "analyzeAI": "invoke",
     "backupExport": "invoke",
+    "backupImportApply": "invoke",
+    "backupImportDiscard": "invoke",
+    "backupImportPrepare": "invoke",
     "backupPromptDismiss": "invoke",
+    "backupRevert": "invoke",
     "buildTarget": "value",
     "extractConsultation": "invoke",
     "extractRecord": "invoke",
@@ -63,6 +67,7 @@
     "storeRescan": "invoke",
     "storeResolve": "invoke",
     "storeSaveNamed": "invoke",
+    "storeSettingsResynced": "invoke",
     "version": "value"
   }
 }

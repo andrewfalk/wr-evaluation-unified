@@ -46,6 +46,16 @@
       "event": "will-redirect"
     },
     {
+      "type": "webContents.on",
+      "window": 1,
+      "event": "did-start-navigation"
+    },
+    {
+      "type": "webContents.on",
+      "window": 1,
+      "event": "did-finish-load"
+    },
+    {
       "type": "webContents.setWindowOpenHandler",
       "window": 1
     },

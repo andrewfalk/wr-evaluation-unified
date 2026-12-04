@@ -11,6 +11,7 @@ const state = require('./state');
 const appPaths = require('./appPaths');
 const { applyUpdatePhaseTransition, handleUpdaterFailure, logUpdateEvent, setInstallUpdateEnabled, getUpdatePhase } = require('./updater');
 const { createAppMenuBuilder } = require('./menu');
+const { attachReloadWatcher } = require('./fs/storeRuntime');
 
 // 메인 창은 공유 상태(state.mainWindow)
 
@@ -242,6 +243,8 @@ function createWindow() {
     };
     state.mainWindow.webContents.on('will-navigate', guardNavigation('navigation to'));
     state.mainWindow.webContents.on('will-redirect', guardNavigation('redirect to'));
+    // 세대 전환 뒤 화면이 설정을 맞추고 다시 불러온 것을 셸이 직접 보고서야 쓰기를 연다(Phase 3 구간 B 8절 — P3-27b)
+    attachReloadWatcher(state.mainWindow.webContents, () => state.mainWindow);
     state.mainWindow.webContents.setWindowOpenHandler(({ url }) => {
       console.warn('[standalone] blocked window open for', url);
       return { action: 'deny' };

@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld('electron', {
   storeDeleteArchive: (request) => ipcRenderer.invoke('store-delete-archive', request),
   storeSaveNamed: (payload) => ipcRenderer.invoke('store-save-named', payload),
   storeMigrationSnapshot: () => ipcRenderer.invoke('store-migration-snapshot'),
+  storeSettingsResynced: () => ipcRenderer.invoke('store-settings-resynced'),
   onStoreStatusChanged: (callback) => subscribe('store-status-changed', callback),
   // AI API 키 저장소(P3-25a — 값은 내주지 않는다, 상태만)
   aiKeyStatus: () => ipcRenderer.invoke('ai-key-status'),
@@ -67,6 +68,10 @@ contextBridge.exposeInMainWorld('electron', {
   // 백업(P3-27b — 비밀번호는 셸이 남기지 않는다)
   backupExport: (request) => ipcRenderer.invoke('backup-export', request),
   backupPromptDismiss: () => ipcRenderer.invoke('backup-prompt-dismiss'),
+  backupImportPrepare: (request) => ipcRenderer.invoke('backup-import-prepare', request),
+  backupImportApply: (request) => ipcRenderer.invoke('backup-import-apply', request),
+  backupImportDiscard: (request) => ipcRenderer.invoke('backup-import-discard', request),
+  backupRevert: (request) => ipcRenderer.invoke('backup-revert', request),
 
   // EMR 직접입력 (C# EmrHelper → IE DOM 주입, Windows 전용)
   injectEMR: (data) => ipcRenderer.invoke('emr-inject', data),
