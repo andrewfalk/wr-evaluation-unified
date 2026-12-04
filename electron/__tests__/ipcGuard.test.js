@@ -162,7 +162,7 @@ describe('createIpcRegistrar — 채널 → 타깃 표(P3-12)', () => {
   it('표는 공통·독립형 전용·인트라넷 전용으로 나뉘고, 창별 등록인 quit-logout-done은 인트라넷 전용이다', () => {
     expect(new Set(Object.values(CHANNEL_TARGETS))).toEqual(new Set(['common', 'standalone', 'intranet']));
     expect([...INTRANET_ONLY_CHANNELS].sort()).toEqual(['migration-load-local-data', 'quit-logout-done', 'set-access-token', 'set-has-unsaved-draft']);
-    expect(STANDALONE_ONLY_CHANNELS.size).toBe(24); // analyze-ai · load-legacy-data · fs- 16 · store- 6(P3-24a)
+    expect(STANDALONE_ONLY_CHANNELS.size).toBe(28); // analyze-ai · load-legacy-data · fs- 16 · store- 6(P3-24a) · ai-key- 4(P3-25a)
     for (const channel of STANDALONE_ONLY_CHANNELS) expect(CHANNEL_TARGETS[channel]).toBe('standalone');
   });
 

@@ -59,6 +59,11 @@ contextBridge.exposeInMainWorld('electron', {
   storeSaveNamed: (payload) => ipcRenderer.invoke('store-save-named', payload),
   storeMigrationSnapshot: () => ipcRenderer.invoke('store-migration-snapshot'),
   onStoreStatusChanged: (callback) => subscribe('store-status-changed', callback),
+  // AI API 키 저장소(P3-25a — 값은 내주지 않는다, 상태만)
+  aiKeyStatus: () => ipcRenderer.invoke('ai-key-status'),
+  aiKeySet: (request) => ipcRenderer.invoke('ai-key-set', request),
+  aiKeyClear: (request) => ipcRenderer.invoke('ai-key-clear', request),
+  aiKeyAdoptLegacy: (request) => ipcRenderer.invoke('ai-key-adopt-legacy', request),
 
   // EMR 직접입력 (C# EmrHelper → IE DOM 주입, Windows 전용)
   injectEMR: (data) => ipcRenderer.invoke('emr-inject', data),

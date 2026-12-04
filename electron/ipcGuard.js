@@ -45,6 +45,11 @@ const CHANNEL_TARGETS = Object.freeze({
   'store-delete-archive': 'standalone',
   'store-save-named': 'standalone',
   'store-migration-snapshot': 'standalone',
+  // 독립형 AI API 키 저장소(REFACTORING_ROADMAP Phase 3 P3-25a — fs-로 시작하지 않는 이름)
+  'ai-key-status': 'standalone',
+  'ai-key-set': 'standalone',
+  'ai-key-clear': 'standalone',
+  'ai-key-adopt-legacy': 'standalone',
   // 인트라넷 전용
   'set-access-token': 'intranet',
   'set-has-unsaved-draft': 'intranet',

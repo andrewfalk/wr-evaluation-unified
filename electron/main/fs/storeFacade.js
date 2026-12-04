@@ -653,6 +653,24 @@ function createStoreFacade(opts) {
       assertReadable();
       return readValue('settings');
     },
+    /**
+     * 설정 원본(키 칸 포함 — API 키 저장소만 쓴다, P3-25a). 없으면 null, 읽지 못하거나 객체가 아니면 거부(빈 값으로 덮지 않게).
+     * 잠김이면 거부, 미해결이 있어도 읽는다(키는 세대 밖 — 5절 표).
+     */
+    readSettingsRaw() {
+      assertReadable();
+      const r = backend.read('settings');
+      if (r.state === 'absent') return null;
+      if (r.state !== 'ok' || !isContainer(r.value) || Array.isArray(r.value)) throw blocked('settings_unreadable');
+      return r.value;
+    },
+    /** 평문 모드의 설정 원본 쓰기(API 키 칸 · 셸 전용 상태 칸 — P3-25a). 평문 모드 · 쓰기 관문이 열렸을 때만 */
+    writeSettingsRaw(next) {
+      assertReadable();
+      if (mode !== 'plain') throw blocked('not_plain');
+      if (gate !== 'open') throw blocked('write_gate');
+      writeValue('settings', undefined, next);
+    },
     loadPresets() {
       assertReadable();
       const r = backend.read('presets');

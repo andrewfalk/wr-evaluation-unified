@@ -1,6 +1,10 @@
 {
   "standalone": {
     "handle": [
+      "ai-key-adopt-legacy",
+      "ai-key-clear",
+      "ai-key-set",
+      "ai-key-status",
       "analyze-ai",
       "emr-extract-consultation",
       "emr-extract-record",

@@ -215,6 +215,52 @@
     }
   },
   "preload-standalone.js": {
+    "aiKeyAdoptLegacy": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "ai-key-adopt-legacy",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "aiKeyClear": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "ai-key-clear",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "aiKeySet": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "ai-key-set",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "aiKeyStatus": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "ai-key-status",
+          "args": []
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
     "analyzeAI": {
       "calls": [
         {

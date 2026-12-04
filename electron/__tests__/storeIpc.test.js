@@ -428,3 +428,20 @@ describe('잠김 단위의 푸는 동작 채널(store-resolve — P3-24c-3)', ()
     expect(boxes(h)).toHaveLength(1);
   });
 });
+
+describe('AI API 키 저장소 채널(P3-25a)', () => {
+  it('상태 · 정하기 · 지우기 · 옛 키 들이기 — 돌려주는 값에 키가 없다 · 잘못된 요청은 사유로', async () => {
+    const h = await standalone();
+    expect(await h.invoke('ai-key-status')).toEqual({ available: true, mode: 'encrypted', keys: { gemini: { state: 'unset' }, claude: { state: 'unset' } } });
+    const set = await h.invoke('ai-key-set', [{ provider: 'gemini', key: 'test-key-one' }]);
+    expect(set).toEqual({ ok: true, status: { available: true, mode: 'encrypted', keys: { gemini: { state: 'set' }, claude: { state: 'unset' } } } });
+    expect(JSON.stringify(set)).not.toContain('test-key-one');
+    expect(await h.invoke('ai-key-adopt-legacy', [{ gemini: 'local-g', claude: 'local-c' }])).toEqual({ ok: true, adopted: ['claude'], keys: { gemini: { state: 'set' }, claude: { state: 'set' } } });
+    expect((await h.invoke('ai-key-clear', [{ provider: 'claude' }])).status.keys.claude).toEqual({ state: 'cleared' });
+    expect(await h.invoke('ai-key-set', [{ provider: 'gemini', key: 'has space' }])).toEqual({ ok: false, reason: 'bad_key' });
+    expect(await h.invoke('ai-key-set', [{ provider: 'other', key: 'k' }])).toEqual({ ok: false, reason: 'bad_provider' });
+    expect(await h.invoke('ai-key-set', ['x'])).toEqual({ ok: false, reason: 'bad_request' });
+    expect(await h.invoke('ai-key-adopt-legacy', [[1]])).toEqual({ ok: false, reason: 'bad_request' });
+    expect(fs.readFileSync(path.join(h.userDataDir, 'wr-eval-data', 'secure', 'secrets.enc'), 'utf8')).not.toContain('test-key-one');
+  });
+});
