@@ -56,6 +56,10 @@
     },
     {
       "type": "Menu.setApplicationMenu"
+    },
+    {
+      "type": "setInterval",
+      "ms": 21600000
     }
   ],
   "permissions": {

@@ -92,10 +92,14 @@ describe('저장소 상태 채널 — 연결된 저장소(P3-24b)', () => {
     expect(last.args[0].unresolved).toEqual([expect.objectContaining({ kind: 'saved', id: 'broken', reason: 'enc_unreadable' })]);
   });
 
-  it('푸는 동작·보관본 바로 지우기는 아직 연결하지 않았다(P3-24c)', async () => {
+  it('푸는 동작은 아직 연결하지 않았다(P3-24c-2) — 보관본 바로 지우기는 지울 것이 없으면 확인 창 없이 알린다', async () => {
     const h = await standalone();
     expect(await h.invoke('store-resolve', [{ kind: 'saved', id: 'x', action: 'discard' }])).toEqual({ ok: false, reason: 'not_available' });
-    expect(await h.invoke('store-delete-archive', [{ keys: [] }])).toEqual({ ok: false, reason: 'not_available' });
+    expect(await h.invoke('store-delete-archive', [{ keys: [] }])).toMatchObject({ ok: false, reason: 'nothing_to_delete' });
+    expect(await h.invoke('store-delete-archive', [{ target: 'plain_pending' }])).toEqual({ ok: false, reason: 'nothing_to_delete' });
+    expect(await h.invoke('store-delete-archive', [{ target: 'other' }])).toEqual({ ok: false, reason: 'bad_request' });
+    expect(await h.invoke('store-delete-archive', [{ keys: 'x' }])).toEqual({ ok: false, reason: 'bad_request' });
+    expect(h.raw.log.filter((e) => e.type === 'dialog.showMessageBox')).toEqual([]);
   });
 
   it('이관 스냅샷은 한 번에 전부(데이터 전체) — 읽지 못한 항목이 있으면 전체를 막는다', async () => {
@@ -174,5 +178,130 @@ describe('저장소 상태 채널은 독립형 전용', () => {
     for (const ch of ['store-status', 'store-rescan', 'store-resolve', 'store-delete-archive', 'store-save-named', 'store-migration-snapshot']) {
       await expect(h.invoke(ch), ch).rejects.toThrow(/핸들러가 없다/);
     }
+  });
+});
+
+describe('보관본 바로 지우기 · 다시 시도 · 저장소 잠금 넘겨받기(P3-24c-1)', () => {
+  const { writeLegacyFixture } = require('../../scripts/lib/storeFixture.cjs');
+  async function at(userDataDir, o = {}) {
+    const h = loadMain({ target: 'standalone', userDataDir, ...o });
+    await h.ready();
+    return { ...asRenderer(h), userDataDir };
+  }
+  function newUserData() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-store-ipc-'));
+    tempDirs.push(dir);
+    return path.join(dir, 'userData');
+  }
+  const archiveFiles = (ud) => {
+    const out = [];
+    const walk = (d) => { for (const n of fs.readdirSync(d)) { const p = path.join(d, n); if (fs.statSync(p).isDirectory()) walk(p); else if (n !== 'manifest.json') out.push(p); } };
+    walk(path.join(ud, 'wr-eval-data', 'plain-archive'));
+    return out;
+  };
+  /** 이전한 암호화본을 쓴 지 이틀 지난 것으로(바로 지우기의 "쓴 지 하루" 조건) */
+  const ageCopies = (ud) => {
+    const p = path.join(ud, 'wr-eval-data', 'store-meta.json');
+    const m = JSON.parse(fs.readFileSync(p, 'utf8'));
+    for (const r of Object.values(m.durability)) r.wallAt -= 2 * 24 * 60 * 60 * 1000;
+    fs.writeFileSync(p, JSON.stringify(m));
+  };
+
+  it('이전 전 원본: 확인 창에서 취소하면 그대로, 계속하면 암호화본이 있는 것만 지운다', async () => {
+    const ud = newUserData();
+    writeLegacyFixture(path.join(ud, 'wr-eval-data'), { patients: 2, items: 1 });
+    const first = await at(ud);
+    expect(await first.invoke('store-status')).toMatchObject({ mode: 'encrypted' });
+    const n = archiveFiles(ud).length;
+    expect(n).toBeGreaterThan(0);
+    // 쓴 지 하루가 지나지 않은 사본뿐이면 지울 것이 없다
+    expect(await first.invoke('store-delete-archive', [{}])).toMatchObject({ ok: false, reason: 'nothing_to_delete' });
+    ageCopies(ud);
+    const cancel = await at(ud, { dialogResponses: [0] });
+    // 보관 삭제 직전에 정합 검사를 한다(4절) — 이전 뒤 새로 생긴 평문이 미해결로 올라온다
+    fs.writeFileSync(path.join(ud, 'wr-eval-data', 'saved', 'item-z.json'), JSON.stringify(savedItem('item-z')));
+    expect(await cancel.invoke('store-delete-archive', [{}])).toEqual({ ok: false, reason: 'user_canceled' });
+    expect((await cancel.invoke('store-status')).unresolved).toEqual([expect.objectContaining({ kind: 'saved', id: 'item-z', reason: 'stray_plain' })]);
+    const [box] = cancel.raw.log.filter((e) => e.type === 'dialog.showMessageBox');
+    expect(box.options).toMatchObject({ buttons: ['취소', '계속'], cancelId: 0, defaultId: 0 });
+    expect(box.options.message).toContain(`${n}개`);
+    expect(archiveFiles(ud)).toHaveLength(n);
+    const go = await at(ud, { dialogResponses: [1] });
+    const r = await go.invoke('store-delete-archive', [{}]);
+    expect(r).toMatchObject({ ok: true });
+    expect(r.deleted).toHaveLength(n);
+    expect(archiveFiles(ud)).toHaveLength(0);
+    expect((await go.invoke('store-status')).archive.items).toBe(0);
+  });
+
+  it('다시 읽기(열린 저장소): 이전 뒤 새로 생긴 평문을 정합 검사로 찾아 미해결로 올린다', async () => {
+    const ud = newUserData();
+    const h = await at(ud);
+    fs.mkdirSync(path.join(ud, 'wr-eval-data', 'saved'), { recursive: true });
+    fs.writeFileSync(path.join(ud, 'wr-eval-data', 'saved', 'item-z.json'), JSON.stringify(savedItem('item-z')));
+    expect((await h.invoke('store-rescan')).unresolved).toEqual([expect.objectContaining({ kind: 'saved', id: 'item-z', reason: 'stray_plain' })]);
+    expect(h.raw.log.filter((e) => e.type === 'webContents.reload')).toEqual([]);
+  });
+
+  it('확인 창이 떠 있는 사이 근거가 바뀐 보관본은 계속을 골라도 지우지 않는다(창이 닫힌 뒤 다시 판정 — 5절)', async () => {
+    const ud = newUserData();
+    writeLegacyFixture(path.join(ud, 'wr-eval-data'), { patients: 2, items: 1 });
+    await at(ud);
+    const n = archiveFiles(ud).length;
+    ageCopies(ud);
+    const enc = path.join(ud, 'wr-eval-data', 'secure', 'gen-1', 'saved', 'item-1.enc');
+    const h = await at(ud, { dialogResponses: [() => { fs.writeFileSync(enc, '{ not an envelope'); return 1; }] });
+    const r = await h.invoke('store-delete-archive', [{}]);
+    expect(r.ok).toBe(true);
+    expect(r.deleted).toHaveLength(n - 1);
+    expect(r.kept).toEqual(expect.arrayContaining([expect.objectContaining({ key: expect.stringMatching(/saved\/item-1\.json$/), reason: 'current_unreadable' })]));
+    expect(archiveFiles(ud).map((p) => path.basename(p))).toEqual(['item-1.json']);
+  });
+
+  it('관리 밖 평문 지연 삭제함: 다시 검사하면 상태에 보이고, 확인 창에서 계속하면 지운다', async () => {
+    const ud = newUserData();
+    const h = await at(ud, { dialogResponses: [0, 1] });
+    fs.mkdirSync(path.join(ud, 'wr-eval-data', 'pending-delete', 'b1', 'saved'), { recursive: true });
+    fs.writeFileSync(path.join(ud, 'wr-eval-data', 'pending-delete', 'b1', 'saved', 'x.json'), '{}');
+    expect((await h.invoke('store-rescan')).plainPending).toEqual({ batches: 1 });
+    expect(await h.invoke('store-delete-archive', [{ target: 'plain_pending' }])).toEqual({ ok: false, reason: 'user_canceled' });
+    expect(fs.readdirSync(path.join(ud, 'wr-eval-data', 'pending-delete'))).toEqual(['b1']);
+    expect(await h.invoke('store-delete-archive', [{ target: 'plain_pending' }])).toEqual({ ok: true, deleted: ['b1'], kept: [] });
+    expect(fs.readdirSync(path.join(ud, 'wr-eval-data', 'pending-delete'))).toEqual([]);
+  });
+
+  it('다시 시도: 잠김이 지나가면 저장소를 다시 열고 창을 다시 불러온다 — 아직 잠겼으면 다시 불러오지 않는다', async () => {
+    const ud = newUserData();
+    const lock = path.join(ud, 'wr-eval-data', 'store.lock');
+    fs.mkdirSync(path.dirname(lock), { recursive: true });
+    fs.writeFileSync(lock, `${process.ppid}:other`); // 살아 있는 다른 프로세스(개발 실행 — 단일 실행 잠금 없음)
+    const h = await at(ud);
+    expect(await h.invoke('store-status')).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
+    expect(await h.invoke('store-rescan')).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
+    const reloads = () => h.raw.log.filter((e) => e.type === 'webContents.reload');
+    expect(reloads()).toEqual([]);
+    fs.rmSync(lock);
+    expect(await h.invoke('store-rescan')).toMatchObject({ mode: 'encrypted' });
+    expect(reloads()).toHaveLength(1);
+    expect(await h.invoke('fs-load-items')).toEqual([]);
+  });
+
+  it('패키지된 실행(단일 실행 잠금을 쥠)은 살아 있는 다른 pid의 잠금 가운데 패키지된 실행이 쓴 것만 넘겨받아 연다(위험 16)', async () => {
+    const ud = newUserData();
+    const lock = path.join(ud, 'wr-eval-data', 'store.lock');
+    fs.mkdirSync(path.dirname(lock), { recursive: true });
+    fs.writeFileSync(lock, `${process.ppid}:p:other`);
+    const h = await at(ud, { isPackaged: true });
+    expect(await h.invoke('store-status')).toMatchObject({ mode: 'encrypted' });
+    expect(fs.existsSync(lock)).toBe(false); // 넘겨받고 준비가 끝나면 놓는다
+
+    // 살아 있는 개발 실행이 쓴 잠금은 넘겨받지 않는다(같은 --user-data-dir를 쓰는 개발 실행 — P3-24c-1 검토)
+    const ud2 = newUserData();
+    const lock2 = path.join(ud2, 'wr-eval-data', 'store.lock');
+    fs.mkdirSync(path.dirname(lock2), { recursive: true });
+    fs.writeFileSync(lock2, `${process.ppid}:d:other`);
+    const h2 = await at(ud2, { isPackaged: true });
+    expect(await h2.invoke('store-status')).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
+
   });
 });

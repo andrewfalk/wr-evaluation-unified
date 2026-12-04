@@ -77,7 +77,8 @@ function createNormalizer(dirs) {
  *   audit?: { gate?: { allowed: boolean, reason?: string } },
  *   packageBuildTarget?: string | null,  패키지 메타의 buildTarget(기본 = target, null이면 메타 없음)
  *   singleInstanceLock?: boolean,       app.requestSingleInstanceLock()의 결과(기본 true)
- *   dialogResponses?: number[],         showMessageBox가 차례로 돌려줄 response(없으면 0)
+ *   dialogResponses?: Array<number | ((opts: object) => number)>,  showMessageBox가 차례로 돌려줄 response(없으면 0). 함수면 창이 떠 있는
+ *                                       동안 부른다(창이 닫히기 전에 상태를 바꾸는 시험용)
  *   saveDialogResults?: Array<{ canceled: boolean, filePath?: string }>,     showSaveDialog가 차례로 돌려줄 값(없으면 취소)
  *   openDialogResults?: Array<{ canceled: boolean, filePaths?: string[] }>,  showOpenDialog가 차례로 돌려줄 값(없으면 취소)
  *   encryptionAvailable?: () => boolean, safeStorage.isEncryptionAvailable()의 결과(기본 true)
@@ -106,6 +107,7 @@ function loadMain(options) {
   // ── app ───────────────────────────────────────────────────────────────────
   let readyCallback = null;
   const appEvents = new EventEmitter();
+  let singleInstanceHeld = false;
   const app = {
     isPackaged: !!options.isPackaged,
     getPath(name) {
@@ -122,7 +124,9 @@ function loadMain(options) {
     quit() { record('app.quit'); },
     exit(code) { record('app.exit', { code }); },
     // 단일 실행 잠금(P3-18) — options.singleInstanceLock(기본 true)이 결과
-    requestSingleInstanceLock() { record('app.requestSingleInstanceLock'); return options.singleInstanceLock ?? true; },
+    requestSingleInstanceLock() { record('app.requestSingleInstanceLock'); singleInstanceHeld = options.singleInstanceLock ?? true; return singleInstanceHeld; },
+    // 잠금을 쥐고 있는가(저장소 잠금 넘겨받기 — 위험 16). 기록하지 않는다(부르는 쪽의 판단 재료일 뿐)
+    hasSingleInstanceLock() { return singleInstanceHeld; },
     commandLine: { appendSwitch(name, value) { record('app.commandLine.appendSwitch', { name, ...(value !== undefined ? { value } : {}) }); } },
   };
 
@@ -161,6 +165,7 @@ function loadMain(options) {
       this.windowOpenHandler = null;
     }
     send(channel, ...args) { record('webContents.send', { window: this.win.id, channel, args }); }
+    reload() { record('webContents.reload', { window: this.win.id }); }
     setWindowOpenHandler(fn) { this.windowOpenHandler = fn; record('webContents.setWindowOpenHandler', { window: this.win.id }); }
     openDevTools() { record('webContents.openDevTools', { window: this.win.id }); }
     isDestroyed() { return this.win.destroyed; }
@@ -225,7 +230,8 @@ function loadMain(options) {
   const openDialogResults = [...(options.openDialogResults ?? [])];
   const dialog = {
     showMessageBox(win, opts) {
-      const response = dialogResponses.length ? dialogResponses.shift() : 0;
+      const next = dialogResponses.length ? dialogResponses.shift() : 0;
+      const response = typeof next === 'function' ? next(opts) : next;
       record('dialog.showMessageBox', { window: win?.id ?? null, options: opts, response });
       return Promise.resolve({ response });
     },

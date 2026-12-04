@@ -37,6 +37,10 @@ const GUIDE_TEXT = Object.freeze({
 
 let current = null; // { facade, startId } — 이 프로세스의 저장소(한 곳)
 let lastSentStatus = null;
+let lastDeps = null; // 다시 준비(잠김 화면의 "다시 시도")에 쓰는 첫 준비의 의존성
+let reopening = null; // 다시 준비는 한 번에 하나
+/** 주기 작업 간격(6절 — 창을 만든 직후 1회 + 6시간마다) */
+const MAINTENANCE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 /** 같은 폴더인가(대소문자 무시 · 정규화 — Windows 경로). */
 function samePath(a, b) {
@@ -170,6 +174,7 @@ function openGuideWindow(BrowserWindow, text) {
  * @returns {Promise<{ action: string, closeGuide: () => void }>}
  */
 async function prepareStandaloneStore(deps) {
+  lastDeps = deps;
   const { app, safeStorage, BrowserWindow } = deps;
   const fs = deps.fs ?? fsReal;
   const clock = deps.bootClock ?? createBootClock();
@@ -209,6 +214,10 @@ async function prepareStandaloneStore(deps) {
       cryptoRoundTrip: () => cryptoRoundTrip(safeStorage),
       localStateKeyOnDisk: () => localStateKeyOnDisk(fs, app.getPath('userData')),
       isPidAlive, pid, startId, now, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs,
+      // 단일 실행 잠금을 쥔 패키지 실행이면 패키지된 실행이 쓴 다른 pid의 저장소 잠금은 남은 것이다(위험 16 — 개발 실행은 단일 실행
+      // 잠금에 참여하지 않으므로 개발 실행이 쓴 잠금은 넘겨받지 않는다)
+      packaged: !!app.isPackaged,
+      ownsUserData: !!(app.isPackaged && typeof app.hasSingleInstanceLock === 'function' && app.hasSingleInstanceLock()),
     };
     if (legacyPlainBytes(fs, dataDir) >= BIG_PLAIN_BYTES && cryptoRoundTrip(safeStorage)) {
       // 동기 이전이 이벤트 루프를 묶기 전에 안내 페이지가 다 그려지게 기다린다(P3-24b 검토)
@@ -263,11 +272,54 @@ function notifyStatusIfChanged(getMainWindow) {
   if (win && !win.isDestroyed()) win.webContents.send('store-status-changed', status);
 }
 
+/**
+ * 잠긴 저장소를 다시 준비한다(잠김 화면의 "다시 시도" — store_busy · key_not_ready · state_unreadable처럼 지나갈 수 있는 잠김). 첫 준비와
+ * 같은 길(prepareStandaloneStore)이고, 안내 창은 끝나면 바로 닫는다(메인 창이 이미 있다). 동시에 두 번 부르면 같은 약속을 돌려준다.
+ * @returns {Promise<{ action: string }>}
+ */
+function reopenStandaloneStore() {
+  if (!lastDeps) return Promise.resolve({ action: 'not_prepared' });
+  if (!reopening) {
+    reopening = prepareStandaloneStore(lastDeps)
+      .then((r) => { r.closeGuide(); return { action: r.action }; })
+      .finally(() => { reopening = null; });
+  }
+  return reopening;
+}
+
+/** 주기 작업 한 번(지금 저장소에) — 실패해도 메인 프로세스를 끊지 않는다. 끝나면 바뀐 상태를 밀어 준다. */
+function runStoreMaintenance(getMainWindow) {
+  if (!current) return null;
+  let out = null;
+  try {
+    out = current.facade.maintenance();
+    if (out.errors.length) console.warn('[store] maintenance:', out.errors.join(' '));
+  } catch (err) {
+    console.error('[store] maintenance failed:', err?.blockCode || err?.code || 'error');
+  }
+  // 아직 아무것도 보내지 않았으면(창이 막 떠서 화면이 상태를 직접 읽는 중) 지금 값을 기준으로만 둔다 — 바뀌지 않은 상태를 보내지 않는다
+  if (lastSentStatus === null) lastSentStatus = JSON.stringify(storeStatus());
+  else notifyStatusIfChanged(getMainWindow);
+  return out;
+}
+
+/**
+ * 주기 작업을 시작한다(독립형 — 창을 만든 직후 1회 + 6시간마다, 6절). 첫 번은 다음 차례(setTimeout 0)에 한다 — 창 만들기를 막지 않는다.
+ * @param {{ getMainWindow: () => object|null, setTimer?: typeof setTimeout, setRepeat?: typeof setInterval, clearRepeat?: typeof clearInterval }} o
+ * @returns {() => void} 멈추기
+ */
+function startStoreMaintenance({ getMainWindow, setTimer = setTimeout, setRepeat = setInterval, clearRepeat = clearInterval }) {
+  setTimer(() => runStoreMaintenance(getMainWindow), 0);
+  const h = setRepeat(() => runStoreMaintenance(getMainWindow), MAINTENANCE_INTERVAL_MS);
+  return () => clearRepeat(h);
+}
+
 /** 시험용 — 모듈의 한 곳을 비운다. */
-function resetStoreRuntimeForTests() { current = null; lastSentStatus = null; }
+function resetStoreRuntimeForTests() { current = null; lastSentStatus = null; lastDeps = null; reopening = null; }
 
 module.exports = {
   prepareStandaloneStore, getStoreFacade, storeStatus, notifyStatusIfChanged, resetStoreRuntimeForTests,
+  reopenStandaloneStore, runStoreMaintenance, startStoreMaintenance, MAINTENANCE_INTERVAL_MS,
   isDevRunOnDefaultUserData, makeStartId, localStateKeyOnDisk, isDpapiBlob, cryptoRoundTrip, legacyPlainBytes,
   KEY_WAIT_LIMIT_MS, BIG_PLAIN_BYTES, GUIDE_TEXT, DEFAULT_USERDATA_DIRNAME,
 };

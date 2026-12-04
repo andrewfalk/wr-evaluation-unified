@@ -225,3 +225,108 @@ describe('준비 실패 · 시작 id · 가동 시간 원천', () => {
     expect(src).not.toMatch(/os\.uptime\s*\(|process\.hrtime|process\.uptime\s*\(/);
   });
 });
+
+describe('주기 작업 · 다시 준비 · 저장소 잠금 넘겨받기(P3-24c-1)', () => {
+  const lockFile = (app) => path.join(app.getPath('userData'), 'wr-eval-data', 'store.lock');
+  const writeForeignLock = (app, kind = 'p') => {
+    fs.mkdirSync(path.dirname(lockFile(app)), { recursive: true });
+    fs.writeFileSync(lockFile(app), `777777:${kind}:other`);
+  };
+
+  it('창을 만든 직후 1회(다음 차례) + 6시간마다 — 멈추면 반복도 멈춘다', async () => {
+    const app = fakeApp();
+    writeLocalState(app.getPath('userData'));
+    await runtime.prepareStandaloneStore({ app, ...fakeWindows(), ...deps() });
+    const timers = [];
+    let cleared = null;
+    const stop = runtime.startStoreMaintenance({
+      getMainWindow: () => null,
+      setTimer: (fn, ms) => timers.push({ kind: 'once', fn, ms }),
+      setRepeat: (fn, ms) => { timers.push({ kind: 'repeat', fn, ms }); return 'h1'; },
+      clearRepeat: (h) => { cleared = h; },
+    });
+    expect(timers.map((t) => [t.kind, t.ms])).toEqual([['once', 0], ['repeat', 6 * 60 * 60 * 1000]]);
+    expect(runtime.MAINTENANCE_INTERVAL_MS).toBe(6 * 60 * 60 * 1000);
+    stop();
+    expect(cleared).toBe('h1');
+  });
+
+  it('주기 작업은 예외로 메인 프로세스를 끊지 않고, 처음에는 상태를 밀지 않고 기준으로만 둔다 — 그 뒤 바뀌면 민다', async () => {
+    const app = fakeApp();
+    writeLocalState(app.getPath('userData'));
+    await runtime.prepareStandaloneStore({ app, ...fakeWindows(), ...deps() });
+    const sent = [];
+    const win = { isDestroyed: () => false, webContents: { send: (ch, s) => sent.push([ch, s]) } };
+    expect(runtime.runStoreMaintenance(() => win)).toMatchObject({ ran: true, errors: [] });
+    expect(sent).toEqual([]); // 화면은 시작할 때 상태를 직접 읽는다
+    fs.mkdirSync(path.join(app.getPath('userData'), 'wr-eval-data', 'pending-delete', 'b1'), { recursive: true });
+    runtime.runStoreMaintenance(() => win);
+    expect(sent).toHaveLength(1);
+    expect(sent[0][1].plainPending).toEqual({ batches: 1 });
+    const facade = runtime.getStoreFacade();
+    facade.maintenance = () => { throw new Error('boom'); };
+    expect(() => runtime.runStoreMaintenance(() => win)).not.toThrow();
+  });
+
+  it('살아 있는 다른 pid의 저장소 잠금: 개발 실행(단일 실행 잠금 없음)은 store_busy, 단일 실행 잠금을 쥔 패키지 실행은 넘겨받아 연다', async () => {
+    const dev = fakeApp({ isPackaged: false });
+    writeLocalState(dev.getPath('userData'));
+    writeForeignLock(dev);
+    await runtime.prepareStandaloneStore({ app: dev, ...fakeWindows(), ...deps({ isPidAlive: () => true }) });
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
+
+    runtime.resetStoreRuntimeForTests();
+    const pkg = { ...fakeApp({ isPackaged: true }), hasSingleInstanceLock: () => true };
+    await runtime.prepareStandaloneStore({ app: pkg, ...fakeWindows(), ...deps({ isPidAlive: () => true }) });
+    expect(runtime.storeStatus().mode).toBe('encrypted');
+
+    // 패키지되지 않은 실행은 잠금을 쥐었다고 해도 넘겨받지 않는다(개발 실행은 단일 실행 잠금을 걸지 않는다)
+    runtime.resetStoreRuntimeForTests();
+    writeForeignLock(dev);
+    await runtime.prepareStandaloneStore({ app: { ...dev, hasSingleInstanceLock: () => true }, ...fakeWindows(), ...deps({ isPidAlive: () => true }) });
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
+
+    // 살아 있는 개발 실행이 쓴 잠금은 패키지 실행도 넘겨받지 않는다(같은 --user-data-dir — P3-24c-1 검토)
+    runtime.resetStoreRuntimeForTests();
+    writeForeignLock(pkg, 'd');
+    await runtime.prepareStandaloneStore({ app: pkg, ...fakeWindows(), ...deps({ isPidAlive: () => true }) });
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
+
+    runtime.resetStoreRuntimeForTests();
+    writeForeignLock(pkg);
+    const noLock = { ...fakeApp({ isPackaged: true }), hasSingleInstanceLock: () => false };
+    await runtime.prepareStandaloneStore({ app: noLock, ...fakeWindows(), ...deps({ isPidAlive: () => true }) });
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
+  });
+
+  it('다시 준비: 잠김이 지나가면 같은 의존성으로 다시 열고, 동시에 부르면 한 번만 한다', async () => {
+    const app = fakeApp({ isPackaged: false });
+    writeLocalState(app.getPath('userData'));
+    writeForeignLock(app);
+    const d = deps({ isPidAlive: () => true });
+    expect(await runtime.reopenStandaloneStore()).toEqual({ action: 'not_prepared' });
+    await runtime.prepareStandaloneStore({ app, ...fakeWindows(), ...d });
+    expect(runtime.storeStatus().lockedReason).toBe('store_busy');
+    fs.rmSync(lockFile(app));
+    const p1 = runtime.reopenStandaloneStore();
+    const p2 = runtime.reopenStandaloneStore();
+    expect(p1).toBe(p2);
+    expect(await p1).toEqual({ action: 'migrate' });
+    expect(runtime.storeStatus().mode).toBe('encrypted');
+  });
+});
+
+describe('저장소 잠금에 적는 실행 종류(P3-24c-1 검토)', () => {
+  it('패키지된 실행은 p, 개발 실행은 d를 적는다', async () => {
+    for (const [isPackaged, kind] of [[true, 'p'], [false, 'd']]) {
+      runtime.resetStoreRuntimeForTests();
+      const app = fakeApp({ isPackaged, userData: path.join(tmp, `ud-${kind}`) });
+      writeLocalState(app.getPath('userData'));
+      const written = [];
+      const recFs = { ...fs, writeSync: (fd, data, ...rest) => { written.push(String(data)); return fs.writeSync(fd, data, ...rest); } };
+      await runtime.prepareStandaloneStore({ app, ...fakeWindows(), ...deps({ fs: recFs }) });
+      expect(runtime.storeStatus().mode).toBe('encrypted');
+      expect(written.filter((w) => /^\d+:[pd]:[a-z0-9]+$/.test(w))).toEqual([expect.stringMatching(new RegExp(`^4242:${kind}:`))]);
+    }
+  });
+});
