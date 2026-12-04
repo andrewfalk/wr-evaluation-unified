@@ -243,6 +243,21 @@ describe('보관본 바로 지우기 · 다시 시도 · 저장소 잠금 넘겨
     expect(h.raw.log.filter((e) => e.type === 'webContents.reload')).toEqual([]);
   });
 
+  it('확인 창이 떠 있는 사이 근거가 바뀐 보관본은 계속을 골라도 지우지 않는다(창이 닫힌 뒤 다시 판정 — 5절)', async () => {
+    const ud = newUserData();
+    writeLegacyFixture(path.join(ud, 'wr-eval-data'), { patients: 2, items: 1 });
+    await at(ud);
+    const n = archiveFiles(ud).length;
+    ageCopies(ud);
+    const enc = path.join(ud, 'wr-eval-data', 'secure', 'gen-1', 'saved', 'item-1.enc');
+    const h = await at(ud, { dialogResponses: [() => { fs.writeFileSync(enc, '{ not an envelope'); return 1; }] });
+    const r = await h.invoke('store-delete-archive', [{}]);
+    expect(r.ok).toBe(true);
+    expect(r.deleted).toHaveLength(n - 1);
+    expect(r.kept).toEqual(expect.arrayContaining([expect.objectContaining({ key: expect.stringMatching(/saved\/item-1\.json$/), reason: 'current_unreadable' })]));
+    expect(archiveFiles(ud).map((p) => path.basename(p))).toEqual(['item-1.json']);
+  });
+
   it('관리 밖 평문 지연 삭제함: 다시 검사하면 상태에 보이고, 확인 창에서 계속하면 지운다', async () => {
     const ud = newUserData();
     const h = await at(ud, { dialogResponses: [0, 1] });

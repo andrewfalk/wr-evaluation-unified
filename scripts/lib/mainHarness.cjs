@@ -77,7 +77,8 @@ function createNormalizer(dirs) {
  *   audit?: { gate?: { allowed: boolean, reason?: string } },
  *   packageBuildTarget?: string | null,  패키지 메타의 buildTarget(기본 = target, null이면 메타 없음)
  *   singleInstanceLock?: boolean,       app.requestSingleInstanceLock()의 결과(기본 true)
- *   dialogResponses?: number[],         showMessageBox가 차례로 돌려줄 response(없으면 0)
+ *   dialogResponses?: Array<number | ((opts: object) => number)>,  showMessageBox가 차례로 돌려줄 response(없으면 0). 함수면 창이 떠 있는
+ *                                       동안 부른다(창이 닫히기 전에 상태를 바꾸는 시험용)
  *   saveDialogResults?: Array<{ canceled: boolean, filePath?: string }>,     showSaveDialog가 차례로 돌려줄 값(없으면 취소)
  *   openDialogResults?: Array<{ canceled: boolean, filePaths?: string[] }>,  showOpenDialog가 차례로 돌려줄 값(없으면 취소)
  *   encryptionAvailable?: () => boolean, safeStorage.isEncryptionAvailable()의 결과(기본 true)
@@ -229,7 +230,8 @@ function loadMain(options) {
   const openDialogResults = [...(options.openDialogResults ?? [])];
   const dialog = {
     showMessageBox(win, opts) {
-      const response = dialogResponses.length ? dialogResponses.shift() : 0;
+      const next = dialogResponses.length ? dialogResponses.shift() : 0;
+      const response = typeof next === 'function' ? next(opts) : next;
       record('dialog.showMessageBox', { window: win?.id ?? null, options: opts, response });
       return Promise.resolve({ response });
     },
