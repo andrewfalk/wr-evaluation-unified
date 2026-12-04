@@ -21,7 +21,7 @@ const { createStoreState, defaultMeta } = require('./storeState');
 const { createPlainArchive } = require('./plainArchive');
 const { createStoreFacade, openStandaloneStore } = require('./storeFacade');
 const { createBootClock } = require('./bootClock');
-const { lockInfo, chooseGenerationLocked, detachLocked } = require('./storeLocked');
+const { lockInfo, chooseGenerationLocked, detachLocked, writeKeyBackupIfChanged, restoreKeyLocked, finishKeyRestore } = require('./storeLocked');
 
 /** 기본 userData 폴더 이름(package.json name — 설치본·개발 실행이 함께 쓰는 자리, F6) */
 const DEFAULT_USERDATA_DIRNAME = 'wr-evaluation-unified';
@@ -102,15 +102,20 @@ function isDpapiBlob(b) {
  * 메모리에 새 열쇠를 만들고 나중에야 디스크에 적으므로(S0) 그때까지 기다린다(P3-24b 검토).
  */
 function localStateKeyOnDisk(fs, userDataDir) {
+  return localStateKeyValue(fs, userDataDir) !== null;
+}
+
+/** Local State의 열쇠 칸 값 — DPAPI 형식(구조가 온전함)일 때만, 아니면 null(열쇠 사본 · 되돌리기 — P3-24d) */
+function localStateKeyValue(fs, userDataDir) {
   try {
     const j = JSON.parse(fs.readFileSync(path.join(userDataDir, 'Local State'), 'utf8'));
     const v = j?.os_crypt?.encrypted_key;
-    if (typeof v !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(v)) return false;
+    if (typeof v !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(v)) return null;
     const raw = Buffer.from(v, 'base64');
-    if (raw.subarray(0, DPAPI_PREFIX.length).toString('latin1') !== DPAPI_PREFIX) return false;
-    return isDpapiBlob(raw.subarray(DPAPI_PREFIX.length));
+    if (raw.subarray(0, DPAPI_PREFIX.length).toString('latin1') !== DPAPI_PREFIX) return null;
+    return isDpapiBlob(raw.subarray(DPAPI_PREFIX.length)) ? v : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -198,9 +203,17 @@ async function prepareStandaloneStore(deps) {
   const lockOf = (facade) => {
     const reason = facade.mode === 'locked' ? facade.status().lockedReason : null;
     if (!reason) return null;
-    if (reason === 'dev_default_userdata') return { actions: [], candidates: [], hasArchive: false };
-    try { return lockInfo({ reason, state, atomic, fs }); } catch { return { actions: ['retry'], candidates: [], hasArchive: true }; }
+    if (reason === 'dev_default_userdata') return { actions: [], candidates: [], hasArchive: false, keyRestoreFailed: false };
+    try {
+      return lockInfo({ reason, state, atomic, fs, currentKey: localStateKeyValue(fs, app.getPath('userData')) });
+    } catch {
+      return { actions: ['retry'], candidates: [], hasArchive: true, keyRestoreFailed: false };
+    }
   };
+  /** 다시 시작(되돌린 열쇠로 — P3-24d). 시험은 주입한다 */
+  const relaunch = deps.relaunch ?? (() => { app.relaunch(); app.exit(0); });
+  env.relaunch = relaunch;
+  env.userDataDir = app.getPath('userData');
   const locked = (reason) => {
     const facade = createStoreFacade({
       mode: 'locked', lockedReason: reason, pointer: null, meta: defaultMeta(), state, atomic, fs,
@@ -248,7 +261,15 @@ async function prepareStandaloneStore(deps) {
       }
       if (r.status === 'await_key') r = openStandaloneStore({ ...ctx, forcePlainThisRun: true });
     }
+    // 원래 열쇠로 되돌리기의 끝맺음(P3-24d): 열렸으면 성공, 여전히 key_changed면 남겨 둔 Local State로 되돌리고 다시 시작한다
+    const st = r.facade.status();
+    const restore = finishKeyRestore(env, { userDataDir: env.userDataDir, mode: r.facade.mode, lockedReason: st.lockedReason, currentKey: localStateKeyValue(fs, env.userDataDir) });
+    if (r.facade.mode === 'encrypted') {
+      // 키 확인이 통과한 시작마다 Local State 열쇠 칸의 사본(3절 — 바뀌었을 때만)
+      try { writeKeyBackupIfChanged({ state, atomic, key: localStateKeyValue(fs, env.userDataDir), now }); } catch (err) { console.warn('[store] key backup:', err?.code || 'error'); }
+    }
     current = { startId, facade: r.facade, env, lock: lockOf(r.facade) };
+    if (restore === 'failed') relaunch();
     lastSentStatus = null;
     return { action: r.action, closeGuide };
   } catch (err) {
@@ -271,7 +292,7 @@ function getStoreFacade() {
 function storeStatus() {
   const s = getStoreFacade().status();
   if (s.mode !== 'locked' || !current?.lock) return s;
-  return { ...s, lockActions: current.lock.actions, lockCandidates: current.lock.candidates, lockHasArchive: current.lock.hasArchive };
+  return { ...s, lockActions: current.lock.actions, lockCandidates: current.lock.candidates, lockHasArchive: current.lock.hasArchive, lockKeyRestoreFailed: !!current.lock.keyRestoreFailed };
 }
 
 /** 잠긴 저장소의 푸는 동작 — 쓸 수 있는지 보고(지금 잠김 정보 기준) 하고, 되면 저장소를 다시 준비한다 */
@@ -286,6 +307,18 @@ async function runLockedAction(action, fn) {
 function chooseGenerationNow(gen) {
   return runLockedAction('choose_generation', (env) => (current.lock.candidates.some((c) => c.gen === gen) ? chooseGenerationLocked(env, gen) : { ok: false, reason: 'not_candidate' }));
 }
+/**
+ * 원래 열쇠로 되돌리기(key_changed — 5절, P3-24d): 지금 Local State를 사본으로 남기고 열쇠 칸을 열쇠 사본으로 되써 넣은 뒤 곧바로 다시
+ * 시작한다(relaunch + exit — 실측). 다음 준비가 키 확인으로 성공·실패를 맺는다.
+ */
+function restoreKeyNow() {
+  if (!current || current.facade.mode !== 'locked') return { ok: false, reason: 'not_locked' };
+  if (!current.lock?.actions.includes('restore_key')) return { ok: false, reason: 'not_allowed' };
+  const r = restoreKeyLocked(current.env, { userDataDir: current.env.userDataDir });
+  if (r.ok) current.env.relaunch();
+  return r;
+}
+
 /** 떼어 두고 새로 시작(그 밖의 잠김 — 5절). remigrate: 보관 원본으로 이전을 다시 */
 function detachNow({ remigrate = false } = {}) {
   return runLockedAction('detach', (env) => detachLocked(env, { remigrate }));
@@ -350,7 +383,7 @@ function resetStoreRuntimeForTests() { current = null; lastSentStatus = null; la
 
 module.exports = {
   prepareStandaloneStore, getStoreFacade, storeStatus, notifyStatusIfChanged, resetStoreRuntimeForTests,
-  reopenStandaloneStore, runStoreMaintenance, startStoreMaintenance, MAINTENANCE_INTERVAL_MS, chooseGenerationNow, detachNow,
-  isDevRunOnDefaultUserData, makeStartId, localStateKeyOnDisk, isDpapiBlob, cryptoRoundTrip, legacyPlainBytes,
+  reopenStandaloneStore, runStoreMaintenance, startStoreMaintenance, MAINTENANCE_INTERVAL_MS, chooseGenerationNow, detachNow, restoreKeyNow,
+  isDevRunOnDefaultUserData, makeStartId, localStateKeyOnDisk, localStateKeyValue, isDpapiBlob, cryptoRoundTrip, legacyPlainBytes,
   KEY_WAIT_LIMIT_MS, BIG_PLAIN_BYTES, GUIDE_TEXT, DEFAULT_USERDATA_DIRNAME,
 };

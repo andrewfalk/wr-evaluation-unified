@@ -6,7 +6,7 @@
 // (fs 채널과 같은 한 곳 — storeRuntime). 복구 원천에서 들이기는 가져오기(P3-27b)와 함께.
 const { dialog } = require('electron');
 const state = require('../state');
-const { storeStatus, getStoreFacade, reopenStandaloneStore, notifyStatusIfChanged, chooseGenerationNow, detachNow } = require('../fs/storeRuntime');
+const { storeStatus, getStoreFacade, reopenStandaloneStore, notifyStatusIfChanged, chooseGenerationNow, detachNow, restoreKeyNow } = require('../fs/storeRuntime');
 const { withStore } = require('./fs');
 const { blocked } = require('../fs/storeFacade');
 
@@ -99,7 +99,7 @@ const ACTIONS = new Set(['reread', 'import', 'import_as_copy', 'discard']);
  */
 async function resolveNow(request) {
   const req = request && typeof request === 'object' ? request : {};
-  if (req.action === 'choose_generation' || req.action === 'detach') return resolveLocked(req);
+  if (req.action === 'choose_generation' || req.action === 'detach' || req.action === 'restore_key') return resolveLocked(req);
   if (!ACTIONS.has(req.action) || typeof req.kind !== 'string' || typeof req.reason !== 'string') return { ok: false, reason: 'bad_request' };
   let found;
   try {
@@ -149,6 +149,15 @@ async function resolveLocked(req) {
     });
     if (!yes) return { ok: false, reason: 'user_canceled' };
     result = await chooseGenerationNow(c.gen);
+  } else if (req.action === 'restore_key') {
+    // 원래 열쇠로 되돌리기(P3-24d) — 되면 프로그램이 곧바로 다시 시작한다(창을 다시 불러오지 않는다)
+    const yes = await confirm({
+      title: '원래 열쇠로 되돌리기',
+      message: '이 PC에 남겨 둔 열쇠 사본으로 되돌리고 프로그램을 다시 시작합니다.',
+      detail: '지금 설정 파일(Local State)은 사본으로 남깁니다. 다시 시작한 뒤에도 열리지 않으면 그 사본으로 되돌리고 잠긴 채로 둡니다.',
+    });
+    if (!yes) return { ok: false, reason: 'user_canceled' };
+    return restoreKeyNow();
   } else {
     const buttons = status.lockHasArchive ? ['취소', '이전 전 원본으로 다시 시작', '빈 저장소로 시작'] : ['취소', '새로 시작'];
     const { response } = await dialog.showMessageBox(win, {
