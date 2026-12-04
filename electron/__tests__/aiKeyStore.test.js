@@ -139,3 +139,24 @@ describe('평문 유지 모드 — settings.json의 기존 두 칸이 정본', (
     expect(keys.status()).toMatchObject({ unreadable: true, reason: 'settings_unreadable' });
   });
 });
+
+describe('평문 → 암호화 전환(#587 검토)', () => {
+  it('평문에서 정한 set · cleared 상태와 값을 이어받는다 — 옛 키 들이기가 덮거나 되살리지 않는다', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1, extra: (d) => fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ theme: 'dark', claudeApiKey: 'old-claude' })) });
+    const p = open({ cryptoRoundTrip: () => false });
+    expect(p.facade.mode).toBe('plain');
+    p.keys.set('gemini', 'new-gemini');
+    p.keys.clear('claude');
+    const e = open(); // 암호화를 쓸 수 있게 됐다 — 이전
+    expect(e.facade.mode).toBe('encrypted');
+    expect(fs.existsSync(secretsFile())).toBe(false);
+    expect(e.keys.status().keys).toEqual({ gemini: { state: 'set' }, claude: { state: 'cleared' } });
+    expect(e.keys.getKey('gemini')).toBe('new-gemini');
+    expect(e.keys.adoptLegacy({ gemini: 'old-local-gemini', claude: 'old-local-claude' }).adopted).toEqual([]);
+    expect(e.keys.getKey('gemini')).toBe('new-gemini');
+    expect(e.keys.getKey('claude')).toBeNull();
+    e.keys.set('claude', 'fresh-claude'); // 처음 쓸 때 이어받은 상태를 secrets.enc로
+    expect(e.keys.status().keys).toEqual({ gemini: { state: 'set' }, claude: { state: 'set' } });
+    expect(fs.readFileSync(secretsFile(), 'utf8')).not.toContain('new-gemini');
+  });
+});

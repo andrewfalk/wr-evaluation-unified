@@ -63,7 +63,9 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
 
   function readEncrypted() {
     const r = atomic.readStrict(file());
-    if (r.state === 'absent') return emptyDoc();
+    // 아직 없다 — 평문 모드에서 암호화로 넘어온 PC면 이전 때 복사된 settings.enc의 키 칸과 상태 칸을 원천으로 이어받는다
+    // (localStorage는 보지 않는다 — 7절). 평문에서 정한 set·cleared가 unset으로 돌아가지 않게(#587 검토)
+    if (r.state === 'absent') return docFromSettings();
     if (r.state !== 'ok') throw blocked('secrets_unreadable');
     const d = codec.decode(r.data);
     if (!d.ok) throw blocked('secrets_unreadable');
@@ -73,14 +75,18 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
     if (!doc) throw blocked('secrets_unreadable');
     return doc;
   }
-  function writeEncrypted(doc) {
+  function writeEncrypted(doc0) {
+    const doc = { v: 1, keys: Object.fromEntries(PROVIDERS.map((p) => [p, doc0.keys[p].state === 'set' ? { state: 'set', value: doc0.keys[p].value } : { state: doc0.keys[p].state }])) };
     atomic.ensureDir(state.paths.secureDir);
     atomic.writeAtomic(file(), codec.encodeText(JSON.stringify(doc)));
     if (JSON.stringify(readEncrypted()) !== JSON.stringify(doc)) throw blocked('verify_failed');
   }
 
-  /** 평문 모드: settings.json의 두 칸과 셸 전용 상태 칸 → 문서. 상태 칸이 없으면 unset(값이 있어도 — 아직 1회 정리 전) */
-  function readPlain() {
+  /**
+   * 설정 원본(평문 모드는 settings.json, 암호화 모드는 settings.enc)의 두 칸과 셸 전용 상태 칸 → 문서. 상태 칸이 없으면 unset(값이
+   * 있어도 — 아직 1회 정리 전)
+   */
+  function docFromSettings() {
     const s = getFacade().readSettingsRaw() ?? {};
     const st = s[STATE_FIELD] && typeof s[STATE_FIELD] === 'object' ? s[STATE_FIELD] : {};
     const doc = emptyDoc();
@@ -101,13 +107,13 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
       else if (doc.keys[p].state === 'cleared') delete next[KEY_FIELD[p]];
     }
     facade.writeSettingsRaw(next);
-    const back = readPlain();
+    const back = docFromSettings();
     for (const p of PROVIDERS) {
       if (back.keys[p].state !== doc.keys[p].state || (doc.keys[p].state === 'set' && back.keys[p].value !== doc.keys[p].value)) throw blocked('verify_failed');
     }
   }
 
-  const load = () => (mode() === 'encrypted' ? readEncrypted() : readPlain());
+  const load = () => (mode() === 'encrypted' ? readEncrypted() : docFromSettings());
   const save = (doc) => (mode() === 'encrypted' ? writeEncrypted(doc) : writePlain(doc));
   const statesOf = (doc) => Object.fromEntries(PROVIDERS.map((p) => [p, { state: doc.keys[p].state }]));
 
