@@ -217,6 +217,8 @@ describe('첫 실행 이전', () => {
     const r2 = boot(makeStoreEnv({ dataDir }), { startId: 'run-C' });
     expect(r2.facade.status().unresolved).toEqual([]);
     expect(legacyRels()).toEqual([]);
+    // 같은 사본으로 확정할 때도 그 항목의 재부팅 기록을 만든다(보관본 삭제의 근거가 될 수 있게)
+    expect(r2.facade.meta.durability['gen-1:saved/item-9']).toMatchObject({ confirmed: false });
   });
 
   it('다시 읽기 때 암호화본을 한 번 읽지 못해도 다음 시작에 다시 본다(새로 생긴 평문으로 굳지 않는다)', () => {

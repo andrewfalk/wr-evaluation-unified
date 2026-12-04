@@ -68,8 +68,9 @@ function createStoreFacade(opts) {
   const sk = (key) => `${scope()}:${key}`;
 
   // ── 상태 ────────────────────────────────────────────────────────────────
-  function persistMeta(next) { meta = next; state.writeMeta(meta); }
-  function persistPointer(next) { pointer = state.writePointer(next); return pointer; }
+  // 잠긴 저장소는 상태 파일을 쓰지 않는다(잠금을 가진 다른 프로세스의 최신 값을 옛 사본으로 덮지 않게) — 마지막 방어
+  function persistMeta(next) { if (mode === 'locked') throw blocked('locked'); meta = next; state.writeMeta(meta); }
+  function persistPointer(next) { if (mode === 'locked') throw blocked('locked'); pointer = state.writePointer(next); return pointer; }
 
   function unresolvedFor(kind, id) {
     return meta.unresolved.filter((u) => u.kind === kind && (u.id ?? null) === (id ?? null));
@@ -185,6 +186,7 @@ function createStoreFacade(opts) {
 
   /** 시작 때: 재부팅 확인 기록들을 관찰한다(세대·지연 삭제 묶음·교체본). */
   function observeDurability() {
+    if (mode === 'locked') return; // 잠기면 기록하지 않는다(다음 정상 시작이 관찰한다)
     const obs = { now: now(), uptimeMs: uptimeMs(), startId };
     const next = {};
     let changed = false;
@@ -740,7 +742,7 @@ function createStoreFacade(opts) {
 
     /** 화면이 복원된 설정으로 localStorage 사본을 맞췄다. */
     settingsResynced() {
-      if (!pointer?.pendingSettingsResync) return;
+      if (mode === 'locked' || !pointer?.pendingSettingsResync) return;
       persistPointer({ ...pointer, pendingSettingsResync: false });
     },
 

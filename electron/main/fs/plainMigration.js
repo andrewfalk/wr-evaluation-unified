@@ -318,6 +318,9 @@ function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, 
         const back = gen.read(src.kind, src.id ?? undefined);
         if (back.state !== 'ok' || back.text !== src.text) { retryMark(src); continue; } // 다음 시작에 다시(같은 사본이면 그때 확정)
         meta.durability[`${scope}:${key}`] = durabilityRecord({ now: now(), uptimeMs: uptimeMs() });
+      } else if (!meta.durability[`${scope}:${key}`]) {
+        // 앞선 다시 읽기가 쓴 같은 사본으로 확정한다 — 그 항목의 재부팅 기록이 없으면 지금부터 센다(보관본 삭제의 근거가 될 수 있게)
+        meta.durability[`${scope}:${key}`] = durabilityRecord({ now: now(), uptimeMs: uptimeMs() });
       }
       meta.verified[key] = src.sha256;
       reread.push(src.rel);

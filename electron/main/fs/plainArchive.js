@@ -33,7 +33,7 @@ function createPlainArchive({ atomic, fs = require('fs'), dataDir }) {
     if (r.state !== 'ok') return r;
     try {
       const m = JSON.parse(r.data.toString('utf8'));
-      if (!m || m.v !== MANIFEST_VERSION || typeof m.items !== 'object' || Array.isArray(m.items)) return { state: 'unreadable', reason: 'shape' };
+      if (!m || m.v !== MANIFEST_VERSION || m.items === null || typeof m.items !== 'object' || Array.isArray(m.items)) return { state: 'unreadable', reason: 'shape' };
       return { state: 'ok', manifest: m };
     } catch {
       return { state: 'unreadable', reason: 'json' };

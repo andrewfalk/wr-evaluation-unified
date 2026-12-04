@@ -976,6 +976,15 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
     expect(r.kept).toEqual(expect.arrayContaining([{ key: `plain-archive/run-${T0}/saved/item-1.json`, reason: 'unresolved' }]));
   });
 
+  it('보관 목록의 items가 객체가 아니면(null 등) 읽지 못하는 목록으로 다룬다 — 시작·삭제가 예외로 끊기지 않는다', () => {
+    const { env } = openStore('encrypted');
+    fs.writeFileSync(env.archive.manifestPath, '{"v":1,"items":null}\n');
+    expect(env.archive.readManifest()).toEqual({ state: 'unreadable', reason: 'shape' });
+    const g = boot(envOf()).facade;
+    expect(g.mode).toBe('encrypted');
+    expect(g.archiveMaintenance({ archive: env.archive, manual: true })).toMatchObject({ deleted: [], kept: [{ key: '*', reason: 'manifest_unreadable' }] });
+  });
+
   it('보관본 삭제: 알 수 없는 항목(store)이 미해결이면 아무것도 지우지 않는다', () => {
     const { env, f } = openStore('encrypted');
     f._addUnresolved([{ kind: 'store', id: null, reason: 'orphan_tmp', detail: 'x' }]);
@@ -1132,6 +1141,8 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
     for (const make of lockedBoots) {
       const before = tree(dataDir);
       const f = make().facade;
+      advance(H, { reboot: true }); // 재부팅 관찰이 기록을 실제로 바꿀 수 있는 때에 부른다
+      expect(f.meta.durability['gen-1:settings']?.confirmed).toBe(false);
       expect(f.mode).toBe('locked');
       const calls = [
         () => f.maintainPending(), () => f.archiveMaintenance({ archive: env.archive }), () => f.archiveMaintenance({ archive: env.archive, manual: true }),
