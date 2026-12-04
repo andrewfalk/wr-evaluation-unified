@@ -154,6 +154,17 @@ describe('store-save-named — 이름 붙여 저장을 한 연산으로', () => 
   });
 });
 
+describe('fs 채널 입력 검사(P3-24b 검토)', () => {
+  it('전체 저장에 배열이 아닌 값(null · 객체 · 인자 없음)을 주면 거부하고 목록을 그대로 둔다', async () => {
+    const h = await standalone();
+    await h.invoke('fs-save-all-patients', [[patient('p-1'), patient('p-2')]]);
+    for (const args of [[null], [{ not: 'array' }], []]) {
+      await expect(h.invoke('fs-save-all-patients', args), JSON.stringify(args)).rejects.toThrow(/array/);
+      expect((await h.invoke('fs-load-all-patients')).map((p) => p.id)).toEqual(['p-1', 'p-2']);
+    }
+  });
+});
+
 describe('저장소 상태 채널은 독립형 전용', () => {
   it('인트라넷 셸에는 등록되지 않는다', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-store-ipc-'));

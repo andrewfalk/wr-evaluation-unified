@@ -27,6 +27,8 @@ const DEFAULT_USERDATA_DIRNAME = 'wr-evaluation-unified';
 const KEY_WAIT_LIMIT_MS = 15_000;
 const KEY_WAIT_POLL_MS = 500;
 const BIG_PLAIN_BYTES = 20 * 1024 * 1024;
+const DPAPI_PREFIX = 'DPAPI';
+const GUIDE_PAINT_MS = 100;
 
 const GUIDE_TEXT = Object.freeze({
   key_wait: '처음 실행을 준비하고 있습니다. 잠시만 기다려 주세요.',
@@ -52,11 +54,18 @@ function makeStartId(now, pid) {
   return `run-${String(now).replace(/[^0-9]/g, '')}-${String(pid).replace(/[^0-9]/g, '')}`;
 }
 
-/** 디스크의 Local State에 열쇠 칸이 있는가(S0 1번 — 새 데이터 폴더는 약 10초 뒤에야 적힌다). 읽지 못하면 없음. */
+/**
+ * 디스크의 Local State에 열쇠 칸이 있는가(S0 1번 — 새 데이터 폴더는 약 10초 뒤에야 적힌다). 읽지 못하면 없음.
+ * 값이 DPAPI 형식(base64를 풀면 'DPAPI'로 시작하고 그 뒤에 보호된 열쇠가 있다)일 때만 있다고 본다 — 손상된 값이면 바탕 프로그램이
+ * 메모리에 새 열쇠를 만들고 나중에야 디스크에 적으므로(S0) 그때까지 기다린다(P3-24b 검토).
+ */
 function localStateKeyOnDisk(fs, userDataDir) {
   try {
     const j = JSON.parse(fs.readFileSync(path.join(userDataDir, 'Local State'), 'utf8'));
-    return typeof j?.os_crypt?.encrypted_key === 'string' && j.os_crypt.encrypted_key.length > 0;
+    const v = j?.os_crypt?.encrypted_key;
+    if (typeof v !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(v)) return false;
+    const raw = Buffer.from(v, 'base64');
+    return raw.length > DPAPI_PREFIX.length + 16 && raw.subarray(0, DPAPI_PREFIX.length).toString('latin1') === DPAPI_PREFIX;
   } catch {
     return false;
   }
@@ -95,7 +104,7 @@ function legacyPlainBytes(fs, dataDir) {
   }
 }
 
-/** 고정 문구 안내 창(preload·IPC 없음 — 저장소에 닿지 않는다). */
+/** 고정 문구 안내 창(preload·IPC 없음 — 저장소에 닿지 않는다). 페이지 로드가 끝나면 풀리는 약속을 함께 돌려준다. */
 function openGuideWindow(BrowserWindow, text) {
   const win = new BrowserWindow({
     width: 420,
@@ -108,8 +117,8 @@ function openGuideWindow(BrowserWindow, text) {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   const html = `<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;margin:24px;line-height:1.6">${text}</body>`;
-  win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-  return win;
+  const loaded = Promise.resolve(win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)).catch(() => {});
+  return { win, loaded };
 }
 
 /**
@@ -131,7 +140,7 @@ async function prepareStandaloneStore(deps) {
   const pid = deps.pid ?? process.pid;
   const isPidAlive = deps.isPidAlive ?? ((p) => { try { process.kill(p, 0); return true; } catch (e) { return e?.code === 'EPERM'; } });
   const guides = [];
-  const closeGuide = () => { for (const w of guides.splice(0)) { try { if (!w.isDestroyed()) w.close(); } catch { /* 이미 닫힘 */ } } };
+  const closeGuide = () => { for (const g of guides.splice(0)) { try { if (!g.win.isDestroyed()) g.win.close(); } catch { /* 이미 닫힘 */ } } };
   const { dataDir } = getDataPaths(app);
   const startId = makeStartId(now(), pid);
   const atomic = createAtomicFile({ fs });
@@ -163,12 +172,19 @@ async function prepareStandaloneStore(deps) {
       localStateKeyOnDisk: () => localStateKeyOnDisk(fs, app.getPath('userData')),
       isPidAlive, pid, startId, now, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs,
     };
-    if (legacyPlainBytes(fs, dataDir) >= BIG_PLAIN_BYTES && cryptoRoundTrip(safeStorage)) guides.push(openGuideWindow(BrowserWindow, GUIDE_TEXT.big_migration));
+    if (legacyPlainBytes(fs, dataDir) >= BIG_PLAIN_BYTES && cryptoRoundTrip(safeStorage)) {
+      // 동기 이전이 이벤트 루프를 묶기 전에 안내 페이지가 다 그려지게 기다린다(P3-24b 검토)
+      const g = openGuideWindow(BrowserWindow, GUIDE_TEXT.big_migration);
+      guides.push(g);
+      await g.loaded;
+      await sleep(GUIDE_PAINT_MS);
+    }
     let r = openStandaloneStore(ctx);
     if (r.status === 'await_key') {
       guides.push(openGuideWindow(BrowserWindow, GUIDE_TEXT.key_wait));
-      const until = now() + KEY_WAIT_LIMIT_MS;
-      while (r.status === 'await_key' && now() < until) {
+      // 상한은 단조 시간으로 잰다(벽시계가 바뀌어도 15초 — bootClock의 원천 ②, P3-24b 검토)
+      const until = clock.hrMs() + KEY_WAIT_LIMIT_MS;
+      while (r.status === 'await_key' && clock.hrMs() < until) {
         await sleep(KEY_WAIT_POLL_MS);
         r = openStandaloneStore(ctx);
       }

@@ -29,17 +29,20 @@ function fakeWindows() {
   }
   return { BrowserWindow: Win, opened };
 }
+/** DPAPI 형식(base64를 풀면 'DPAPI'로 시작)의 지어낸 열쇠 칸 값 — 실제 열쇠 아님 */
+const FAKE_DPAPI_KEY = Buffer.from(`DPAPI${'x'.repeat(40)}`).toString('base64');
 const writeLocalState = (userData) => {
   fs.mkdirSync(userData, { recursive: true });
-  fs.writeFileSync(path.join(userData, 'Local State'), JSON.stringify({ os_crypt: { encrypted_key: 'dGVzdC1rZXk=' } }));
+  fs.writeFileSync(path.join(userData, 'Local State'), JSON.stringify({ os_crypt: { encrypted_key: FAKE_DPAPI_KEY } }));
 };
 function deps(over = {}) {
   let t = Date.UTC(2026, 11, 4, 9, 0, 0);
+  let mono = 9 * 3600_000; // 원천 ② — 잠이 지나간 만큼 늘어난다
   return {
     safeStorage: createFakeSafeStorage(),
-    bootClock: { uptimeMs: () => 10 * 3600_000, hrMs: () => 9 * 3600_000 },
+    bootClock: { uptimeMs: () => 10 * 3600_000, hrMs: () => mono },
     now: () => t,
-    sleep: async (ms) => { t += ms; },
+    sleep: async (ms) => { t += ms; mono += ms; },
     pid: 4242,
     isPidAlive: () => false,
     ...over,
@@ -77,6 +80,33 @@ describe('열쇠가 디스크에 적힌 뒤에만(3절 — 멈춤 ①)', () => {
     expect(runtime.localStateKeyOnDisk(fs, ud)).toBe(false);
     writeLocalState(ud);
     expect(runtime.localStateKeyOnDisk(fs, ud)).toBe(true);
+  });
+
+  it('열쇠 칸이 DPAPI 형식이 아니면(손상된 문자열·다른 값·너무 짧음) 적힌 것으로 보지 않는다 — 바탕 프로그램이 새 열쇠를 쓰기를 기다린다', () => {
+    const ud = path.join(tmp, 'ud2');
+    fs.mkdirSync(ud);
+    for (const bad of ['broken', Buffer.from('not-dpapi-value-here').toString('base64'), Buffer.from('DPAPI').toString('base64'), '***']) {
+      fs.writeFileSync(path.join(ud, 'Local State'), JSON.stringify({ os_crypt: { encrypted_key: bad } }));
+      expect(runtime.localStateKeyOnDisk(fs, ud), bad).toBe(false);
+    }
+  });
+
+  it('대기 상한은 단조 시간으로 잰다 — 기다리는 사이 벽시계가 뒤로 가도 15초 안에 끝난다', async () => {
+    const app = fakeApp();
+    const { BrowserWindow } = fakeWindows();
+    const d = deps();
+    let sleeps = 0;
+    let wall = d.now();
+    const mono0 = d.bootClock.hrMs();
+    let mono = mono0;
+    const r = await runtime.prepareStandaloneStore({
+      app, BrowserWindow, ...d,
+      now: () => wall,
+      bootClock: { uptimeMs: () => 10 * 3600_000, hrMs: () => mono },
+      sleep: async (ms) => { sleeps += 1; if (sleeps > 200) throw new Error('끝나지 않는다'); mono += ms; wall -= 3600_000; },
+    });
+    expect(r.action).toBe('plain_this_run');
+    expect(mono - mono0).toBeLessThanOrEqual(runtime.KEY_WAIT_LIMIT_MS + 1000);
   });
 
   it('열쇠가 아직 없으면 고정 문구 안내 창을 띄우고 기다린다 — 나타나면 암호화 저장소로 연다', async () => {
@@ -117,7 +147,16 @@ describe('이전 안내 창(4절 — 평문 합계 20 MB 이상)', () => {
     writeLegacyFixture(dataDir, { items: 1 });
     fs.writeFileSync(path.join(dataDir, 'saved', 'big-1.json'), JSON.stringify({ id: 'big-1', blob: 'x'.repeat(runtime.BIG_PLAIN_BYTES) }));
     const { BrowserWindow, opened } = fakeWindows();
-    const r = await runtime.prepareStandaloneStore({ app, BrowserWindow, ...deps() });
+    // 안내 페이지가 다 그려진 뒤에 이전을 시작한다 — 페이지 로드가 끝나는 순간에 저장소가 아직 손대지 않았어야 한다
+    let storeTouchedBeforeShown = null;
+    class SlowWin extends BrowserWindow {
+      loadURL(u) {
+        super.loadURL(u);
+        return new Promise((resolve) => setTimeout(() => { storeTouchedBeforeShown = fs.existsSync(path.join(dataDir, 'store-pointer.json')); resolve(); }, 30));
+      }
+    }
+    const r = await runtime.prepareStandaloneStore({ app, BrowserWindow: SlowWin, ...deps() });
+    expect(storeTouchedBeforeShown).toBe(false);
     expect(opened).toHaveLength(1);
     expect(decodeURIComponent(opened[0].url)).toContain(runtime.GUIDE_TEXT.big_migration);
     expect(runtime.storeStatus().mode).toBe('encrypted');

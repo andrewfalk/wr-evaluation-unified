@@ -23,7 +23,11 @@ function registerFsIpc(ipc) {
   ipc.handle('fs-load-patient', async (_e, id) => withStore((s) => s.loadPatient(id)));
   ipc.handle('fs-save-patient', async (_e, patient) => withStore((s) => { s.savePatient(patient); }));
   ipc.handle('fs-delete-patient', async (_e, id) => withStore((s) => { s.deletePatient(id); }));
-  ipc.handle('fs-save-all-patients', async (_e, patients) => withStore((s) => { s.saveAllPatients(Array.isArray(patients) ? patients : []); }));
+  ipc.handle('fs-save-all-patients', async (_e, patients) => withStore((s) => {
+    // 배열이 아닌 입력은 거부한다 — 빈 목록 저장으로 바꾸면 기존 환자가 목록에서 모두 빠진다(P3-24b 검토)
+    if (!Array.isArray(patients)) throw new Error('store: patients must be an array');
+    s.saveAllPatients(patients);
+  }));
 
   // 저장 항목 (savedItems)
   ipc.handle('fs-load-items', async () => withStore((s) => s.loadItems()));
