@@ -51,6 +51,7 @@ const CHANNEL_TARGETS = Object.freeze({
   'ai-key-set': 'standalone',
   'ai-key-clear': 'standalone',
   'ai-key-adopt-legacy': 'standalone',
+  'ai-key-reset': 'standalone',
   // 독립형 백업(REFACTORING_ROADMAP Phase 3 P3-27b)
   'backup-export': 'standalone',
   'backup-prompt-dismiss': 'standalone',
@@ -61,6 +62,7 @@ const CHANNEL_TARGETS = Object.freeze({
   'backup-generations': 'standalone',
   'backup-generation-discard': 'standalone',
   'backup-recover-item': 'standalone',
+  'backup-previous-discard': 'standalone',
   // 인트라넷 전용
   'set-access-token': 'intranet',
   'set-has-unsaved-draft': 'intranet',

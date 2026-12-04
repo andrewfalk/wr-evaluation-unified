@@ -1130,6 +1130,31 @@ function createStoreFacade(opts) {
       switchTo({ gen: pointer.prevGen, prevGen: pointer.gen, retired: [...pointer.retired] });
     },
 
+    /**
+     * 직전 상태 바로 지우기(사용자 결정 B — 설정 화면에서, 사용자가 확인한 뒤). 지금 세대가 온전할 때만(잠김 아님 · 미해결 없음 · 전체 검증
+     * 통과 — 8절 "직전 세대의 정리"). 재부팅 확인 전이어도 사용자가 확인했으므로 지운다. 순서: 포인터에서 내려놓기(retired로) → 폴더 지우기 →
+     * retired에서 빼기. 중간에 끊기면 내려놓은 채 남아 다음 시작의 정리(cleanupRetired)가 같은 확인 뒤 지운다.
+     */
+    discardPrevious(expectedGen) {
+      requireEncryptedOpen();
+      if (gate !== 'open' || reloadPending) throw blocked('write_gate');
+      if (pointer.prevGen === null) throw blocked('no_previous');
+      // 사용자가 확인한 그 세대만 — 확인 창을 기다리는 사이 되돌리기 등으로 직전 자리가 바뀌었으면 지우지 않는다
+      if (!Number.isInteger(expectedGen) || pointer.prevGen !== expectedGen) throw blocked('previous_changed');
+      if (!currentIntact()) throw blocked('current_not_intact');
+      const n = pointer.prevGen;
+      persistPointer({ ...pointer, prevGen: null, prevGenAt: null, retired: [...pointer.retired.filter((x) => x !== n), n] });
+      try {
+        fs.rmSync(state.paths.genDir(n), { recursive: true, force: true });
+      } catch (err) {
+        retiredThisRun.add(n); // 이번 실행에서는 다시 손대지 않는다 — 다음 시작의 정리가 지운다
+        throw err;
+      }
+      persistPointer({ ...pointer, retired: pointer.retired.filter((x) => x !== n) });
+      if (meta.prevGenRetire?.gen === n) persistMeta({ ...meta, prevGenRetire: null });
+      return n;
+    },
+
     /** 화면이 복원된 설정으로 localStorage 사본을 맞췄다. */
     settingsResynced() {
       if (mode === 'locked' || !pointer?.pendingSettingsResync) return;

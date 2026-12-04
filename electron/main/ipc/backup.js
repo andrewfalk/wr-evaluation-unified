@@ -17,6 +17,7 @@
 // backup-generations — 적용되지 않은 세대(앞선 실행이 남긴 준비분 · 복구 원천)의 목록(P3-27b-3). 준비분은 backup-import-apply로 연다.
 // backup-generation-discard { gen } — 적용되지 않은 세대를 지운다(셸 확인 창 — 취소가 기본).
 // backup-recover-item { gen, kind, id } — 복구 원천의 항목 하나를 지금 데이터에 새 저장 목록으로 더한다(있는 것을 바꾸지 않는다).
+// backup-previous-discard — 직전 상태 바로 지우기(사용자 결정 B, 셸 확인 창 — 지금 세대가 온전할 때만).
 const fsReal = require('fs');
 const path = require('path');
 const { app, dialog } = require('electron');
@@ -319,6 +320,22 @@ function recoverItem(request, deps = {}) {
   return r;
 }
 
+/**
+ * 직전 상태 바로 지우기 — 셸 확인 창을 거친다.
+ * @param {{ confirmDiscard: (info: { at: string|null }) => Promise<boolean>, getMainWindow?: () => object|null }} deps
+ */
+async function discardPreviousNow(deps) {
+  const st = guarded(() => ({ ok: true, status: getStoreFacade().status() }));
+  if (!st.ok) return st;
+  if (st.status.mode === 'locked') return { ok: false, reason: 'locked' };
+  if (!st.status.previous) return { ok: false, reason: 'no_previous' };
+  const expected = st.status.previous.gen; // 확인 창에 보인 그 세대(창을 기다리는 사이 바뀌면 저장소가 거부한다)
+  if (!(await deps.confirmDiscard({ at: st.status.previous.at ?? null }))) return { ok: false, reason: 'user_canceled' };
+  const r = guarded(() => ({ ok: true, gen: getStoreFacade().gens.discardPrevious(expected) }));
+  notifyStatusIfChanged(deps.getMainWindow ?? (() => null));
+  return r;
+}
+
 const mainWin = () => (state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null);
 
 /** @param {{ handle: Function }} ipc  등록 관문(createIpc) */
@@ -366,6 +383,18 @@ function registerBackupIpc(ipc) {
     },
   }));
   ipc.handle('backup-recover-item', async (_e, request) => recoverItem(request, { getMainWindow: mainWin }));
+  ipc.handle('backup-previous-discard', async () => discardPreviousNow({
+    getMainWindow: mainWin,
+    confirmDiscard: async () => {
+      const { response } = await dialog.showMessageBox(mainWin(), {
+        type: 'warning', buttons: ['취소', '지우기'], defaultId: 0, cancelId: 0,
+        title: '직전 상태 지우기',
+        message: '되돌리기용으로 보관한 직전 상태를 지웁니다.',
+        detail: '지운 뒤에는 되돌릴 수 없습니다. 지금 쓰는 데이터는 그대로입니다.',
+      });
+      return response === 1;
+    },
+  }));
   ipc.handle('backup-prompt-dismiss', async () => {
     try {
       withStore((s) => s.dismissBackupPrompt());
@@ -378,4 +407,4 @@ function registerBackupIpc(ipc) {
   });
 }
 
-module.exports = { registerBackupIpc, exportBackup, prepareImport, applyImport, revertNow, discardImport, discardGeneration, recoverItem, realPathLoose, isInside };
+module.exports = { registerBackupIpc, exportBackup, prepareImport, applyImport, revertNow, discardImport, discardGeneration, recoverItem, discardPreviousNow, realPathLoose, isInside };

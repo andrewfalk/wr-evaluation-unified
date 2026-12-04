@@ -23,6 +23,7 @@
   "standalone": {
     "aiKeyAdoptLegacy": "invoke",
     "aiKeyClear": "invoke",
+    "aiKeyReset": "invoke",
     "aiKeySet": "invoke",
     "aiKeyStatus": "invoke",
     "analyzeAI": "invoke",
@@ -32,6 +33,7 @@
     "backupImportApply": "invoke",
     "backupImportDiscard": "invoke",
     "backupImportPrepare": "invoke",
+    "backupPreviousDiscard": "invoke",
     "backupPromptDismiss": "invoke",
     "backupRecoverItem": "invoke",
     "backupRevert": "invoke",

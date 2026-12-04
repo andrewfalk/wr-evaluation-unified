@@ -151,6 +151,24 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
   }
 
   return {
+    /**
+     * 키 저장소를 읽지 못할 때(secrets_missing — 한 번 만든 secrets.enc가 사라짐 · secrets_unreadable — 풀리지 않음) 비우고 다시 시작한다
+     * (P3-25b-2 넘김 — 사용자가 셸 확인 창에서 고른 뒤). 읽지 못한 파일은 지우지 않고 옆으로 옮긴다. 두 키는 unset이 된다 — 다시 입력한다.
+     * 읽히는 저장소는 건드리지 않는다(not_unreadable). 암호화 모드에서만.
+     */
+    resetUnreadable(now = Date.now()) {
+      if (mode() !== 'encrypted') throw blocked('not_encrypted');
+      try {
+        readEncrypted();
+        throw blocked('not_unreadable');
+      } catch (err) {
+        if (err?.code !== 'STORE_BLOCKED' || (err.blockCode !== 'secrets_missing' && err.blockCode !== 'secrets_unreadable')) throw err;
+      }
+      if (atomic.readStrict(file()).state !== 'absent') atomic.moveAside(file(), path.join(state.paths.secureDir, `${SECRETS_FILE}.unreadable-${now}`));
+      writeEncrypted(emptyDoc());
+      startDurability(PROVIDERS);
+      return { ok: true };
+    },
     /** 저장됨 여부만(값은 내주지 않는다). 잠겼으면 available:false, 읽지 못하면 unreadable(빈 키로 숨기지 않는다) */
     status() {
       const m = getFacade().mode;
