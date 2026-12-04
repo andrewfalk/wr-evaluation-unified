@@ -201,3 +201,19 @@ describe('#589 검토', () => {
     expect(env.openGen(1).read('settings').value).toMatchObject({ geminiApiKey: 'file-gemini' });
   });
 });
+
+describe('#600 검토 — 표식 전에 끊긴 첫 쓰기 뒤의 정리', () => {
+  it('secrets.enc는 있는데 표식이 없으면 사본을 지우기 전에 표식을 확정한다 — 그 뒤 secrets.enc가 사라지면 secrets_missing', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1, extra: legacySettings() });
+    const { env, keys } = open();
+    keys.adoptLegacy({}); // secrets.enc를 만든다(표식 포함)
+    const markerPath = path.join(dataDir, 'secure', 'secrets.established');
+    fs.rmSync(markerPath); // 표식 쓰기 직전에 끊긴 상태
+    expect(keys.runCleanup()).toMatchObject({ done: true, settings: true });
+    expect(fs.existsSync(markerPath)).toBe(true);
+    fs.rmSync(path.join(dataDir, 'secure', 'secrets.enc'));
+    expect(keys.status()).toMatchObject({ unreadable: true, reason: 'secrets_missing' });
+    expect(keys.secretsReadable()).toBe(false);
+    void env;
+  });
+});

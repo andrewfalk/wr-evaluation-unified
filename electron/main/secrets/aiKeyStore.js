@@ -86,7 +86,11 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
     atomic.writeAtomic(file(), codec.encodeText(JSON.stringify(doc)));
     if (JSON.stringify(readEncrypted()) !== JSON.stringify(doc)) throw blocked('verify_failed');
     // 표식은 파일을 쓰고 되읽어 확인한 뒤에(U5): 먼저 쓰면 한 번의 쓰기 실패가 "만든 뒤 사라짐"(secrets_missing)으로 굳는다. 키 사본
-    // 정리(runCleanup)는 이 함수가 끝난 뒤에만 하므로, 표식 전에 끊겨도 지워진 사본은 없다
+    // 정리(runCleanup)는 표식을 확인한 뒤에만 사본을 지운다(아래 ensureMarker — 표식 전에 끊겨도 지워진 사본은 없다)
+    ensureMarker();
+  }
+  /** 표식(키 저장소를 한 번 만들었음) — 없으면 쓴다. secrets.enc가 읽힌 뒤에만 부른다 */
+  function ensureMarker() {
     if (!established()) atomic.writeAtomic(marker(), `${JSON.stringify({ v: 1 })}\n`);
   }
 
@@ -263,6 +267,9 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
         // 설정 파일 기준 정리: unset인데 설정 파일에 아직 값이 있으면(1회 정리 전) 하지 않는다
         if (!PROVIDERS.every((p) => doc.keys[p].state !== 'unset' || !validKey(files[p]))) return { done: false, reason: 'not_settled' };
         if (!written) writeEncrypted(doc); // 이어받은 상태를 secrets.enc로 확정한 뒤에만 settings.enc의 상태 칸을 지운다
+        // secrets.enc는 있는데 표식이 없으면(첫 쓰기 뒤 표식 전에 끊김) 사본을 지우기 전에 표식을 확정한다 — 그 뒤 secrets.enc가 사라지면
+        // 빈 문서로 다시 만들지 않고 secrets_missing으로 막힌다(#600 검토). doc은 방금 secrets.enc에서 읽은 것이다
+        else ensureMarker();
         const f = getFacade();
         // 떼어 둔 폴더의 키 칸은 그 업체의 키가 지금 정해졌거나 사용자가 지운 것만 지운다(U5 — 그 사본이 유일할 수 있다)
         const settledProviders = PROVIDERS.filter((p) => doc.keys[p].state === 'set' || doc.keys[p].state === 'cleared');

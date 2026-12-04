@@ -154,6 +154,28 @@ describe('평문(암호화 이력이 전혀 없을 때만)', () => {
     fs.writeFileSync(metaPath, JSON.stringify({ ...meta, unresolved: [{ kind: 'saved', id: 'item-1', reason: 'source_unreadable' }] }));
     expect(read()).toMatchObject(blockedWith('store_unresolved'));
   });
+
+  it('#600 검토: 독립형이 남긴 미해결 기록도 올릴 것에 닿는 것만 막는다 — 설정 · 목록 밖 환자의 기록은 막지 않는다', async () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1 });
+    await prepareStandalone(createFakeSafeStorage({ available: () => false }));
+    const metaPath = path.join(dataDir, 'store-meta.json');
+    const meta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : defaultMeta();
+    const withUnresolved = (unresolved) => fs.writeFileSync(metaPath, JSON.stringify({ ...meta, unresolved }));
+    const noCrypto = { safeStorage: createFakeSafeStorage({ available: () => false }) };
+    withUnresolved([
+      { kind: 'settings', id: null, reason: 'source_unreadable' },
+      { kind: 'patients', id: 'ghost', reason: 'source_unreadable' },
+      { kind: 'patients', id: null, reason: 'bad_name', detail: 'a b.json' },
+      { kind: 'store', id: null, reason: 'orphan_tmp', detail: 'settings.json.1-2-3.tmp' },
+    ]);
+    expect(read(noCrypto)).toMatchObject({ storeFormat: 'plain', summary: { savedItemCount: 1, indexedPatientCount: 1 } });
+    withUnresolved([{ kind: 'patients', id: 'p-1', reason: 'source_unreadable' }]);
+    expect(read(noCrypto)).toMatchObject({ ...blockedWith('store_unresolved'), items: [{ kind: 'patients', id: 'p-1' }] });
+    withUnresolved([{ kind: 'patients', id: null, reason: 'orphan_tmp', detail: 'p-1.json.1-2-3.tmp' }]);
+    expect(read(noCrypto)).toMatchObject(blockedWith('store_unresolved'));
+    withUnresolved([{ kind: 'autosave', id: null, reason: 'source_unreadable' }]);
+    expect(read(noCrypto)).toMatchObject(blockedWith('store_unresolved'));
+  });
 });
 
 describe('암호화(정본 전환 committed · done)', () => {

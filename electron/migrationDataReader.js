@@ -134,6 +134,24 @@ function pendingUploadTemps({ atomic, rootDir, indexIds }) {
   return out;
 }
 
+/**
+ * 미해결 기록 가운데 올릴 것에 닿는 것(평문 분기 — #600 검토): 설정 · 설정의 임시 파일 · 목록 밖 환자(와 그 파일 이름의 기록)는 뺀다.
+ * 환자 폴더 목록 오류는 목록이 환자를 가리킬 때만. 그 밖(저장 목록 · 목록 · 자동저장 · 프리셋 · 데이터 폴더 · 옛 브라우저 데이터)은 그대로 막는다.
+ */
+function uploadScopedUnresolved(list, indexIds) {
+  const ids = new Set(indexIds.map((id) => id.toLowerCase()));
+  const target = (d) => { const s = String(d ?? ''); const m = TMP_PATTERN.exec(s); return (m ? m[1] : s).toLowerCase(); };
+  return list.filter((u) => {
+    if (u.kind === 'settings') return false;
+    if (u.kind === 'store') return target(u.detail) !== 'settings.json';
+    if (u.kind !== 'patients') return true;
+    if (u.id) return ids.has(String(u.id).toLowerCase());
+    if (String(u.detail ?? '').startsWith('list:')) return ids.size > 0;
+    const t = target(u.detail);
+    return [...ids].some((id) => `${id}.json` === t);
+  });
+}
+
 /** 전체 검증(secureStore.verifyAll) — 읽지 못한 항목 · 규칙에 안 맞는 이름 · 목록을 읽지 못한 폴더가 하나라도 있으면 그 목록. */
 function verifyProblems(backend, unreadableReason) {
   const v = backend.verifyAll();
@@ -178,16 +196,18 @@ function readMigrationSnapshot({ dataDir, safeStorage, fs = fsReal, pid = proces
   if (d.action === 'plain' || d.action === 'migrate') {
     // 평문 분기는 암호화 이력이 전혀 없을 때만 — 이전 중(포인터 migrating · 세대 폴더가 있음)이면 막는다
     if (pointer?.phase === 'migrating' || gensRead.gens.length > 0) return blockedResult('store_migrating');
-    if (meta.unresolved.length) return blockedResult('store_unresolved', meta.unresolved);
     // 막는 것은 올릴 것뿐(U1): 저장 목록(이름 규칙 밖 파일 포함) · 목록 · 목록이 가리키는 환자 · 자동저장 · 프리셋을 읽지 못하거나,
     // 목록이 가리키는 환자가 없거나, 그것들의 남은 임시 파일이 있을 때. 목록 밖 환자 · 설정은 보내지 않으므로 보지 않는다(일부만
     // 올라가는 것이 아니다). 판정은 이관 스냅샷(storeFacade.migrationSnapshot)이 한다
     const plain = createPlainStore({ atomic, dataDir });
-    const facade = createStoreFacade({ state, atomic, fs, mode: 'plain', backend: plain, pointer, meta, now: () => Date.now(), uptimeMs: () => 0, hrMs: () => 0, startId: 'migration-reader' });
+    const ir = plain.read('index');
+    const indexIds = ir.state === 'ok' && Array.isArray(ir.value) ? ir.value.map((m) => m?.id).filter((id) => typeof id === 'string') : [];
+    // 독립형(평문 유지 모드)이 남긴 미해결 기록도 올릴 것에 닿는 것만 막는다(#600 검토 — 설정 · 목록 밖 환자의 기록은 막지 않는다)
+    const scopedUnresolved = uploadScopedUnresolved(meta.unresolved, indexIds);
+    if (scopedUnresolved.length) return blockedResult('store_unresolved', scopedUnresolved);
+    const facade = createStoreFacade({ state, atomic, fs, mode: 'plain', backend: plain, pointer, meta: { ...meta, unresolved: [] }, now: () => Date.now(), uptimeMs: () => 0, hrMs: () => 0, startId: 'migration-reader' });
     const snap = facade.migrationSnapshot();
     if (snap.blocked) return blockedResult(snap.reason, snap.items);
-    const ir = plain.read('index');
-    const indexIds = ir.state === 'ok' && Array.isArray(ir.value) ? ir.value.map((m) => m.id) : [];
     const temps = pendingUploadTemps({ atomic, rootDir: dataDir, indexIds });
     if (temps.length) return blockedResult('store_unresolved', temps);
     return { ...snap, storeFormat: 'plain' };
