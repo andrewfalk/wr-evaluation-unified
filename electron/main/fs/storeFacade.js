@@ -1,0 +1,1113 @@
+'use strict';
+// electron/main/fs/storeFacade.js — 독립형 저장소의 상태 기계·쓰기 관문·16채널 연산·세대 전환(REFACTORING_ROADMAP Phase 3 P3-23d)
+//
+// 두 백엔드(secureStore 세대 · plainStore) 위에서 같은 규칙을 쓴다. 아직 어디에도 연결하지 않는다(원칙 6). 모든 연산은 동기(원칙 3).
+//   - 잠김(locked): 읽기도 거부한다(빈 데이터로 열지 않는다) — Error('STORE_BLOCKED:locked')
+//   - 미해결: 읽기는 허용(읽지 못한 항목은 빼고 상태로 알린다), 쓰기는 그 항목과 그 목록 단위로 거부(5절 표 · 해석 ②)
+//   - 쓰기 관문: 세대 전환·설정 맞추기 대기 중에는 모든 쓰기를 거부(STORE_BLOCKED:write_gate)
+//   - 옛 사본은 지우지 않는다: 지연 삭제함 묶음(pending-delete\<묶음>\)으로 옮기고, 묶음 기록(BATCH.json)에 옮긴 시각·가동 시간과
+//     대신한 새 사본을 적는다. 비우기는 "옮긴 지 하루 + 재부팅 확인 + 대신한 새 사본이 지금 읽힘"일 때만(원칙 4)
+//   - 세대를 바꾸는 길은 하나(8절): 쓰기 관문을 닫고 → 포인터 한 번(pendingSettingsResync 포함) → ACTIVE → 설정 맞추기 →
+//     다시 불러온 뒤에만 연다
+const path = require('path');
+const crypto = require('crypto');
+const { validId } = require('./secureStore');
+const { classifyGens, durabilityRecord, observeReboot, defaultPointer, ACTIVE_FILE, PREPARED_FILE } = require('./storeState');
+const { mergeUnresolved, itemKey } = require('./plainMigration');
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const BATCH_FILE = 'BATCH.json';
+/** 지연 삭제 묶음 기록의 항목 이유 — 이 밖의 값은 손대지 않는다 */
+const KNOWN_WHY = new Set(['replaced', 'user_deleted', 'cleared']);
+const isContainer = (v) => v !== null && typeof v === 'object';
+
+function blocked(code) {
+  const err = new Error(`STORE_BLOCKED:${code}`);
+  err.code = 'STORE_BLOCKED';
+  err.blockCode = code;
+  return err;
+}
+
+/** 저장 목록 정렬 — 지금 fs-load-items와 같다(savedAt 내림차순, localeCompare). */
+const sortItems = (items) => items.sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+const indexMeta = (p) => ({ id: p.id, name: p.data?.shared?.name || '', createdAt: p.createdAt || '', updatedAt: p.updatedAt || '' });
+
+/** 같은 내용인가 — JSON 글자로 비교(키 순서까지 같아야 같다고 본다: 다르면 덮지 않는 쪽으로 틀린다). */
+const sameContent = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * @param {{
+ *   mode: 'encrypted' | 'plain' | 'locked', lockedReason?: string,
+ *   backend?: object,                               지금 정본의 백엔드(잠김이면 없음)
+ *   state: ReturnType<import('./storeState').createStoreState>,
+ *   pointer: object|null, meta: object,
+ *   atomic: object, fs: typeof import('fs'),
+ *   openGen?: (n: number) => object,                암호화 세대 백엔드 만들기
+ *   now: () => number, uptimeMs: () => number, startId: string,
+ *   randomHex?: () => string,
+ * }} opts
+ */
+function createStoreFacade(opts) {
+  const { state, atomic, fs, openGen, now, uptimeMs, startId } = opts;
+  const randomHex = opts.randomHex ?? (() => crypto.randomBytes(4).toString('hex'));
+  let mode = opts.mode;
+  let lockedReason = opts.lockedReason ?? null;
+  let backend = opts.backend ?? null;
+  let pointer = opts.pointer;
+  let meta = opts.meta;
+  let gate = pointer?.pendingSettingsResync ? 'closed' : 'open';
+  let reloadPending = false;
+  const createdThisRun = new Set();
+  const retiredThisRun = new Set();
+
+  // 지연 삭제함은 세대마다(그 세대 폴더 안) — 묶음의 교체본 확인·되살리기가 그 묶음이 속한 세대에서만 일어난다
+  // (가져온 세대에 옛 세대의 사본이 섞이지 않게). 평문 모드는 wr-eval-data\pending-delete\.
+  const pendingRoot = () => (mode === 'plain' ? state.paths.plainPendingDir : path.join(state.paths.genDir(pointer.gen), 'pending-delete'));
+  const unreadableReason = () => (mode === 'plain' ? 'source_unreadable' : 'enc_unreadable');
+  // 교체 사슬·사용자 지움·항목의 재부팅 확인 기록은 정본 범위(세대 또는 평문)마다 — 다른 세대의 기록이 이 세대의 삭제·되살리기
+  // 근거가 되지 않게. 키 = '<범위>:<kind/id>'
+  const scope = () => (mode === 'plain' ? 'plain' : `gen-${pointer.gen}`);
+  const sk = (key) => `${scope()}:${key}`;
+
+  // ── 상태 ────────────────────────────────────────────────────────────────
+  // 잠긴 저장소는 상태 파일을 쓰지 않는다(잠금을 가진 다른 프로세스의 최신 값을 옛 사본으로 덮지 않게) — 마지막 방어
+  function persistMeta(next) { if (mode === 'locked') throw blocked('locked'); meta = next; state.writeMeta(meta); }
+  function persistPointer(next) { if (mode === 'locked') throw blocked('locked'); pointer = state.writePointer(next); return pointer; }
+
+  function unresolvedFor(kind, id) {
+    return meta.unresolved.filter((u) => u.kind === kind && (u.id ?? null) === (id ?? null));
+  }
+  function isUnresolved(kind, id) { return unresolvedFor(kind, id).length > 0; }
+  /** 지우는 일을 막는 미해결이 있는가 — 그 항목 · 그 종류 전체(id 없음 — 목록 오류 등) · 알 수 없는 항목(store). */
+  function blocksDeletion(kind, id) {
+    return meta.unresolved.some((u) => u.kind === 'store' || (u.kind === kind && ((u.id ?? null) === null || u.id === (id ?? null))));
+  }
+  function addUnresolved(entries) {
+    const next = mergeUnresolved(meta.unresolved, entries);
+    if (next.length !== meta.unresolved.length) persistMeta({ ...meta, unresolved: next });
+  }
+
+  function assertReadable() {
+    if (mode === 'locked') throw blocked('locked');
+  }
+  /** 쓰기 거부 판정 — 맨 앞에서 한 번. targets: [kind, id] 쌍 */
+  function assertWritable(targets) {
+    if (mode === 'locked') throw blocked('locked');
+    if (gate !== 'open') throw blocked('write_gate');
+    for (const [kind, id] of targets) if (isUnresolved(kind, id)) throw blocked('unresolved');
+  }
+
+  /** 읽기 — 읽지 못한 항목은 미해결로 올리고 null. */
+  function readValue(kind, id) {
+    const r = backend.read(kind, id);
+    if (r.state === 'ok') return r.value;
+    if (r.state === 'unreadable') addUnresolved([{ kind, id: id ?? null, reason: unreadableReason(), detail: r.reason }]);
+    return null;
+  }
+
+  /** 삭제 근거로 쓰일 수 있는 항목(이전한 원본이 있거나 교체 사슬에 든 것)인가 — 그 항목의 재부팅 확인 기록을 다룬다. */
+  function tracksDurability(key) {
+    const prefix = `${scope()}:`;
+    return !!(meta.durability[sk(key)] || (scope() === 'gen-1' && meta.verified[key])
+      || Object.entries(meta.replacements).some(([k, v]) => k.startsWith(prefix) && v === key));
+  }
+
+  function writeValue(kind, id, value) {
+    if (!isContainer(value)) throw new Error('store: value must be an object or array');
+    const key = itemKey(kind, id ?? null);
+    const stale = meta.userDeleted[sk(key)] !== undefined || meta.replacements[sk(key)] !== undefined;
+    if (tracksDurability(key) || stale) {
+      // 덮어쓰기 전에 재부팅 확인 기록을 새로 시작하고, 이 id의 옛 "지움"·"바뀜" 기록을 지운다 — 쓰다 끊겨도 옛 기록이 새 파일이나
+      // 다시 쓴 같은 id의 삭제 근거가 되지 않게(원칙 4)
+      const { [sk(key)]: _d, ...userDeleted } = meta.userDeleted;
+      const { [sk(key)]: _r, ...replacements } = meta.replacements;
+      persistMeta({ ...meta, userDeleted, replacements, durability: { ...meta.durability, [sk(key)]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+    }
+    return backend.write(kind, id, value);
+  }
+
+  // ── 지연 삭제함 묶음(원칙 4) ─────────────────────────────────────────────
+  /**
+   * 옛 사본들을 한 묶음으로 옮긴다. 묶음 기록을 먼저 쓰고 옮긴다(옮기다 끊겨도 기록이 있다).
+   * @param {Array<{ kind: string, id?: string, why: 'replaced'|'user_deleted'|'cleared', replacedBy?: string }>} moves
+   */
+  function moveToPendingBatch(moves) {
+    const present = moves.filter((m) => backend.read(m.kind, m.id).state !== 'absent');
+    if (present.length === 0) return null;
+    const t = now();
+    const name = `${t}-${randomHex()}`;
+    const dir = path.join(pendingRoot(), name);
+    atomic.ensureDir(dir);
+    atomic.writeAtomic(path.join(dir, BATCH_FILE), `${JSON.stringify({
+      v: 1, movedAt: t, uptimeAt: uptimeMs(),
+      items: present.map((m) => ({ kind: m.kind, id: m.id ?? null, why: m.why, replacedBy: m.replacedBy ?? null })),
+    })}\n`);
+    // 재부팅 확인의 출발점 — 묶음을 만든 순간(그 직전에 새 사본을 썼다)
+    persistMeta({ ...meta, durability: { ...meta.durability, [`pending/${scope()}/${name}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) } });
+    for (const m of present) backend.moveToPending(m.kind, m.id, dir);
+    return { name, moved: present };
+  }
+
+  /** 교체 사슬의 끝(그 끝이 사용자가 지운 것인지·지금 읽히는지). */
+  function followReplacement(key) {
+    const seen = new Set();
+    let cur = key;
+    while (meta.replacements[sk(cur)] && !seen.has(cur)) { seen.add(cur); cur = meta.replacements[sk(cur)]; }
+    return cur;
+  }
+  function keyToKindId(key) {
+    const i = key.indexOf('/');
+    return i < 0 ? [key, undefined] : [key.slice(0, i), key.slice(i + 1)];
+  }
+  /** 사슬 끝이 지금 읽히거나 사용자가 지운 것이면 ok. */
+  function chainEndOk(key) {
+    const end = followReplacement(key);
+    if (meta.userDeleted[sk(end)]) return { ok: true, end, by: 'user_deleted' };
+    const [kind, id] = keyToKindId(end);
+    const r = backend.read(kind, id);
+    return r.state === 'ok' ? { ok: true, end, by: 'readable' } : { ok: false, end, reason: r.state === 'absent' ? 'replacement_missing' : 'replacement_unreadable' };
+  }
+
+  /**
+   * 시작 때: 정본에서 "읽지 못함"으로 올린 미해결을 다시 읽어 본다(5절의 "다시 읽기" — 쓰기 없음). 이제 읽히는 항목과 목록 오류는
+   * 내린다(목록 오류는 이어지는 복구가 지금 결과로 다시 올린다). 다른 이유의 미해결은 건드리지 않는다.
+   */
+  function recheckUnreadable() {
+    if (mode === 'locked' || !backend) return;
+    const reason = unreadableReason();
+    const next = meta.unresolved.filter((u) => {
+      if (u.reason !== reason) return true;
+      if (String(u.detail ?? '').startsWith('list:')) return false;
+      if (u.kind === 'store') return false;
+      let r;
+      try { r = backend.read(u.kind, u.id ?? undefined); } catch { return true; }
+      return r.state === 'unreadable';
+    });
+    if (next.length !== meta.unresolved.length) persistMeta({ ...meta, unresolved: next });
+  }
+
+  /** 시작 때: 재부팅 확인 기록들을 관찰한다(세대·지연 삭제 묶음·교체본). */
+  function observeDurability() {
+    if (mode === 'locked') return; // 잠기면 기록하지 않는다(다음 정상 시작이 관찰한다)
+    const obs = { now: now(), uptimeMs: uptimeMs(), startId };
+    const next = {};
+    let changed = false;
+    for (const [k, rec] of Object.entries(meta.durability)) {
+      const r = observeReboot(rec, obs);
+      next[k] = r;
+      if (JSON.stringify(r) !== JSON.stringify(rec)) changed = true;
+    }
+    if (changed) persistMeta({ ...meta, durability: next });
+  }
+
+  /** 묶음 폴더에 BATCH.json 밖의 파일이 남았는가(하위 폴더 포함). 목록을 읽지 못하면 남은 것으로 본다. */
+  function batchHasLeftovers(dir) {
+    const walk = (d, top) => {
+      const l = atomic.listDir(d);
+      if (l.state !== 'ok') return true;
+      for (const name of l.names) {
+        if (top && name === BATCH_FILE) continue;
+        let st;
+        try { st = fs.statSync(path.join(d, name)); } catch { return true; }
+        if (!st.isDirectory() || walk(path.join(d, name), false)) return true;
+      }
+      return false;
+    };
+    return walk(dir, true);
+  }
+
+  function listBatches() {
+    const l = atomic.listDir(pendingRoot());
+    if (l.state !== 'ok') return { state: 'unreadable', reason: l.reason };
+    const out = [];
+    for (const name of l.names) {
+      const r = state.readJson(path.join(pendingRoot(), name, BATCH_FILE));
+      out.push({ name, dir: path.join(pendingRoot(), name), batch: r.state === 'ok' ? r.value : null });
+    }
+    return { state: 'ok', batches: out };
+  }
+
+  /**
+   * 지연 삭제함 정리(원칙 4). 잠김·관문 닫힘이면 하지 않는다. 각 묶음:
+   *   - 기록이 없거나 깨짐 → 그대로 둔다(알림)
+   *   - 대신한 새 사본(교체 사슬 끝)이 읽히지 않으면 → 되살린다. 되살릴 자리에 파일이 있으면 덮지 않고 restore_conflict
+   *   - 옮긴 지 하루 + 그 묶음의 재부팅 확인 + 사슬 끝이 읽히거나 사용자가 지움 → 그 항목을 지운다
+   * @returns {{ purged: string[], restored: string[], kept: Array<{ batch: string, reason: string }> }}
+   */
+  function maintainPending() {
+    const out = { purged: [], restored: [], kept: [] };
+    if (mode === 'locked' || gate !== 'open') return out;
+    const lb = listBatches();
+    if (lb.state !== 'ok') { out.kept.push({ batch: '*', reason: lb.reason }); return out; }
+    const t = now();
+    for (const { name, dir, batch } of lb.batches) {
+      if (!batch || !Array.isArray(batch.items)) { out.kept.push({ batch: name, reason: 'batch_unreadable' }); continue; }
+      const recKey = `pending/${scope()}/${name}`;
+      let rec = meta.durability[recKey];
+      if (!rec) {
+        rec = { wallAt: batch.movedAt, uptimeAt: batch.uptimeAt, confirmed: false };
+        persistMeta({ ...meta, durability: { ...meta.durability, [recKey]: rec } });
+      }
+      let remaining = 0;
+      for (const it of batch.items) {
+        // 묶음 기록의 이유가 아는 값이 아니면(또는 교체인데 새 사본이 적혀 있지 않으면) 지우지도 되살리지도 않는다
+        if (!it || !KNOWN_WHY.has(it.why) || (it.why === 'replaced' && typeof it.replacedBy !== 'string')) {
+          remaining += 1; out.kept.push({ batch: name, reason: 'batch_unknown_why' }); continue;
+        }
+        let fileRel;
+        try { fileRel = backend.relPathOf(it.kind, it.id ?? undefined); } catch { remaining += 1; out.kept.push({ batch: name, reason: 'batch_unknown_why' }); continue; }
+        const pendingFile = path.join(dir, fileRel);
+        let exists;
+        try { exists = atomic.existsStrict(pendingFile); } catch { remaining += 1; out.kept.push({ batch: name, reason: 'pending_unreadable' }); continue; }
+        if (!exists) continue;
+        const key = itemKey(it.kind, it.id);
+        let evidence = { ok: true };
+        if (it.why === 'replaced') evidence = chainEndOk(it.replacedBy);
+        if (!evidence.ok) {
+          // 새 사본이 읽히지 않는다 — 되살린다(덮지 않는다)
+          const target = backend.pathOf(it.kind, it.id ?? undefined);
+          let occupied;
+          try { occupied = atomic.existsStrict(target); } catch { occupied = true; }
+          if (occupied) {
+            addUnresolved([{ kind: it.kind, id: it.id ?? null, reason: 'restore_conflict', detail: name }]);
+            remaining += 1;
+            out.kept.push({ batch: name, reason: 'restore_conflict' });
+          } else {
+            atomic.moveAside(pendingFile, target);
+            out.restored.push(key);
+          }
+          continue;
+        }
+        // 그 항목·그 종류·대신한 새 사본이 미해결이면 지우지 않는다(되살리기는 빈 자리에만 하므로 위에서 그대로 한다)
+        const endBlocked = it.why === 'replaced' && evidence.by === 'readable' && blocksDeletion(...keyToKindId(evidence.end));
+        if (blocksDeletion(it.kind, it.id) || endBlocked) { remaining += 1; out.kept.push({ batch: name, reason: 'unresolved' }); continue; }
+        const old = t - batch.movedAt >= DAY_MS && t >= batch.movedAt;
+        let confirmed = !!meta.durability[recKey]?.confirmed;
+        // 대신한 새 사본(사슬 끝)의 최신 쓰기도 하루·재부팅 확인을 거쳐야 한다. 그 기록이 없으면(메타를 다시 만든 뒤 등) 지금부터
+        // 새로 센다 — 기록 없음을 확인된 것으로 보지 않는다
+        if (confirmed && it.why === 'replaced' && evidence.by === 'readable') {
+          const endKey = sk(evidence.end);
+          const endRec = meta.durability[endKey];
+          if (!endRec) {
+            persistMeta({ ...meta, durability: { ...meta.durability, [endKey]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) } });
+            confirmed = false;
+          } else if (!(endRec.confirmed && t >= endRec.wallAt && t - endRec.wallAt >= DAY_MS)) {
+            confirmed = false;
+          }
+        }
+        if (!old || !confirmed) { remaining += 1; out.kept.push({ batch: name, reason: !old ? 'too_recent' : 'reboot_unconfirmed' }); continue; }
+        fs.unlinkSync(pendingFile);
+        out.purged.push(key);
+      }
+      if (remaining === 0 && batchHasLeftovers(dir)) {
+        // 항목은 다 처리했는데 묶음 기록 밖의 파일(함께 옮겨 온 임시 파일 등)이 남았다 — 지우지 않고 묶음째 둔다
+        out.kept.push({ batch: name, reason: 'batch_leftover' });
+      } else if (remaining === 0) {
+        // 묶음이 비었다 — 기록과 빈 폴더를 치운다(데이터가 아니다)
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 다음에 다시 */ }
+        const { [recKey]: _gone, ...rest } = meta.durability;
+        persistMeta({ ...meta, durability: rest });
+      }
+    }
+    return out;
+  }
+
+  // ── 보관본 삭제(6절) ─────────────────────────────────────────────────────
+  /**
+   * 보관한 평문 원본의 삭제(자동 — 14일·두 번의 검사·재부팅 확인 / 바로 지우기 — manual). 항목별 근거(6절 3번):
+   *   (a) 대응하는 암호화본을 지금 읽을 수 있다 (b) 암호화본이 없고 사용자가 지운 기록 (c) 암호화본이 없고 "새 id로 바뀜" 사슬의 끝이
+   *   지금 읽히거나 사용자가 지운 것. (a)·(c)의 근거 사본은 쓴 지 하루가 지났고 재부팅이 확인된 것(자동만 — 바로 지우기는 사용자가
+   *   확인한 것이라 이 조건을 보지 않는다: 해석, 멈춤 ②에서 확인).
+   * @param {{ archive: ReturnType<import('./plainArchive').createPlainArchive>, manual?: boolean, keys?: string[] }} o
+   */
+  function archiveMaintenance({ archive, manual = false, keys = null }) {
+    const out = { due: false, deleted: [], kept: [] };
+    if (mode !== 'encrypted') return out;
+    const mr = archive.readManifest();
+    if (mr.state !== 'ok') { out.kept.push({ key: '*', reason: mr.state === 'absent' ? 'no_archive' : 'manifest_unreadable' }); return out; }
+    const t = now();
+    const unresolvedKeys = new Set(meta.unresolved.map((u) => itemKey(u.kind, u.id)));
+    // 근거 사본의 조건(6절 3번): 쓴 지 하루 — 자동·바로 지우기 공통. 재부팅 확인은 자동만(바로 지우기는 사용자가 확인한 것).
+    // 기록이 없으면 지금부터 센다(그때는 지우지 않는다)
+    const started = {};
+    const durable = (key) => {
+      const k = sk(key);
+      const r = meta.durability[k];
+      if (!r) { started[k] = durabilityRecord({ now: t, uptimeMs: uptimeMs() }); return false; }
+      const dayOk = t >= r.wallAt && t - r.wallAt >= DAY_MS;
+      return manual ? dayOk : !!(r.confirmed && dayOk);
+    };
+    const evidenceFor = (entry) => {
+      const key = itemKey(entry.kind, entry.id);
+      const cur = backend.read(entry.kind, entry.id ?? undefined);
+      if (cur.state === 'ok') return durable(key) ? { ok: true } : { ok: false, reason: 'not_durable_yet' };
+      if (cur.state === 'unreadable') return { ok: false, reason: 'current_unreadable' };
+      if (meta.userDeleted[sk(key)]) return { ok: true };
+      if (meta.replacements[sk(key)]) {
+        const end = followReplacement(key);
+        if (meta.userDeleted[sk(end)]) return { ok: true };
+        const [k, i] = keyToKindId(end);
+        const r = backend.read(k, i);
+        if (r.state !== 'ok') return { ok: false, reason: 'replacement_unreadable' };
+        return durable(end) ? { ok: true } : { ok: false, reason: 'not_durable_yet' };
+      }
+      return { ok: false, reason: 'no_evidence' };
+    };
+    const d = archive.decideDeletion({
+      manifest: mr.manifest, archive: meta.archive, now: t, locked: false, unresolvedKeys, manual,
+      autoDisabled: !manual && !!meta.archive.autoDisabled, evidenceFor,
+    });
+    persistMeta({
+      ...meta,
+      archive: { ...meta.archive, lastSeenAt: d.archive.lastSeenAt, dueObservedAt: d.archive.dueObservedAt },
+      durability: { ...meta.durability, ...started },
+    });
+    out.due = d.due;
+    out.kept = d.kept;
+    if (!d.due) return out;
+    const targets = keys ? d.deletable.filter((k) => keys.includes(k)) : d.deletable;
+    const res = archive.deleteArchived({ manifest: mr.manifest, keys: targets, now: t, by: manual ? 'user' : 'auto' });
+    archive.writeManifest(res.manifest);
+    out.deleted = res.deleted;
+    out.kept = [...out.kept, ...res.skipped];
+    return out;
+  }
+
+  // ── 16채널 연산 ──────────────────────────────────────────────────────────
+  function loadIndexStrict() {
+    const r = backend.read('index');
+    if (r.state === 'absent') return [];
+    if (r.state === 'ok' && Array.isArray(r.value)) return r.value;
+    addUnresolved([{ kind: 'index', id: null, reason: unreadableReason(), detail: r.state === 'ok' ? 'shape' : r.reason }]);
+    return null;
+  }
+
+  /**
+   * 목록 전체를 바꾸는 쓰기(전체 저장·이름 붙여 저장): 지금 목록에서 빠지게 되는 환자 가운데 미해결인 것이 있으면 거부한다
+   * (읽기에서 빠진 미해결 환자가 목록에서 조용히 사라지지 않게 — 5절 "그것을 가리키는 목록").
+   */
+  function assertIndexReplaceable(nextIds) {
+    const current = loadIndexStrict();
+    if (current === null) throw blocked('unresolved');
+    const keep = new Set(nextIds);
+    for (const m of current) {
+      const id = m && validId(m.id);
+      if (!id || keep.has(id)) continue;
+      if (isUnresolved('patients', id)) throw blocked('unresolved');
+      // 빠지게 되는 환자의 파일이 없거나 읽히지 않으면 조용히 빼지 않는다(목록이 가리키는데 없는 환자 — 미해결로 올린다)
+      const r = backend.read('patients', id);
+      if (r.state === 'absent') { addUnresolved([{ kind: 'patients', id, reason: 'listed_missing' }]); throw blocked('unresolved'); }
+      if (r.state === 'unreadable') { addUnresolved([{ kind: 'patients', id, reason: unreadableReason(), detail: r.reason }]); throw blocked('unresolved'); }
+    }
+  }
+
+  const ops = {
+    loadAllPatients() {
+      assertReadable();
+      const index = loadIndexStrict() ?? [];
+      const patients = [];
+      for (const m of index) {
+        const id = m && validId(m.id);
+        if (!id) continue;
+        const r = backend.read('patients', id);
+        if (r.state === 'ok') patients.push(r.value);
+        else if (r.state === 'unreadable') addUnresolved([{ kind: 'patients', id, reason: unreadableReason(), detail: r.reason }]);
+        else addUnresolved([{ kind: 'patients', id, reason: 'listed_missing' }]); // 목록이 가리키는데 없다
+      }
+      return patients;
+    },
+    loadPatient(id) {
+      assertReadable();
+      const safe = validId(id);
+      if (!safe) throw new Error(`Invalid id: ${String(id).slice(0, 50)}`);
+      return readValue('patients', safe);
+    },
+    savePatient(patient) {
+      const id = validId(patient?.id);
+      if (!id) throw new Error(`Invalid id: ${String(patient?.id).slice(0, 50)}`);
+      assertWritable([['patients', id], ['index', null]]);
+      const index = loadIndexStrict();
+      if (index === null) throw blocked('unresolved');
+      writeValue('patients', id, patient);
+      const next = [...index];
+      const at = next.findIndex((m) => m.id === id);
+      if (at >= 0) next[at] = indexMeta(patient); else next.push(indexMeta(patient));
+      writeValue('index', undefined, next);
+    },
+    deletePatient(id) {
+      const safe = validId(id);
+      if (!safe) throw new Error(`Invalid id: ${String(id).slice(0, 50)}`);
+      assertWritable([['patients', safe], ['index', null]]);
+      const index = loadIndexStrict();
+      if (index === null) throw blocked('unresolved');
+      // 목록을 먼저 고치고 파일을 옮긴다(끊겨도 "목록이 가리키는데 없는 환자"가 생기지 않는다)
+      writeValue('index', undefined, index.filter((m) => m.id !== id));
+      if (moveToPendingBatch([{ kind: 'patients', id: safe, why: 'user_deleted' }])) {
+        persistMeta({ ...meta, userDeleted: { ...meta.userDeleted, [sk(itemKey('patients', safe))]: now() } });
+      }
+    },
+    saveAllPatients(patients) {
+      const ids = patients.map((p) => validId(p?.id));
+      ids.forEach((id, i) => { if (!id) throw new Error(`Invalid id: ${String(patients[i]?.id).slice(0, 50)}`); });
+      assertWritable([['index', null], ...ids.map((id) => ['patients', id])]);
+      assertIndexReplaceable(ids);
+      const index = [];
+      for (const p of patients) { writeValue('patients', p.id, p); index.push(indexMeta(p)); }
+      writeValue('index', undefined, index);
+    },
+    loadItems() {
+      assertReadable();
+      const l = backend.list('saved');
+      if (l.state !== 'ok') {
+        addUnresolved([{ kind: 'saved', id: null, reason: unreadableReason(), detail: `list:${l.reason}` }]);
+        return [];
+      }
+      if (l.badNames.length) addUnresolved(l.badNames.map((n) => ({ kind: 'saved', id: null, reason: 'bad_name', detail: n })));
+      const items = [];
+      for (const id of l.ids) { const v = readValue('saved', id); if (v) items.push(v); }
+      return sortItems(items);
+    },
+    saveItem(item) {
+      const id = validId(item?.id);
+      if (!id) throw new Error(`Invalid id: ${String(item?.id).slice(0, 50)}`);
+      assertWritable([['saved', id]]);
+      writeValue('saved', id, item);
+    },
+    deleteItem(id) {
+      const safe = validId(id);
+      if (!safe) throw new Error(`Invalid id: ${String(id).slice(0, 50)}`);
+      assertWritable([['saved', safe]]);
+      if (moveToPendingBatch([{ kind: 'saved', id: safe, why: 'user_deleted' }])) {
+        persistMeta({ ...meta, userDeleted: { ...meta.userDeleted, [sk(itemKey('saved', safe))]: now() } });
+      }
+    },
+    saveAutosave(data) {
+      assertWritable([['autosave', null]]);
+      writeValue('autosave', undefined, data);
+    },
+    loadAutosave() {
+      assertReadable();
+      return readValue('autosave');
+    },
+    clearAutosave() {
+      assertWritable([['autosave', null]]);
+      moveToPendingBatch([{ kind: 'autosave', why: 'cleared' }]); // "바뀜" 기록은 남기지 않는다(6절)
+    },
+    saveSettings(settings) {
+      assertWritable([['settings', null]]);
+      writeValue('settings', undefined, settings);
+    },
+    loadSettings() {
+      assertReadable();
+      return readValue('settings');
+    },
+    loadPresets() {
+      assertReadable();
+      const r = backend.read('presets');
+      if (r.state === 'absent') return [];
+      if (r.state === 'ok') return Array.isArray(r.value) ? r.value : [];
+      // 읽지 못함 — 빈 목록을 돌려주지 않는다(뒤따르는 저장이 덮어쓰지 못하게, 3·4절)
+      addUnresolved([{ kind: 'presets', id: null, reason: unreadableReason(), detail: r.reason }]);
+      throw blocked('unresolved');
+    },
+    savePresets(presets) {
+      assertWritable([['presets', null]]);
+      writeValue('presets', undefined, Array.isArray(presets) ? presets : []);
+      if (pointer && pointer.presetsInitialized !== true) persistPointer({ ...pointer, presetsInitialized: true });
+    },
+
+    /**
+     * 화면의 localStorage 저장분 → 저장소(fs-migrate, 4절). 이미 있는 항목을 덮어쓰지 않는다. 같은 id인데 내용이 다르면 그 항목을
+     * 미해결(legacy_conflict)로 올리고 표식을 켜지 않는다(화면에는 { migrated: false, blocked: true }).
+     */
+    migrateLegacy({ savedItems, autoSave, settings } = {}) {
+      if (mode === 'locked' || gate !== 'open' || meta.unresolved.length > 0) return { migrated: false, blocked: true };
+      if (pointer?.fileStoreInitialized === true) return { migrated: false };
+      const hasAny = (Array.isArray(savedItems) && savedItems.length > 0) || !!autoSave?.patients || !!settings;
+      if (pointer?.fileStoreInitialized === 'unknown') {
+        if (!hasAny) return { migrated: false, blocked: true };
+        addUnresolved([{ kind: 'legacy', id: null, reason: 'legacy_pending' }]);
+        return { migrated: false, blocked: true };
+      }
+      const writes = []; // [kind, id, value]
+      if (Array.isArray(savedItems)) {
+        for (const item of savedItems) {
+          const id = validId(item?.id);
+          if (!id) throw new Error(`Invalid id: ${String(item?.id).slice(0, 50)}`);
+          writes.push(['saved', id, item]);
+          for (const p of item.patients ?? []) {
+            const pid = validId(p?.id);
+            if (!pid) throw new Error(`Invalid id: ${String(p?.id).slice(0, 50)}`);
+            writes.push(['patients', pid, p]);
+          }
+        }
+      }
+      if (autoSave && autoSave.patients) {
+        writes.push(['autosave', undefined, autoSave]);
+        for (const p of autoSave.patients) {
+          const pid = validId(p?.id);
+          if (!pid) throw new Error(`Invalid id: ${String(p?.id).slice(0, 50)}`);
+          writes.push(['patients', pid, p]);
+        }
+        writes.push(['index', undefined, autoSave.patients.map(indexMeta)]);
+      } else {
+        writes.push(['index', undefined, []]);
+      }
+      if (settings) writes.push(['settings', undefined, settings]);
+
+      const conflicts = [];
+      const plan = [];
+      const seen = new Map();
+      for (const [kind, id, value] of writes) {
+        const key = itemKey(kind, id);
+        if (seen.has(key)) { if (!sameContent(seen.get(key), value)) conflicts.push({ kind, id: id ?? null, reason: 'legacy_conflict' }); continue; }
+        seen.set(key, value);
+        const r = backend.read(kind, id);
+        if (r.state === 'absent') plan.push([kind, id, value]);
+        else if (r.state === 'ok' && sameContent(r.value, value)) continue; // 이미 들인 것
+        else if (kind === 'index' && r.state === 'ok' && Array.isArray(r.value) && r.value.length === 0 && Array.isArray(value) && value.length === 0) continue;
+        else conflicts.push({ kind, id: id ?? null, reason: 'legacy_conflict' });
+      }
+      const conflictKeys = new Set(conflicts.map((c) => itemKey(c.kind, c.id)));
+      for (const [kind, id, value] of plan) if (!conflictKeys.has(itemKey(kind, id))) writeValue(kind, id, value);
+      if (conflicts.length) { addUnresolved(conflicts); return { migrated: false, blocked: true }; }
+      if (pointer) persistPointer({ ...pointer, fileStoreInitialized: true });
+      return { migrated: true };
+    },
+
+    /**
+     * 이름 붙여 저장(5절, store-save-named): 한 동기 구간에서 새 항목 저장 → 되읽어 확인 → 전체 환자 저장 →
+     * 옛 id와 자동저장을 지연 삭제함으로("새 id로 바뀜" 기록). 거부 판정은 맨 앞에서 한 번.
+     */
+    saveNamed({ item, patients, replacesId } = {}) {
+      const id = validId(item?.id);
+      if (!id) throw new Error(`Invalid id: ${String(item?.id).slice(0, 50)}`);
+      const oldId = replacesId === undefined || replacesId === null ? null : validId(replacesId);
+      if (replacesId !== undefined && replacesId !== null && !oldId) throw new Error(`Invalid id: ${String(replacesId).slice(0, 50)}`);
+      const pats = Array.isArray(patients) ? patients : [];
+      const pids = pats.map((p) => validId(p?.id));
+      pids.forEach((pid, i) => { if (!pid) throw new Error(`Invalid id: ${String(pats[i]?.id).slice(0, 50)}`); });
+      assertWritable([['saved', id], ...(oldId ? [['saved', oldId]] : []), ['autosave', null], ['index', null], ...pids.map((pid) => ['patients', pid])]);
+      assertIndexReplaceable(pids);
+
+      writeValue('saved', id, item);
+      const back = backend.read('saved', id);
+      if (back.state !== 'ok' || !sameContent(back.value, item)) throw Object.assign(new Error('store: saved item readback mismatch'), { code: 'VERIFY' });
+      const index = [];
+      for (const p of pats) { writeValue('patients', p.id, p); index.push(indexMeta(p)); }
+      writeValue('index', undefined, index);
+
+      const newKey = itemKey('saved', id);
+      const moves = [];
+      if (oldId && oldId !== id) moves.push({ kind: 'saved', id: oldId, why: 'replaced', replacedBy: newKey });
+      moves.push({ kind: 'autosave', why: 'replaced', replacedBy: newKey });
+      persistMeta({ ...meta, durability: { ...meta.durability, [sk(newKey)]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+      // 옮긴 것에만 "새 id로 바뀜"을 남긴다(옮기다 끊기면 기록이 없다 — 보관 원본을 지울 근거가 생기지 않는 쪽)
+      const batch = moveToPendingBatch(moves);
+      if (batch) {
+        const replacements = { ...meta.replacements };
+        for (const m of batch.moved) replacements[sk(itemKey(m.kind, m.id))] = newKey;
+        persistMeta({ ...meta, replacements });
+      }
+    },
+
+    /**
+     * 이관 스냅샷(10절, store-migration-snapshot): 한 동기 구간에서 전부 엄격하게 읽어 데이터 전체 또는 blocked만 돌려준다.
+     */
+    migrationSnapshot() {
+      const empty = { savedItems: [], indexedPatients: [], autoSave: null, customPresets: [], summary: { savedItemCount: 0, indexedPatientCount: 0, hasAutosave: false } };
+      if (mode === 'locked') return { ...empty, blocked: true, reason: 'store_locked', items: [] };
+      if (meta.unresolved.length) return { ...empty, blocked: true, reason: 'store_unresolved', items: meta.unresolved };
+      const fail = (kind, id, reason) => ({ ...empty, blocked: true, reason: 'store_unresolved', items: [{ kind, id: id ?? null, reason: unreadableReason(), detail: reason }] });
+      const l = backend.list('saved');
+      if (l.state !== 'ok') return fail('saved', null, l.reason);
+      if (l.badNames.length) return { ...empty, blocked: true, reason: 'store_unresolved', items: l.badNames.map((n) => ({ kind: 'saved', id: null, reason: 'bad_name', detail: n })) };
+      const savedItems = [];
+      for (const id of l.ids) { const r = backend.read('saved', id); if (r.state !== 'ok') return fail('saved', id, r.state); savedItems.push(r.value); }
+      const ir = backend.read('index');
+      if (ir.state === 'unreadable' || (ir.state === 'ok' && !Array.isArray(ir.value))) return fail('index', null, ir.state);
+      const indexedPatients = [];
+      for (const m of ir.state === 'ok' ? ir.value : []) {
+        const id = m && validId(m.id);
+        if (!id) return { ...empty, blocked: true, reason: 'store_unresolved', items: [{ kind: 'index', id: null, reason: 'bad_id' }] };
+        const r = backend.read('patients', id);
+        if (r.state !== 'ok') return { ...empty, blocked: true, reason: 'store_unresolved', items: [{ kind: 'patients', id, reason: r.state === 'absent' ? 'listed_missing' : unreadableReason() }] };
+        indexedPatients.push(r.value);
+      }
+      const ar = backend.read('autosave');
+      if (ar.state === 'unreadable') return fail('autosave', null, ar.reason);
+      const pr = backend.read('presets');
+      if (pr.state === 'unreadable') return fail('presets', null, pr.reason);
+      const autoSave = ar.state === 'ok' ? ar.value : null;
+      const customPresets = pr.state === 'ok' && Array.isArray(pr.value) ? pr.value : [];
+      return {
+        savedItems, indexedPatients, autoSave, customPresets,
+        summary: { savedItemCount: savedItems.length, indexedPatientCount: indexedPatients.length, hasAutosave: !!autoSave },
+      };
+    },
+  };
+
+  // ── 세대(8절) ────────────────────────────────────────────────────────────
+  function requireEncryptedOpen() {
+    if (mode === 'locked') throw blocked('locked');
+    if (mode !== 'encrypted' || !openGen) throw blocked('plain_mode');
+    if (meta.unresolved.length) throw blocked('unresolved');
+  }
+
+  function nextGenNo() {
+    const lg = state.listGens();
+    if (lg.state !== 'ok') throw blocked('state_unreadable');
+    return lg.gens.reduce((m, g) => Math.max(m, g.n), 0) + 1;
+  }
+
+  /** 준비 완료 목록과 세대의 모든 항목이 맞는지(1절). */
+  function preparedMatches(n) {
+    const pr = state.readJson(path.join(state.paths.genDir(n), PREPARED_FILE));
+    if (pr.state !== 'ok' || !Array.isArray(pr.value?.items)) return false;
+    const v = openGen(n).verifyAll();
+    if (v.listErrors.length || v.badNames.length) return false;
+    const want = new Map(pr.value.items.map((i) => [itemKey(i.kind, i.id), i.sha256]));
+    if (want.size !== v.items.length) return false;
+    return v.items.every((i) => i.state === 'ok' && want.get(itemKey(i.kind, i.id)) === i.sha256);
+  }
+
+  const gens = {
+    /**
+     * 새 세대를 준비한다(지금 데이터를 건드리지 않는다): gen-<최댓값+1>에 쓰고 되읽어 대조한 뒤 맨 마지막에 PREPARED.
+     * 실패하면 이 실행이 만든 그 세대를 지운다(적용한 적이 없다).
+     * @param {Array<{ kind: string, id?: string|null, text: string }>} entries
+     */
+    prepare(entries, extra = {}) {
+      requireEncryptedOpen();
+      const n = nextGenNo();
+      const dir = state.paths.genDir(n);
+      createdThisRun.add(n);
+      try {
+        const g = openGen(n);
+        atomic.ensureDir(dir);
+        const items = [];
+        for (const e of entries) {
+          const { sha256: sha } = g.writeText(e.kind, e.id ?? undefined, e.text);
+          const back = g.read(e.kind, e.id ?? undefined);
+          if (back.state !== 'ok' || back.text !== e.text) throw Object.assign(new Error('store: prepare readback mismatch'), { code: 'VERIFY' });
+          items.push({ kind: e.kind, id: e.id ?? null, sha256: sha });
+        }
+        state.writePrepared(n, { ...extra, items });
+        return n;
+      } catch (err) {
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 남으면 복구 원천으로 보인다 */ }
+        createdThisRun.delete(n);
+        throw err;
+      }
+    },
+
+    /** 이 실행이 만들고 적용하지 않은 준비분을 지운다(취소). 다른 실행이 만든 것은 지우지 않는다. */
+    discardPrepared(n) {
+      if (mode === 'locked') throw blocked('locked'); // 전환 결과가 불확실하면(잠김) 디스크의 정본일 수 있다 — 지우지 않는다
+      if (!createdThisRun.has(n) || n === pointer?.gen || n === pointer?.prevGen) throw blocked('not_owned');
+      // 이 실행이 만들었어도 한 번 적용된 세대(ACTIVE가 있거나 내려놓은 목록에 있음)는 준비분이 아니다 — 내려놓은 세대는 다음 시작의
+      // 정리(cleanupRetired)만 지운다
+      if (pointer?.retired?.includes(n) || fsExists(path.join(state.paths.genDir(n), ACTIVE_FILE))) throw blocked('not_owned');
+      fs.rmSync(state.paths.genDir(n), { recursive: true, force: true });
+      createdThisRun.delete(n);
+    },
+
+    /**
+     * 직전 세대를 자동으로 내려놓을 수 있는가(8절 "직전 세대의 정리"): 지금 세대의 재부팅 확인(원칙 4) + 지금 세대가 온전함(잠김 아님 ·
+     * 미해결 없음 · 전체 검증 통과). 저장소가 직접 판정한다 — 새 가져오기의 적용과 주기 작업(P3-24c)이 같은 판정을 쓴다.
+     * @returns {{ ok: true } | { ok: false, reason: string }}
+     */
+    canRetirePrevious() {
+      if (mode === 'locked') return { ok: false, reason: 'locked' };
+      if (mode !== 'encrypted' || !pointer) return { ok: false, reason: 'plain_mode' };
+      if (pointer.prevGen === null) return { ok: false, reason: 'no_previous' };
+      if (!currentDurable()) return { ok: false, reason: 'current_not_durable' };
+      if (!currentIntact()) return { ok: false, reason: 'current_not_intact' };
+      return { ok: true };
+    },
+
+    /**
+     * 세대 전환(가져오기 적용 · 준비분 열기). 같은 전환 절차: 쓰기 관문을 닫고 → 포인터 한 번(gen·prevGen·prevGenAt·retired·
+     * pendingSettingsResync=true·두 표식 true) → ACTIVE → 백엔드 교체. 관문은 settingsResynced() + confirmReloaded() 뒤에만 연다.
+     * 직전 세대가 이미 있으면 그것을 내려놓아야 한다: canRetirePrevious()가 통과하거나(저장소가 직접 판정) 사용자가 지우기를
+     * 확인한 경우(discardPrevious)만. 아니면 거부(previous_exists).
+     */
+    apply(n, { discardPrevious = false } = {}) {
+      requireEncryptedOpen();
+      if (gate !== 'open') throw blocked('write_gate');
+      // 적용할 수 있는 것은 적용된 적이 없는 준비분뿐이다 — 지금·직전·내려놓은 세대나 ACTIVE가 있는 세대는 아니다
+      if (n === pointer.gen || n === pointer.prevGen || pointer.retired.includes(n)) throw blocked('not_prepared');
+      if (fsExists(path.join(state.paths.genDir(n), ACTIVE_FILE))) throw blocked('not_prepared');
+      if (!preparedMatches(n)) throw blocked('not_prepared');
+      const retired = [...pointer.retired];
+      if (pointer.prevGen !== null) {
+        if (!discardPrevious && !gens.canRetirePrevious().ok) throw blocked('previous_exists');
+        retired.push(pointer.prevGen);
+      }
+      switchTo({ gen: n, prevGen: pointer.gen, retired });
+      for (const r of retired) retiredThisRun.add(r);
+    },
+
+    /** 되돌리기: gen과 prevGen을 맞바꾼다(어느 쪽도 지우지 않는다). */
+    revert() {
+      requireEncryptedOpen();
+      if (gate !== 'open') throw blocked('write_gate');
+      if (pointer.prevGen === null) throw blocked('no_previous');
+      switchTo({ gen: pointer.prevGen, prevGen: pointer.gen, retired: [...pointer.retired] });
+    },
+
+    /** 화면이 복원된 설정으로 localStorage 사본을 맞췄다. */
+    settingsResynced() {
+      if (mode === 'locked' || !pointer?.pendingSettingsResync) return;
+      persistPointer({ ...pointer, pendingSettingsResync: false });
+    },
+
+    /** 셸이 메인 프레임이 다시 불러와진 것을 직접 봤다 — 설정 맞추기가 끝났으면 쓰기를 연다. */
+    confirmReloaded() {
+      reloadPending = false;
+      if (!pointer?.pendingSettingsResync) gate = 'open';
+    },
+
+    /**
+     * 시작 때만: 디스크의 포인터가 여전히 retired라고 적은 세대를 지운다 — 지금 세대가 온전하고(잠김 아님 · 미해결 없음 · 전체 검증 통과)
+     * 지금 세대의 재부팅이 확인됐을 때만(원칙 4 — 8절의 직전 세대 정리도 대신한 새 사본의 영속성 조건 뒤에만).
+     * 온전하지 않으면 지우지 않고, 직전 자리가 비어 있으면 retired에서 내려 직전 상태로 되살린다. 재부팅이 아직 확인되지 않았으면
+     * 내려놓은 채 둔다(다음 시작에 다시 본다). 이번 실행이 내려놓은 것은 지우지 않는다.
+     */
+    cleanupRetired() {
+      const out = { deleted: [], kept: [] };
+      if (mode !== 'encrypted' || !pointer || pointer.retired.length === 0) return out;
+      const intact = currentIntact();
+      const durable = currentDurable({ startIfMissing: true });
+      let next = { ...pointer, retired: [...pointer.retired] };
+      for (const n of pointer.retired) {
+        if (retiredThisRun.has(n)) { out.kept.push({ gen: n, reason: 'retired_this_run' }); continue; }
+        if (n === next.gen || n === next.prevGen) { out.kept.push({ gen: n, reason: 'pointed' }); continue; } // 방어 — 가리키는 세대는 지우지 않는다
+        if (!intact) {
+          if (next.prevGen === null) { next = { ...next, prevGen: n, retired: next.retired.filter((x) => x !== n) }; }
+          out.kept.push({ gen: n, reason: 'current_not_intact' });
+          continue;
+        }
+        if (!durable) { out.kept.push({ gen: n, reason: 'current_not_durable' }); continue; }
+        try {
+          fs.rmSync(state.paths.genDir(n), { recursive: true, force: true });
+        } catch (err) {
+          // 지우다 실패해도 시작을 끊지 않는다 — 내려놓은 채 두고 다음 시작에 다시 한다
+          out.kept.push({ gen: n, reason: `delete_failed:${err?.code || 'EIO'}` });
+          continue;
+        }
+        next = { ...next, retired: next.retired.filter((x) => x !== n) };
+        out.deleted.push(n);
+      }
+      if (JSON.stringify(next) !== JSON.stringify(pointer)) persistPointer(next);
+      return out;
+    },
+
+    /** 포인터가 가리키지 않는 세대의 분류(상태 화면용) — 준비분은 목록과 전부 맞는지까지 본다. */
+    describe() {
+      const lg = state.listGens();
+      if (lg.state !== 'ok') return { state: 'unreadable' };
+      const c = classifyGens(pointer, lg.gens);
+      return {
+        state: 'ok', gen: pointer?.gen ?? null, prevGen: pointer?.prevGen ?? null, prevGenAt: pointer?.prevGenAt ?? null,
+        retired: c.retired, ambiguous: c.ambiguous,
+        unapplied: c.unapplied.map((n) => ({ gen: n, prepared: mode === 'encrypted' && !!openGen && preparedMatches(n) })),
+      };
+    },
+  };
+
+  /** 지금 세대가 온전한가 — 미해결 없음 · 목록 오류·이름 규칙 밖 없음 · 모든 항목이 읽힘. */
+  function currentIntact() {
+    if (mode !== 'encrypted' || meta.unresolved.length) return false;
+    const v = backend.verifyAll();
+    return v.listErrors.length === 0 && v.badNames.length === 0 && v.items.every((i) => i.state === 'ok');
+  }
+  /** 지금 세대(포인터가 그 세대를 가리키게 된 때)의 재부팅 확인. 기록이 없으면 확인되지 않은 것 — startIfMissing이면 지금부터 센다. */
+  function currentDurable({ startIfMissing = false } = {}) {
+    const key = `gen-${pointer.gen}`;
+    const rec = meta.durability[key];
+    if (!rec) {
+      if (startIfMissing) persistMeta({ ...meta, durability: { ...meta.durability, [key]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+      return false;
+    }
+    return !!rec.confirmed;
+  }
+
+  function switchTo({ gen, prevGen, retired }) {
+    gate = 'closed';
+    reloadPending = true;
+    const t = now();
+    // 가져오기로 바꾼 뒤의 보관본은 자동 삭제에서 뺀다(해석 ④) — 포인터를 쓰기 전에 남긴다(전환 직후 끊겨도 잃지 않게.
+    // 전환이 일어나지 않아도 더 지우지 않는 쪽으로만 틀린다). 그 세대의 재부팅 기록은 포인터가 그 세대를 가리키게 된 때부터 새로
+    // 센다(되돌리기로 옛 세대로 돌아가도 옛 확인을 쓰지 않는다)
+    persistMeta({
+      ...meta,
+      archive: { ...meta.archive, autoDisabled: true },
+      durability: { ...meta.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) },
+    });
+    try {
+      persistPointer({
+        ...pointer, gen, prevGen, prevGenAt: new Date(t).toISOString(), retired,
+        pendingSettingsResync: true, fileStoreInitialized: true, presetsInitialized: true,
+      });
+    } catch (err) {
+      // 포인터가 새 값으로 디스크에 남았는지 알 수 없다 — 이 실행에서는 더 쓰지 않는다(다시 시작이 디스크의 포인터로 연다)
+      mode = 'locked';
+      lockedReason = 'switch_incomplete';
+      throw err;
+    }
+    backend = openGen(gen); // 쓰기 대상은 포인터와 늘 같은 세대
+    // ACTIVE를 못 써도 다음 시작이 만든다(가리키는 세대에 ACTIVE가 없으면 만든다 — 1절)
+    try { if (!fsExists(path.join(state.paths.genDir(gen), ACTIVE_FILE))) state.writeActive(gen, t); } catch { /* 다음 시작 */ }
+  }
+  function fsExists(p) { try { return atomic.existsStrict(p); } catch { return true; } }
+
+  function status() {
+    return {
+      mode: mode === 'locked' ? 'locked' : mode,
+      lockedReason: mode === 'locked' ? lockedReason : null,
+      unresolved: meta.unresolved.map((u) => ({ ...u })),
+      writable: { gate, reloadPending },
+      archive: { archivedAt: meta.archive.archivedAt ?? null, autoDisabled: !!meta.archive.autoDisabled },
+      previous: pointer?.prevGen ? { gen: pointer.prevGen, at: pointer.prevGenAt } : null,
+      migratedAt: meta.migratedAt ?? null,
+      lastBackupAt: meta.lastBackupAt ?? null,
+      backupPromptPending: !!meta.backupPromptPending,
+      pendingSettingsResync: !!pointer?.pendingSettingsResync,
+      fileStoreInitialized: pointer?.fileStoreInitialized ?? false,
+      presetsInitialized: pointer?.presetsInitialized ?? false,
+    };
+  }
+
+  return {
+    ...ops,
+    gens,
+    status,
+    observeDurability,
+    recheckUnreadable,
+    maintainPending,
+    archiveMaintenance,
+    /** 시작 준비(openStandaloneStore)용 — 복구에서 찾은 미해결을 올린다 */
+    _addUnresolved: addUnresolved,
+    /** 시작 준비용 — 마무리 단계가 디스크에 쓴 상태로 메모리를 맞춘다 */
+    _reload(nextPointer, nextMeta) { pointer = nextPointer; meta = nextMeta; },
+    /** 시험·연결부용 — 지금 메모리의 상태(한 곳) */
+    get pointer() { return pointer; },
+    get meta() { return meta; },
+    get mode() { return mode; },
+    get gate() { return gate; },
+  };
+}
+
+const SINGLE_FILE_KIND = Object.freeze({ index: 'index', autosave: 'autosave', settings: 'settings', 'custom-presets': 'presets' });
+
+/** 백엔드 복구 결과의 임시 파일 이름 → 항목(kind, id). 'saved/a.enc.<…>.tmp' → saved/a. */
+function tmpNameToItem(name, ext) {
+  const { TMP_PATTERN } = require('./atomicFile');
+  const slash = name.lastIndexOf('/');
+  const dir = slash >= 0 ? name.slice(0, slash) : '';
+  const m = TMP_PATTERN.exec(name.slice(slash + 1));
+  const finalName = m ? m[1] : name.slice(slash + 1);
+  const base = finalName.endsWith(ext) ? finalName.slice(0, -ext.length) : finalName;
+  if (dir === 'saved' || dir === 'patients') return { kind: dir, id: validId(base) ? base : null };
+  return { kind: SINGLE_FILE_KIND[base] ?? 'store', id: null };
+}
+
+/** 백엔드의 남은 임시 파일 복구 → 미해결(orphan_tmp · 목록을 읽지 못한 폴더). */
+function recoverBackendTemps(backend, reasonForList) {
+  const r = backend.recoverTemps();
+  const unresolved = [];
+  for (const o of r.orphans) unresolved.push({ ...tmpNameToItem(o.name, backend.ext), reason: 'orphan_tmp', detail: o.name });
+  for (const e of r.listErrors) unresolved.push({ kind: e.dir === '.' ? 'store' : e.dir, id: null, reason: reasonForList, detail: `list:${e.reason}` });
+  return unresolved;
+}
+
+/**
+ * 시작 때의 저장소 준비(독립형만, 창을 만들기 전 — 3·4절). 동기. 연결부(storeRuntime, P3-24b)가 부른다.
+ *   0 잠금 → 상태 파일의 남은 임시 파일 복구 → 시작 판정 →
+ *   이전(열쇠가 디스크에 없으면 아무것도 쓰지 않고 'await_key') · 평문 · 잠김 · 암호화로 열기 →
+ *   (암호화) 포인터 다시 만들기 · 세대의 남은 임시 파일 복구 · 정본 전환 뒤 마무리 또는 정합 검사 · 재부팅 관찰 · 내려놓은 세대 정리
+ * @param {{
+ *   atomic: object, fs: typeof import('fs'), state: object, plain: object, openGen: (n: number) => object, archive: object,
+ *   encryptString: Function, decryptString: Function, cryptoRoundTrip: () => boolean, localStateKeyOnDisk: () => boolean,
+ *   isPidAlive: (pid: number) => boolean, pid?: number, startId: string, now: () => number, uptimeMs: () => number,
+ *   forcePlainThisRun?: boolean,     열쇠를 기다리다 상한을 넘긴 실행 — 암호화 파일을 하나도 쓰지 않고 평문으로 연다
+ * }} ctx
+ * @returns {{ status: 'await_key' } | { status: 'open', facade: object, action: string, detail?: object }}
+ */
+function openStandaloneStore(ctx) {
+  const { acquireStoreLock, migratePlainToEncrypted, completeMigration, reconcileLegacy } = require('./plainMigration');
+  const { decideStart, recoverStateTemps, defaultPointer } = require('./storeState');
+  const { checkKey } = require('./secureStore');
+  const { atomic, fs, state, plain, openGen, archive, now, uptimeMs, startId } = ctx;
+  const base = { state, atomic, fs, openGen, now, uptimeMs, startId };
+  const lockedFacade = (reason, meta) => ({ status: 'open', action: 'locked', facade: createStoreFacade({ ...base, mode: 'locked', lockedReason: reason, pointer: null, meta: meta ?? state.readMeta().meta }) });
+
+  // 잠금·표식의 나이는 실제 시간으로 잰다(파일 시각과 같은 시계 — 저장소의 시계 주입과 별개)
+  const lock = acquireStoreLock({ atomic, fs, lockPath: state.paths.lock, pid: ctx.pid ?? process.pid, isPidAlive: ctx.isPidAlive, now: ctx.lockNow });
+  if (!lock.acquired) return lockedFacade('store_busy');
+  try {
+    recoverStateTemps({ atomic, fs, state });
+    const pointerRead = state.readPointer();
+    const gensRead = state.listGens();
+    let archiveExists;
+    try { archiveExists = state.archiveManifestExists(); } catch { return lockedFacade('state_unreadable'); }
+    const metaRead = state.readMeta();
+    let { meta } = metaRead;
+    if (metaRead.rebuilt && metaRead.reason !== 'absent') {
+      // 메타를 읽지 못했다 — 보수적인 빈 값으로 다시 만들되(3절), 읽지 못한 파일은 덮어쓰지 않고 옆으로 옮겨 둔다(원칙 4).
+      // 옮기지 못하면 덮어쓰게 되므로 잠근다.
+      try {
+        atomic.moveAside(state.paths.meta, path.join(state.paths.dataDir, `store-meta.unreadable-${now()}.json`));
+      } catch {
+        return lockedFacade('state_unreadable', meta);
+      }
+    }
+
+    const openPlain = (pointer0, action) => {
+      let pointer = pointer0;
+      if (!pointer) {
+        // 처음 여는 평문 저장소: 옛 index.json·custom-presets.json이 어떤 상태로든 있으면 "이미 넘어옴"(이전 때와 같은 규칙 — 4절)
+        const exists = (kind) => plain.read(kind).state !== 'absent';
+        pointer = state.writePointer(defaultPointer({ fileStoreInitialized: exists('index'), presetsInitialized: exists('presets') }));
+      }
+      const facade = createStoreFacade({ ...base, mode: 'plain', backend: plain, pointer, meta });
+      facade.recheckUnreadable();
+      const unresolved = recoverBackendTemps(plain, 'source_unreadable');
+      if (unresolved.length) facade._addUnresolved(unresolved);
+      facade.observeDurability(); // 평문 모드의 지연 삭제 묶음도 재부팅을 관찰한다
+      return { status: 'open', action, facade };
+    };
+
+    /** 이번 실행은 평문(포인터를 새로 쓰지 않는다) — 평문 모드와 같이 남은 임시 파일을 복구하고 미해결로 올린다. */
+    const plainThisRun = (pointer0, meta0, detail) => {
+      const facade = createStoreFacade({ ...base, mode: 'plain', backend: plain, pointer: pointer0, meta: meta0 });
+      const unresolved = recoverBackendTemps(plain, 'source_unreadable');
+      if (unresolved.length) facade._addUnresolved(unresolved);
+      return { status: 'open', action: 'plain_this_run', ...(detail ? { detail } : {}), facade };
+    };
+
+    if (ctx.forcePlainThisRun) {
+      // 열쇠를 기다리다 상한을 넘겼다 — 이번 실행은 평문(암호화본을 만들지 않았다 · 해석 ①과 같은 길). 같은 시작 판정을 먼저 거친다:
+      // 이전할 차례(이력 없음 · 정본이 된 적 없는 만들다 만 gen-1)일 때만 평문으로 열고, 그 밖(포인터를 읽지 못함 · 암호화 세대·보관
+      // 목록이 있음 등)은 잠근다
+      const d0 = decideStart({ pointerRead, gensRead, archiveExists, cryptoOk: true, keyCheck: { state: 'ok' } });
+      if (d0.action !== 'migrate') return lockedFacade(d0.action === 'locked' ? d0.reason : 'crypto_unavailable', meta);
+      // 세대 폴더가 하나라도 있으면(만들다 만 gen-1 포함) 평문으로 열지 않는다 — 대조·정리 없이 평문을 바꾸면 다음 시작이 이어 갈 수
+      // 없다. 다음 시작이 열쇠가 디스크에 적힌 뒤 정상 길(4절 1단계의 대조)로 이어 간다
+      if (gensRead.gens.length > 0) return lockedFacade('crypto_unavailable', meta);
+      return plainThisRun(pointerRead.state === 'ok' ? pointerRead.pointer : null, meta);
+    }
+
+    const cryptoOk = !!ctx.cryptoRoundTrip();
+    const keyCheck = checkKey({ atomic, secureDir: state.paths.secureDir, decryptString: ctx.decryptString });
+    const d = decideStart({ pointerRead, gensRead, archiveExists, cryptoOk, keyCheck });
+
+    if (d.action === 'locked') return lockedFacade(d.reason, meta);
+    if (d.action === 'plain') return openPlain(d.pointer, 'plain');
+
+    let pointer;
+    let action = d.action;
+    if (d.action === 'migrate') {
+      if (!ctx.localStateKeyOnDisk()) return { status: 'await_key' }; // 기다리는 동안에는 아무것도 쓰지 않는다
+      let keyCheckedNow = true; // 방금 본 결과를 이전의 첫 확인으로 쓴다(정본 전환 직전의 확인은 다시 디스크를 본다)
+      const keyOnDisk = () => { if (keyCheckedNow) { keyCheckedNow = false; return true; } return ctx.localStateKeyOnDisk(); };
+      // 평문 모드에서 끊긴 쓰기의 임시 파일을 먼저 다룬다(평문 모드의 시작과 같다 — 원칙 4): 온전하고 최종 파일이 없으면 마저 해서
+      // 이전 대상에 들고, 그 밖은 그 자리에 둔 채 미해결(orphan_tmp)로 이전 기록에 함께 남긴다
+      const plainUnresolved = recoverBackendTemps(plain, 'source_unreadable');
+      const meta1 = plainUnresolved.length ? { ...meta, unresolved: mergeUnresolved(meta.unresolved, plainUnresolved) } : meta;
+      const r = migratePlainToEncrypted({
+        atomic, fs, state, plain, openGen, archive, encryptString: ctx.encryptString, decryptString: ctx.decryptString,
+        localStateKeyOnDisk: keyOnDisk, pointer: d.pointer, meta: meta1, runId: startId, now, uptimeMs,
+        removeDir: (dir) => fs.rmSync(dir, { recursive: true, force: true }),
+      });
+      if (r.status === 'await_key') return { status: 'await_key' };
+      if (r.status === 'locked') return lockedFacade(r.reason, meta);
+      if (r.status === 'plain_this_run') return plainThisRun(state.readPointer().pointer ?? null, state.readMeta().meta, { error: r.error });
+      pointer = r.pointer;
+      meta = r.meta;
+    } else {
+      pointer = d.pointer;
+      if (d.rebuiltPointer) {
+        // 포인터를 다시 만들었다 — 보관 삭제의 14일을 새로 센다, 두 표식은 unknown(3절)
+        // 14일 재시작을 먼저 남기고 포인터를 확정한다(둘 사이에 끊겨도 보호 기간이 줄지 않게)
+        meta = { ...meta, archive: { ...meta.archive, archivedAt: meta.archive.archivedAt === null ? null : now(), dueObservedAt: [], lastSeenAt: null } };
+        state.writeMeta(meta);
+        pointer = state.writePointer(pointer);
+        action = 'open_rebuilt';
+      }
+    }
+
+    // 포인터가 가리키는 세대(gen·prevGen)에 ACTIVE가 없으면 만든다(1절 — 포인터를 쓴 뒤 ACTIVE 전에 끊긴 경우)
+    const gensNow = state.listGens();
+    if (gensNow.state === 'ok') {
+      for (const n of [pointer.gen, pointer.prevGen]) {
+        const g = gensNow.gens.find((x) => x.n === n);
+        if (g && !g.active) state.writeActive(n, now());
+      }
+    }
+    const backend = openGen(pointer.gen);
+    const facade = createStoreFacade({ ...base, mode: 'encrypted', backend, pointer, meta });
+    facade.recheckUnreadable();
+    const genUnresolved = recoverBackendTemps(backend, 'enc_unreadable');
+    if (genUnresolved.length) facade._addUnresolved(genUnresolved);
+    if (pointer.phase === 'committed') {
+      const done = completeMigration({ state, plain, archive, gen: backend, pointer, meta: facade.meta, now, uptimeMs });
+      facade._reload(done.pointer, done.meta);
+    } else if (d.action !== 'migrate') {
+      const rec = reconcileLegacy({ plain, archive, gen: backend, scope: `gen-${pointer.gen}`, meta: facade.meta, runId: pointer.runId ?? startId, now, uptimeMs });
+      if (JSON.stringify(rec.meta) !== JSON.stringify(facade.meta)) { state.writeMeta(rec.meta); facade._reload(pointer, rec.meta); }
+    }
+    facade.observeDurability();
+    facade.gens.cleanupRetired();
+    return { status: 'open', action, facade };
+  } finally {
+    lock.release();
+  }
+}
+
+/**
+ * 모호 상태에서 세대 고르기(1절 · 5절 표 "세대 고르기" — 푸는 동작(P3-24c)이 잠긴 저장소(store_ambiguous)에서 부른다). 동기.
+ * ACTIVE가 있고 내려놓지 않은 세대 가운데 하나를 8절과 같은 전환 절차로 포인터에 적는다: 자동 삭제 금지와 그 세대의 재부팅 기록을
+ * 먼저(메타), 그다음 포인터 한 번(gen · 고르지 않은 쪽을 prevGen · pendingSettingsResync=true). 고르지 않은 세대는 지우지 않고 직전
+ * 상태로 남긴다 — 그런 세대가 둘 이상이면 거부한다(직전 자리는 하나다). 포인터가 없었으면 다시 만들기(3절)와 같이 보관 삭제의 14일을
+ * 새로 세고 두 표식은 unknown, 있었으면 두 표식을 그대로 둔다(잠긴 동안에는 localStorage의 옛 사본을 지금 세대로 들일 수 없었다 — 3절).
+ * 쓰고 나면 부른 쪽이 저장소를 다시 연다(openStandaloneStore — 쓰기 관문은 설정 맞추기 + 다시 불러오기 뒤에 열린다).
+ * @param {{ atomic: object, state: object, gen: number, now: () => number, uptimeMs: () => number }} o
+ * @returns {{ gen: number, prevGen: number|null }}
+ */
+function chooseGeneration({ state, gen, now, uptimeMs }) {
+  const pr = state.readPointer();
+  if (pr.state === 'unreadable') throw blocked('state_unreadable');
+  const lg = state.listGens();
+  if (lg.state !== 'ok') throw blocked('state_unreadable');
+  const pointer = pr.state === 'ok' ? pr.pointer : null;
+  const retired = new Set(pointer?.retired ?? []);
+  const candidates = lg.gens.filter((g) => g.active && !retired.has(g.n)).map((g) => g.n);
+  if (!candidates.includes(gen)) throw blocked('not_candidate');
+  const others = candidates.filter((n) => n !== gen);
+  if (others.length > 1) throw blocked('too_many_candidates');
+  const mr = state.readMeta();
+  if (mr.rebuilt && mr.reason !== 'absent') throw blocked('state_unreadable'); // 읽지 못한 메타를 덮어쓰지 않는다
+  const t = now();
+  const m0 = mr.meta;
+  const archive = pointer
+    ? { ...m0.archive, autoDisabled: true }
+    : { ...m0.archive, autoDisabled: true, archivedAt: m0.archive.archivedAt === null ? null : t, dueObservedAt: [], lastSeenAt: null };
+  state.writeMeta({
+    ...m0, archive,
+    durability: { ...m0.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) }, // 가리키게 된 때부터 새로
+  });
+  const base = pointer ?? defaultPointer({ mode: 'encrypted', phase: 'done', everEncrypted: true, gen, fileStoreInitialized: 'unknown', presetsInitialized: 'unknown' });
+  const prevGen = others[0] ?? null;
+  state.writePointer({
+    ...base, mode: 'encrypted', everEncrypted: true,
+    phase: base.phase === 'done' ? 'done' : 'committed', // ACTIVE가 있으면 정본 전환은 끝났다 — 마무리는 다시 열 때 이어 한다
+    gen, prevGen, prevGenAt: new Date(t).toISOString(),
+    retired: [...retired].filter((n) => n !== gen && n !== prevGen),
+    pendingSettingsResync: true,
+  });
+  return { gen, prevGen };
+}
+
+module.exports = { createStoreFacade, openStandaloneStore, chooseGeneration, blocked, BATCH_FILE, sortItems, tmpNameToItem };
