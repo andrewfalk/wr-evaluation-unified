@@ -436,7 +436,8 @@ describe('AI API 키 저장소 채널(P3-25a)', () => {
     const set = await h.invoke('ai-key-set', [{ provider: 'gemini', key: 'test-key-one' }]);
     expect(set).toEqual({ ok: true, status: { available: true, mode: 'encrypted', keys: { gemini: { state: 'set' }, claude: { state: 'unset' } } } });
     expect(JSON.stringify(set)).not.toContain('test-key-one');
-    expect(await h.invoke('ai-key-adopt-legacy', [{ gemini: 'local-g', claude: 'local-c' }])).toEqual({ ok: true, adopted: ['claude'], keys: { gemini: { state: 'set' }, claude: { state: 'set' } } });
+    // gemini는 정해진 키와 다른 값이 남음(leftover) · claude는 방금 들임(재부팅 확인 전이라 아직 지우지 않음 — P3-25b)
+    expect(await h.invoke('ai-key-adopt-legacy', [{ gemini: 'local-g', claude: 'local-c' }])).toEqual({ ok: true, adopted: ['claude'], keys: { gemini: { state: 'set' }, claude: { state: 'set' } }, removable: [], leftover: ['gemini'] });
     expect((await h.invoke('ai-key-clear', [{ provider: 'claude' }])).status.keys.claude).toEqual({ state: 'cleared' });
     expect(await h.invoke('ai-key-set', [{ provider: 'gemini', key: 'has space' }])).toEqual({ ok: false, reason: 'bad_key' });
     expect(await h.invoke('ai-key-set', [{ provider: 'other', key: 'k' }])).toEqual({ ok: false, reason: 'bad_provider' });

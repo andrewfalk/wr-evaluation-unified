@@ -15,6 +15,7 @@ const { validId } = require('./secureStore');
 const { classifyGens, durabilityRecord, observeReboot, defaultPointer, ACTIVE_FILE, PREPARED_FILE } = require('./storeState');
 const { mergeUnresolved, itemKey, reconcileLegacy } = require('./plainMigration');
 const { createResolver, actionsFor } = require('./storeResolve');
+const { stripKeyFields, carryKeyFields } = require('../secrets/keyFields');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 직전 세대를 자동으로 내려놓기까지(8절 "직전 세대의 정리" — 확인받는 것 B) */
@@ -647,11 +648,19 @@ function createStoreFacade(opts) {
     },
     saveSettings(settings) {
       assertWritable([['settings', null]]);
-      writeValue('settings', undefined, settings);
+      // 들어온 키 칸·상태 칸은 버리고 저장돼 있던 것을 다시 붙인다 — 설정 쓰기가 키를 지우지 않는다(7절, P3-25b). 저장된 설정을 읽지
+      // 못하면 쓰지 않는다(덮어 지우지 않게)
+      const cur = backend.read('settings');
+      if (cur.state === 'unreadable') {
+        addUnresolved([{ kind: 'settings', id: null, reason: unreadableReason(), detail: cur.reason }]);
+        throw blocked('unresolved');
+      }
+      writeValue('settings', undefined, carryKeyFields(settings, cur.state === 'ok' ? cur.value : null));
     },
     loadSettings() {
       assertReadable();
-      return readValue('settings');
+      // 키 칸·셸 전용 상태 칸은 화면에 내주지 않는다(7절 — 키가 화면으로 새는 길을 막는다)
+      return stripKeyFields(readValue('settings'));
     },
     /**
      * 설정 원본(키 칸 포함 — API 키 저장소만 쓴다, P3-25a). 없으면 null, 읽지 못하거나 객체가 아니면 거부(빈 값으로 덮지 않게).
@@ -663,6 +672,15 @@ function createStoreFacade(opts) {
       if (r.state === 'absent') return null;
       if (r.state !== 'ok' || !isContainer(r.value) || Array.isArray(r.value)) throw blocked('settings_unreadable');
       return r.value;
+    },
+    /** 재부팅 확인 기록을 지금부터 센다(API 키를 정하거나 지운 쓰기 — localStorage 사본을 지워도 되는지, P3-25b). 잠겼으면 하지 않는다 */
+    startDurability(key) {
+      if (mode === 'locked') return;
+      persistMeta({ ...meta, durability: { ...meta.durability, [key]: durabilityRecord({ now: now(), uptimeMs: uptimeMs(), hrMs: hrMs() }) } });
+    },
+    /** 그 기록의 재부팅이 확인됐는가(기록이 없으면 아니다) */
+    durabilityConfirmed(key) {
+      return !!meta.durability[key]?.confirmed;
     },
     /** 평문 모드의 설정 원본 쓰기(API 키 칸 · 셸 전용 상태 칸 — P3-25a). 평문 모드 · 쓰기 관문이 열렸을 때만 */
     writeSettingsRaw(next) {
@@ -723,7 +741,8 @@ function createStoreFacade(opts) {
       } else {
         writes.push(['index', undefined, []]);
       }
-      if (settings) writes.push(['settings', undefined, settings]);
+      // 들어온 설정의 키 칸·상태 칸은 버린다 — 키는 1회 정리(ai-key-adopt-legacy)로만 들인다(7절)
+      if (settings) writes.push(['settings', undefined, stripKeyFields(settings)]);
 
       const conflicts = [];
       const plan = [];
@@ -734,7 +753,7 @@ function createStoreFacade(opts) {
         seen.set(key, value);
         const r = backend.read(kind, id);
         if (r.state === 'absent') plan.push([kind, id, value]);
-        else if (r.state === 'ok' && sameContent(r.value, value)) continue; // 이미 들인 것
+        else if (r.state === 'ok' && sameContent(kind === 'settings' ? stripKeyFields(r.value) : r.value, value)) continue; // 이미 들인 것(설정은 키 칸을 빼고 견준다)
         else if (kind === 'index' && r.state === 'ok' && Array.isArray(r.value) && r.value.length === 0 && Array.isArray(value) && value.length === 0) continue;
         else conflicts.push({ kind, id: id ?? null, reason: 'legacy_conflict' });
       }

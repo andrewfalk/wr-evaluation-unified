@@ -1,7 +1,7 @@
 // 독립형(Electron) AI 호출의 순수 부분 — IPC 봉투 검증, 업체별 요청 조립, 응답 해석, 오류 문구.
 // main.js의 'analyze-ai' 핸들러는 이 모듈만 거쳐 외부 벤더(Gemini/Claude)를 부른다.
 //
-// 렌더러가 보내는 것은 { input, model?, apiKey } 뿐이다. 프롬프트와 시스템 프롬프트는 여기서 @wr/contracts의
+// 렌더러가 보내는 것은 { input, model? } 뿐이다(P3-25b — 키는 셸의 저장소에서 가져온다, 봉투에 키가 있으면 strict 스키마가 거부한다). 프롬프트와 시스템 프롬프트는 여기서 @wr/contracts의
 // 빌더로 직접 조립하므로 임의 문자열이 벤더로 전달될 경로가 없고, 모델명은 허용 목록으로 검증한 뒤 URL에 넣는다.
 // 업스트림 오류 메시지·본문은 렌더러로 돌려주지 않는다(상태 코드로만 안내).
 //
@@ -36,12 +36,14 @@ const providerLabel = (provider) => (provider === 'gemini' ? 'Gemini' : 'Claude'
 const fail = (message) => ({ ok: false, message });
 
 /**
- * IPC 봉투 { apiKey, input, model? } → 검증된 호출 정보.
- * apiKey는 봉투에서 먼저 떼어 따로 검사한다 — 봉투째 strict 스키마에 넣으면 정상 요청도 거부된다.
+ * IPC 봉투 { input, model? } → 검증된 호출 정보. 키는 봉투에서 받지 않는다 — 셸의 저장소(getApiKey)에서 가져온다(구간 B 계획 7절 · M5).
+ * 화면이 키를 실어 보내면 strict 스키마가 거부한다. 저장된 키를 읽지 못하면 빈 키로 숨기지 않고 따로 알린다.
+ * @param {unknown} envelope
+ * @param {{ getApiKey: (provider: 'gemini'|'claude') => string|null }} deps  키를 읽지 못하면 던진다
  */
-function parseAnalyzeEnvelope(envelope) {
+function parseAnalyzeEnvelope(envelope, { getApiKey }) {
   if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) return fail('AI 분석 요청 형식이 올바르지 않습니다.');
-  const { apiKey, ...request } = envelope;
+  const request = envelope;
   const { models, analysis, prompt } = contracts();
 
   // 옛 형식({ prompt, systemPrompt })과 fullReport는 strict 스키마가 거부한다.
@@ -52,6 +54,12 @@ function parseAnalyzeEnvelope(envelope) {
   if (!models.isAllowedModel(model)) return fail('허용되지 않은 모델입니다.');
   const provider = model.startsWith('gemini') ? 'gemini' : 'claude';
 
+  let apiKey;
+  try {
+    apiKey = getApiKey(provider);
+  } catch {
+    return fail(`저장된 ${providerLabel(provider)} API 키를 읽지 못했습니다. 설정에서 키를 다시 입력하세요.`);
+  }
   if (typeof apiKey !== 'string' || apiKey.trim() === '') {
     return fail(`API 키가 설정되지 않았습니다. 설정에서 ${providerLabel(provider)} API 키를 입력하세요.`);
   }

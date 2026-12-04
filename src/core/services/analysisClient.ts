@@ -85,15 +85,10 @@ export async function analyzeAIRequest({ input, inputError, fullReport, model, s
     }
   }
 
-  // Electron (non-intranet): IPC path → direct Gemini/Claude with user API key.
+  // Electron (non-intranet): IPC path → 셸이 저장소의 키로 Gemini/Claude를 직접 부른다(P3-25b — 화면은 키를 보내지 않는다).
   const directAi = getAiBridge();
   if (directAi) {
-    const aiSettings = loadAISettings();
-    const isGemini = (model || '').startsWith('gemini');
-    const apiKey = isGemini
-      ? (aiSettings.geminiApiKey || '')
-      : (aiSettings.claudeApiKey || '');
-    const data = (await directAi.analyzeAI({ input, model, apiKey })) as { error?: unknown } | null | undefined;
+    const data = (await directAi.analyzeAI({ input, model })) as { error?: unknown } | null | undefined;
     return { ok: !data?.error, status: data?.error ? 400 : 200, data };
   }
 

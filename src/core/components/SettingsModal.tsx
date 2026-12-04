@@ -8,6 +8,8 @@ import { hasIntranetSession, isIntranetContext, normalizeBaseUrl } from '../../p
 import { isPublicWebBuild } from '../../platform/publicWeb';
 import { buildPreviewSession, getEffectiveServerUrl, getStatusTitle, getStatusTone } from './settings/connectionStatus';
 import { AiKeySection } from './settings/AiKeySection';
+import { StandaloneAiKeySection } from './settings/StandaloneAiKeySection';
+import { getAiKeyBridge } from '../../platform/bridge';
 import { ConnectionDiagnosticSection } from './settings/ConnectionDiagnosticSection';
 import { ServerIntegrationSection } from './settings/ServerIntegrationSection';
 import { LocalDataSection } from './settings/LocalDataSection';
@@ -15,6 +17,7 @@ import { shouldShowLocalDataControls } from './settings/localDataText';
 import type { DiagnosticStatus, SettingsDraft, SettingsModalProps } from './settings/types';
 
 export function SettingsModal({ settings, session, integrationStatus, onSave, onClose, onLogout, onMigrate, onPresetsImported, onClearLocalData }: SettingsModalProps) {
+  const [aiKeyBridge] = useState(() => getAiKeyBridge()); // 독립형 셸의 AI 키 저장소(P3-25b) — 없으면 null
   const isIntranetLocked = hasIntranetSession(session);
   // 공개 웹 빌드(P2-97c): 웹은 같은 주소로만 접속하므로, 저장된 저장 방식이 로컬이면 서버 연동·연결 진단 칸을 감춘다.
   // 인트라넷 설정·세션이 이미 저장된 브라우저는 그대로 보여 준다(로컬로 되돌릴 수 있게). 저장된 값은 바꾸지 않는다 —
@@ -166,9 +169,10 @@ export function SettingsModal({ settings, session, integrationStatus, onSave, on
           />
         )}
 
-        {detectRuntime().hasDirectAi && (
-          <AiKeySection draft={draft} update={update} />
-        )}
+        {/* 독립형 AI 키: 셸의 키 저장소가 있으면 "저장됨"·[바꾸기][지우기](P3-25b), 없으면(옛 셸) 예전 입력란 */}
+        {detectRuntime().hasDirectAi && (aiKeyBridge
+          ? <StandaloneAiKeySection bridge={aiKeyBridge} />
+          : <AiKeySection draft={draft} update={update} />)}
 
         {isIntranetLocked && onMigrate && (
           <div className="settings-section modal-section pattern-surface">

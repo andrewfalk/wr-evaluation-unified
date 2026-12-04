@@ -7,16 +7,13 @@
 // 키마다 상태(unset 한 번도 정해진 적 없음 · set 값이 있음 · cleared 사용자가 지움)를 키 값과 **한 파일 · 한 번의 쓰기**로 적는다
 // (암호화 모드는 secrets.enc 안, 평문 모드는 settings.json의 셸 전용 칸). 쓰면 되읽어 확인한다. 키 값은 화면에 내주지 않는다(상태만).
 // 잠긴 저장소에서는 읽기·쓰기를 거부하고, 미해결이 있어도 허용한다(키는 세대 밖이다 — 5절 표).
-// 화면 연결 · 요청 모양 · 설정 쓰기의 키 보존 · 1회 정리의 "지워도 됨"은 P3-25b.
+// 요청 모양 · 설정 쓰기의 키 보존 · 1회 정리의 "지워도 됨"은 P3-25b-1, 암호화 모드의 키 사본 정리는 P3-25b-2.
 const path = require('path');
 const { createEnvelopeCodec } = require('../fs/secureStore');
 const { blocked } = require('../fs/storeFacade');
+const { KEY_FIELD, STATE_FIELD } = require('./keyFields');
 
 const PROVIDERS = Object.freeze(['gemini', 'claude']);
-/** 설정 값의 키 칸(옛 형식 그대로) */
-const KEY_FIELD = Object.freeze({ gemini: 'geminiApiKey', claude: 'claudeApiKey' });
-/** 평문 모드의 셸 전용 상태 칸(settings.json — 화면에는 내주지 않는다, P3-25b에서 fs-load-settings가 뺀다) */
-const STATE_FIELD = '__shellAiKeyState';
 const STATES = new Set(['unset', 'set', 'cleared']);
 const MAX_KEY_LENGTH = 512;
 const SECRETS_FILE = 'secrets.enc';
@@ -115,6 +112,9 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
 
   const load = () => (mode() === 'encrypted' ? readEncrypted() : docFromSettings());
   const save = (doc) => (mode() === 'encrypted' ? writeEncrypted(doc) : writePlain(doc));
+  /** 키를 정하거나 지운 쓰기의 재부팅 확인 기록(localStorage 사본을 지워도 되는지 — 원칙 4, P3-25b) */
+  const durabilityKey = (p) => `secrets/${p}`;
+  const startDurability = (providers) => { for (const p of providers) getFacade().startDurability(durabilityKey(p)); };
   const statesOf = (doc) => Object.fromEntries(PROVIDERS.map((p) => [p, { state: doc.keys[p].state }]));
 
   return {
@@ -136,6 +136,7 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
       const doc = load();
       doc.keys[provider] = { state: 'set', value: key };
       save(doc);
+      startDurability([provider]);
     },
     /** 키를 지운다(상태 cleared — 1회 정리가 옛 값을 다시 들이지 않는다) */
     clear(provider) {
@@ -143,14 +144,15 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
       const doc = load();
       doc.keys[provider] = { state: 'cleared' };
       save(doc);
+      startDurability([provider]);
     },
     /**
      * 옛 평문 키 들이기(7절 1회 정리의 셸 쪽): 상태가 unset인 키에 한해 비어 있지 않은 값을 고른다 — 화면이 넘긴 localStorage 값이
      * 먼저, 없으면 설정 파일의 값(평문 모드는 settings.json, 암호화 모드는 이전 때 복사된 settings.enc). 고른 값과 상태 set을 한 번의
      * 쓰기로 저장하고 되읽어 확인한다. 상태가 set·cleared인 키는 덮지 않는다. 빈 값은 다른 쪽의 키를 지우지 않는다.
-     * localStorage 사본을 지워도 되는지(재부팅 확인 뒤)는 P3-25b.
+     * localStorage 사본: removable(저장된 값과 같고 재부팅 확인 뒤) · leftover(정해진 키와 다르거나 지운 키 — 덮지 않고 알림).
      * @param {{ gemini?: string, claude?: string }} local
-     * @returns {{ adopted: string[], keys: object }}
+     * @returns {{ adopted: string[], keys: object, removable: string[], leftover: string[] }}
      */
     adoptLegacy(local) {
       const m = mode();
@@ -171,8 +173,17 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
         adopted.push(p);
       }
       for (const p of PROVIDERS) delete doc.keys[p].fileValue;
-      if (adopted.length) save(doc);
-      return { adopted, keys: statesOf(doc) };
+      if (adopted.length) { save(doc); startDurability(adopted); }
+      // 화면의 localStorage 사본: 저장된 값과 같고 그 쓰기의 재부팅이 확인됐으면 지워도 된다(원칙 4). 정해진 키와 다른 값이 남았거나
+      // 사용자가 지운 키의 값이 남았으면 덮지 않고 알린다(leftover — 사용자가 [그 키로 바꾸기]·[버리기]를 고른다, 7절)
+      const removable = [];
+      const leftover = [];
+      for (const p of PROVIDERS) {
+        if (!validKey(local?.[p])) continue;
+        const k = doc.keys[p];
+        if (k.state === 'set' && k.value === local[p]) { if (getFacade().durabilityConfirmed(durabilityKey(p))) removable.push(p); } else if (k.state === 'set' || k.state === 'cleared') leftover.push(p);
+      }
+      return { adopted, keys: statesOf(doc), removable, leftover };
     },
     /** 셸 안에서만: AI 호출에 쓸 키(P3-25b가 부른다). 없으면 null, 읽지 못하면 던진다 */
     getKey(provider) {

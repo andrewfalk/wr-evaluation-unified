@@ -270,5 +270,15 @@
         }
       }
     ]
+  },
+  "rendererKey": {
+    "result": {
+      "value": {
+        "error": {
+          "message": "AI 분석 요청 형식이 올바르지 않습니다."
+        }
+      }
+    },
+    "requests": []
   }
 }
