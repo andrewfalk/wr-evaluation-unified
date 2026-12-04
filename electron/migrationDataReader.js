@@ -2,7 +2,8 @@
 // migrationDataReader.js — 인트라넷 이관용 로컬 데이터 읽기(계획 정본 10절, P3-26a). 인트라넷 셸이 부른다. 읽기만 한다.
 //
 // 독립형 저장소(electron/main/fs/)와 **같은 시작 판정**(storeState.decideStart)을 읽기 전용으로 한 뒤 분기를 고른다:
-//   - 평문(암호화 이력이 전혀 없을 때만): plainStore로 전체를 엄격하게 읽고 목록 대조까지 통과하면 데이터 + storeFormat:'plain'
+//   - 평문(암호화 이력이 전혀 없을 때만): 올릴 것(저장 목록 · 목록 · 목록이 가리키는 환자 · 자동저장 · 프리셋)을 엄격하게 읽고 목록 대조까지
+//     통과하면 데이터 + storeFormat:'plain'. 올리지 않는 파일(목록 밖 환자 · 설정)이 깨져 있어도 막지 않는다(U1 — 구간 B 최종 확인)
 //   - 암호화(정본 전환 committed·done): 키 확인 → 전체 검증 → 정합 검사(옛 경로 평문) → 목록 대조를 통과하면 데이터 + storeFormat:'encrypted'
 //   - 그 밖은 전체를 막는다: { …빈 값, blocked:true, reason:'store_migrating'|'store_unresolved'|'store_locked', items } — 일부만 내주지 않는다
 // 데이터 읽기는 독립형의 이관 스냅샷(storeFacade.migrationSnapshot — store-migration-snapshot 채널)과 같은 코드다.
@@ -109,6 +110,30 @@ function pendingBackendTemps({ atomic, rootDir }) {
   return out;
 }
 
+/**
+ * 평문 분기(U1 — 구간 B 최종 확인): 올릴 것(저장 목록 · 목록 · 목록이 가리키는 환자 · 자동저장 · 프리셋)의 남은 임시 파일만 막는다 —
+ * 끊긴 쓰기의 새 내용이 그 자리에 있을 수 있다. 목록 밖 환자 · 설정 · 대상을 알 수 없는 임시 파일은 올리지 않으므로 막지 않는다.
+ * 대소문자를 가리지 않는다(Windows 폴더).
+ */
+const ROOT_UPLOAD_FILES = new Set(['index.json', 'autosave.json', 'custom-presets.json']);
+function pendingUploadTemps({ atomic, rootDir, indexIds }) {
+  const out = [];
+  const tmpTarget = (name) => { const m = TMP_PATTERN.exec(name); return m ? m[1].toLowerCase() : null; };
+  const root = atomic.listDir(rootDir);
+  if (root.state !== 'ok') return [{ kind: 'store', id: null, reason: 'source_unreadable', detail: `list:${root.reason}` }];
+  for (const name of root.names) if (name.endsWith(TMP_SUFFIX) && ROOT_UPLOAD_FILES.has(tmpTarget(name))) out.push({ kind: 'store', id: null, reason: 'orphan_tmp', detail: name });
+  const saved = atomic.listDir(path.join(rootDir, KINDS.saved.dir));
+  if (saved.state !== 'ok') out.push({ kind: 'saved', id: null, reason: 'source_unreadable', detail: `list:${saved.reason}` });
+  else for (const name of saved.names) if (name.endsWith(TMP_SUFFIX)) out.push({ kind: 'saved', id: null, reason: 'orphan_tmp', detail: name });
+  if (indexIds.length) {
+    const want = new Set(indexIds.map((id) => `${id}.json`.toLowerCase()));
+    const pl = atomic.listDir(path.join(rootDir, KINDS.patients.dir));
+    if (pl.state !== 'ok') out.push({ kind: 'patients', id: null, reason: 'source_unreadable', detail: `list:${pl.reason}` });
+    else for (const name of pl.names) if (name.endsWith(TMP_SUFFIX) && want.has(tmpTarget(name))) out.push({ kind: 'patients', id: null, reason: 'orphan_tmp', detail: name });
+  }
+  return out;
+}
+
 /** 전체 검증(secureStore.verifyAll) — 읽지 못한 항목 · 규칙에 안 맞는 이름 · 목록을 읽지 못한 폴더가 하나라도 있으면 그 목록. */
 function verifyProblems(backend, unreadableReason) {
   const v = backend.verifyAll();
@@ -154,12 +179,18 @@ function readMigrationSnapshot({ dataDir, safeStorage, fs = fsReal, pid = proces
     // 평문 분기는 암호화 이력이 전혀 없을 때만 — 이전 중(포인터 migrating · 세대 폴더가 있음)이면 막는다
     if (pointer?.phase === 'migrating' || gensRead.gens.length > 0) return blockedResult('store_migrating');
     if (meta.unresolved.length) return blockedResult('store_unresolved', meta.unresolved);
+    // 막는 것은 올릴 것뿐(U1): 저장 목록(이름 규칙 밖 파일 포함) · 목록 · 목록이 가리키는 환자 · 자동저장 · 프리셋을 읽지 못하거나,
+    // 목록이 가리키는 환자가 없거나, 그것들의 남은 임시 파일이 있을 때. 목록 밖 환자 · 설정은 보내지 않으므로 보지 않는다(일부만
+    // 올라가는 것이 아니다). 판정은 이관 스냅샷(storeFacade.migrationSnapshot)이 한다
     const plain = createPlainStore({ atomic, dataDir });
-    const problems = [...pendingBackendTemps({ atomic, rootDir: dataDir }), ...verifyProblems(plain, 'source_unreadable')];
-    if (problems.length) return blockedResult('store_unresolved', problems);
     const facade = createStoreFacade({ state, atomic, fs, mode: 'plain', backend: plain, pointer, meta, now: () => Date.now(), uptimeMs: () => 0, hrMs: () => 0, startId: 'migration-reader' });
     const snap = facade.migrationSnapshot();
-    return snap.blocked ? snap : { ...snap, storeFormat: 'plain' };
+    if (snap.blocked) return blockedResult(snap.reason, snap.items);
+    const ir = plain.read('index');
+    const indexIds = ir.state === 'ok' && Array.isArray(ir.value) ? ir.value.map((m) => m.id) : [];
+    const temps = pendingUploadTemps({ atomic, rootDir: dataDir, indexIds });
+    if (temps.length) return blockedResult('store_unresolved', temps);
+    return { ...snap, storeFormat: 'plain' };
   }
 
   // 암호화(open_encrypted) — 정본 전환 전(migrating)이면 막는다

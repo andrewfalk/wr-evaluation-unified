@@ -83,9 +83,11 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
   function writeEncrypted(doc0) {
     const doc = { v: 1, keys: Object.fromEntries(PROVIDERS.map((p) => [p, doc0.keys[p].state === 'set' ? { state: 'set', value: doc0.keys[p].value } : { state: doc0.keys[p].state }])) };
     atomic.ensureDir(state.paths.secureDir);
-    if (!established()) atomic.writeAtomic(marker(), `${JSON.stringify({ v: 1 })}\n`); // 처음 만들기 전에 표식을 먼저
     atomic.writeAtomic(file(), codec.encodeText(JSON.stringify(doc)));
     if (JSON.stringify(readEncrypted()) !== JSON.stringify(doc)) throw blocked('verify_failed');
+    // 표식은 파일을 쓰고 되읽어 확인한 뒤에(U5): 먼저 쓰면 한 번의 쓰기 실패가 "만든 뒤 사라짐"(secrets_missing)으로 굳는다. 키 사본
+    // 정리(runCleanup)는 이 함수가 끝난 뒤에만 하므로, 표식 전에 끊겨도 지워진 사본은 없다
+    if (!established()) atomic.writeAtomic(marker(), `${JSON.stringify({ v: 1 })}\n`);
   }
 
   /**
@@ -262,7 +264,9 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
         if (!PROVIDERS.every((p) => doc.keys[p].state !== 'unset' || !validKey(files[p]))) return { done: false, reason: 'not_settled' };
         if (!written) writeEncrypted(doc); // 이어받은 상태를 secrets.enc로 확정한 뒤에만 settings.enc의 상태 칸을 지운다
         const f = getFacade();
-        return { done: true, settings: f.stripSettingsKeyFields(), archive: f.stripArchiveSettingsKeys(), detached: f.stripDetachedSettingsKeys() };
+        // 떼어 둔 폴더의 키 칸은 그 업체의 키가 지금 정해졌거나 사용자가 지운 것만 지운다(U5 — 그 사본이 유일할 수 있다)
+        const settledProviders = PROVIDERS.filter((p) => doc.keys[p].state === 'set' || doc.keys[p].state === 'cleared');
+        return { done: true, settings: f.stripSettingsKeyFields(), archive: f.stripArchiveSettingsKeys(), detached: f.stripDetachedSettingsKeys(settledProviders) };
       } catch (err) {
         return { done: false, reason: err?.blockCode || err?.code || 'error' };
       }

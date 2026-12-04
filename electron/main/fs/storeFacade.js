@@ -15,7 +15,7 @@ const { validId } = require('./secureStore');
 const { classifyGens, durabilityRecord, observeReboot, defaultPointer, ACTIVE_FILE, PREPARED_FILE } = require('./storeState');
 const { mergeUnresolved, itemKey, reconcileLegacy } = require('./plainMigration');
 const { createResolver, actionsFor, redactSettingsText } = require('./storeResolve');
-const { stripKeyFields, carryKeyFields, ALL_FIELDS } = require('../secrets/keyFields');
+const { stripKeyFields, carryKeyFields, ALL_FIELDS, KEY_FIELD } = require('../secrets/keyFields');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 직전 세대를 자동으로 내려놓기까지(8절 "직전 세대의 정리" — 확인받는 것 B) */
@@ -243,6 +243,8 @@ function createStoreFacade(opts) {
       if (u.kind === 'store') return false;
       let r;
       try { r = backend.read(u.kind, u.id ?? undefined); } catch { return true; }
+      // 목록은 배열이어야 읽힌 것이다(U6 — 객체로 해석되는 목록을 "읽힘"으로 내리면 다시 쓰일 때마다 미해결로 돌아와 버릴 수 없게 된다)
+      if (u.kind === 'index' && r.state === 'ok') return !Array.isArray(r.value);
       return r.state === 'unreadable';
     });
     if (next.length !== meta.unresolved.length) persistMeta({ ...meta, unresolved: next });
@@ -742,9 +744,12 @@ function createStoreFacade(opts) {
       if (mode === 'locked') return;
       persistMeta({ ...meta, durability: { ...meta.durability, [key]: durabilityRecord({ now: now(), uptimeMs: uptimeMs(), hrMs: hrMs() }) } });
     },
-    /** 그 기록의 재부팅이 확인됐는가(기록이 없으면 아니다) */
+    /** 그 기록의 재부팅이 확인됐고 쓴 지 하루가 지났는가(원칙 4 — U5. 기록이 없으면 아니다, 시계가 뒤로 가면 아니다) */
     durabilityConfirmed(key) {
-      return !!meta.durability[key]?.confirmed;
+      const rec = meta.durability[key];
+      if (!rec?.confirmed || typeof rec.wallAt !== 'number') return false;
+      const t = now();
+      return t >= rec.wallAt && t - rec.wallAt >= DAY_MS;
     },
     /** 평문 모드의 설정 원본 쓰기(API 키 칸 · 셸 전용 상태 칸 — P3-25a). 평문 모드 · 쓰기 관문이 열렸을 때만 */
     writeSettingsRaw(next) {
@@ -799,10 +804,28 @@ function createStoreFacade(opts) {
 
     /**
      * 떼어 둔 폴더(secure-locked-*)의 평문 settings.json에서 키 칸을 지운다(멈춤 ② 넘김 · P3-25b-2). 암호화된 secure 아래는 건드리지
-     * 않는다.
+     * 않는다. providers: 지울 업체 — 그 업체의 키가 지금 키 저장소에 정해졌거나(set) 사용자가 지운(cleared) 것만(U5 — 떼어 둔 사본이
+     * 그 키의 유일한 사본일 수 있다). 해석되지 않는 파일은 모든 업체를 지울 수 있을 때만 가린다.
+     * @param {string[]} providers
      */
-    stripDetachedSettingsKeys() {
+    stripDetachedSettingsKeys(providers = []) {
       if (mode !== 'encrypted') return [];
+      const strip = Object.keys(KEY_FIELD).filter((p) => providers.includes(p));
+      if (strip.length === 0) return [];
+      const all = strip.length === Object.keys(KEY_FIELD).length;
+      const strippedText = (abs) => {
+        if (all) return strippedSettingsText(abs);
+        const rr = atomic.readStrict(abs);
+        if (rr.state !== 'ok') return null;
+        let v;
+        try { v = JSON.parse(rr.data.toString('utf8')); } catch { return null; } // 일부 업체만 지울 수는 없다 — 그대로 둔다
+        if (!isContainer(v) || Array.isArray(v)) return null;
+        const fields = strip.map((p) => KEY_FIELD[p]).filter((f) => Object.prototype.hasOwnProperty.call(v, f));
+        if (fields.length === 0) return null;
+        const next = { ...v }; // 셸 전용 상태 칸은 키가 아니다 — 일부 업체만 지울 때는 그대로 둔다
+        for (const f of fields) delete next[f];
+        return JSON.stringify(next, null, 2);
+      };
       const l = atomic.listDir(state.paths.dataDir);
       if (l.state !== 'ok') return [];
       const done = [];
@@ -816,7 +839,7 @@ function createStoreFacade(opts) {
           try { st = fs.statSync(p); } catch { continue; }
           if (st.isDirectory()) { if (!(depth === 0 && n === 'secure')) walk(p, depth + 1); continue; }
           if (n !== 'settings.json') continue;
-          const next = strippedSettingsText(p);
+          const next = strippedText(p);
           if (next === null) continue;
           atomic.writeAtomic(p, next);
           done.push(path.relative(state.paths.dataDir, p));
@@ -948,15 +971,15 @@ function createStoreFacade(opts) {
       if (l.state !== 'ok') return fail('saved', null, l.reason);
       if (l.badNames.length) return { ...empty, blocked: true, reason: 'store_unresolved', items: l.badNames.map((n) => ({ kind: 'saved', id: null, reason: 'bad_name', detail: n })) };
       const savedItems = [];
-      for (const id of l.ids) { const r = backend.read('saved', id); if (r.state !== 'ok') return fail('saved', id, r.state); savedItems.push(r.value); }
+      for (const id of l.ids) { const r = backend.read('saved', id); if (r.state !== 'ok') return fail('saved', id, r.reason ?? r.state); savedItems.push(r.value); }
       const ir = backend.read('index');
-      if (ir.state === 'unreadable' || (ir.state === 'ok' && !Array.isArray(ir.value))) return fail('index', null, ir.state);
+      if (ir.state === 'unreadable' || (ir.state === 'ok' && !Array.isArray(ir.value))) return fail('index', null, ir.state === 'ok' ? 'shape' : ir.reason);
       const indexedPatients = [];
       for (const m of ir.state === 'ok' ? ir.value : []) {
         const id = m && validId(m.id);
         if (!id) return { ...empty, blocked: true, reason: 'store_unresolved', items: [{ kind: 'index', id: null, reason: 'bad_id' }] };
         const r = backend.read('patients', id);
-        if (r.state !== 'ok') return { ...empty, blocked: true, reason: 'store_unresolved', items: [{ kind: 'patients', id, reason: r.state === 'absent' ? 'listed_missing' : unreadableReason() }] };
+        if (r.state !== 'ok') return { ...empty, blocked: true, reason: 'store_unresolved', items: [{ kind: 'patients', id, reason: r.state === 'absent' ? 'listed_missing' : unreadableReason(), ...(r.reason ? { detail: r.reason } : {}) }] };
         indexedPatients.push(r.value);
       }
       const ar = backend.read('autosave');
@@ -1028,10 +1051,17 @@ function createStoreFacade(opts) {
     if (meta.unresolved.length) throw blocked('unresolved');
   }
 
+  /**
+   * 새 세대 번호: 남은 폴더 · 포인터 · 메타에 남은 기록(`gen-<n>` 범위의 지움 · 바뀜 · 재부팅 기록 · 미해결 보관 등)의 가장 큰 번호 + 1.
+   * 지운 세대의 번호를 다시 쓰지 않는다 — 그 범위의 옛 기록이 새 세대의 근거가 되지 않게(U3 — 구간 B 최종 확인).
+   */
   function nextGenNo() {
     const lg = state.listGens();
     if (lg.state !== 'ok') throw blocked('state_unreadable');
-    return lg.gens.reduce((m, g) => Math.max(m, g.n), 0) + 1;
+    let max = lg.gens.reduce((m, g) => Math.max(m, g.n), 0);
+    for (const n of [pointer?.gen, pointer?.prevGen, ...(pointer?.retired ?? []), meta.unresolvedGen]) if (Number.isInteger(n)) max = Math.max(max, n);
+    for (const m of JSON.stringify(meta).matchAll(/gen-(\d{1,9})/g)) max = Math.max(max, Number(m[1]));
+    return max + 1;
   }
 
   /** 준비 완료 목록과 세대의 모든 항목이 맞는지(1절). */
@@ -1097,6 +1127,7 @@ function createStoreFacade(opts) {
       if (pointer.prevGen === null) return { ok: false, reason: 'no_previous' };
       if (!currentDurable()) return { ok: false, reason: 'current_not_durable' };
       if (!currentIntact()) return { ok: false, reason: 'current_not_intact' };
+      if (currentEmptyButPreviousNot()) return { ok: false, reason: 'current_empty' };
       return { ok: true };
     },
 
@@ -1115,7 +1146,8 @@ function createStoreFacade(opts) {
       if (!preparedMatches(n)) throw blocked('not_prepared');
       const retired = [...pointer.retired];
       if (pointer.prevGen !== null) {
-        if (!discardPrevious && !gens.canRetirePrevious().ok) throw blocked('previous_exists');
+        // 사용자가 지우기를 확인했어도 지금 세대의 온전함은 본다(재부팅 확인만 건너뛴다 — 직전 상태 바로 지우기와 같다, U2)
+        if (discardPrevious) { if (!currentIntact()) throw blocked('current_not_intact'); } else if (!gens.canRetirePrevious().ok) throw blocked('previous_exists');
         retired.push(pointer.prevGen);
       }
       switchTo({ gen: n, prevGen: pointer.gen, retired });
@@ -1293,6 +1325,20 @@ function createStoreFacade(opts) {
     if (mode !== 'encrypted' || meta.unresolved.length) return false;
     const v = backend.verifyAll();
     return v.listErrors.length === 0 && v.badNames.length === 0 && v.items.every((i) => i.state === 'ok');
+  }
+  /**
+   * 지금 세대에 항목이 하나도 없는데 직전 세대에는 있는가(U2): 지금 세대의 파일이 통째로 사라진 PC에서 자동 정리가 직전 세대를 지우지
+   * 않게 — 그런 지금 세대는 직전 세대 정리의 근거가 아니다. 직전 세대를 읽지 못하면 항목이 있다고 본다. 사용자가 확인한 지우기에는
+   * 쓰지 않는다(빈 백업을 가져온 경우 등).
+   */
+  function currentEmptyButPreviousNot() {
+    if (backend.verifyAll().items.length > 0) return false;
+    try {
+      const v = openGen(pointer.prevGen).verifyAll();
+      return v.items.length > 0 || v.listErrors.length > 0 || v.badNames.length > 0;
+    } catch {
+      return true;
+    }
   }
   /** 지금 세대(포인터가 그 세대를 가리키게 된 때)의 재부팅 확인. 기록이 없으면 확인되지 않은 것 — startIfMissing이면 지금부터 센다. */
   function currentDurable({ startIfMissing = false } = {}) {
@@ -1577,6 +1623,20 @@ function openStandaloneStore(ctx) {
 }
 
 /**
+ * 세대 고르기에서 후보로 보이지 않고 직전 상태로 그대로 둘 세대(U4 — 구간 B 최종 확인): 포인터가 있고 그 포인터가 가리키는 지금 세대가
+ * 후보(ACTIVE · 내려놓지 않음)이고 직전 세대가 있을 때의 그 직전 세대. 그 밖에는 null(예전과 같이 ACTIVE가 있는 세대 모두가 후보).
+ * 포인터가 옛 값으로 돌아가 ACTIVE 세대가 셋(지금 · 직전 · 방금 적용한 것)이 된 PC에서 "지금 것 / 새로 적용했던 것" 가운데 고르게 한다.
+ * @param {object|null} pointer
+ * @param {Array<{ n: number, active: boolean }>} gensList
+ */
+function keptPreviousGen(pointer, gensList) {
+  if (!pointer || !Number.isInteger(pointer.prevGen)) return null;
+  const retired = new Set(pointer.retired ?? []);
+  const live = (n) => gensList.some((g) => g.n === n && g.active) && !retired.has(n);
+  return live(pointer.gen) && pointer.prevGen !== pointer.gen ? pointer.prevGen : null;
+}
+
+/**
  * 모호 상태에서 세대 고르기(1절 · 5절 표 "세대 고르기" — 푸는 동작(P3-24c)이 잠긴 저장소(store_ambiguous)에서 부른다). 동기.
  * ACTIVE가 있고 내려놓지 않은 세대 가운데 하나를 8절과 같은 전환 절차로 포인터에 적는다: 자동 삭제 금지와 그 세대의 재부팅 기록을
  * 먼저(메타), 그다음 포인터 한 번(gen · 고르지 않은 쪽을 prevGen · pendingSettingsResync=true). 고르지 않은 세대는 지우지 않고 직전
@@ -1593,7 +1653,8 @@ function chooseGeneration({ state, gen, now, uptimeMs, hrMs }) {
   if (lg.state !== 'ok') throw blocked('state_unreadable');
   const pointer = pr.state === 'ok' ? pr.pointer : null;
   const retired = new Set(pointer?.retired ?? []);
-  const candidates = lg.gens.filter((g) => g.active && !retired.has(g.n)).map((g) => g.n);
+  const keptPrev = keptPreviousGen(pointer, lg.gens);
+  const candidates = lg.gens.filter((g) => g.active && !retired.has(g.n) && g.n !== keptPrev).map((g) => g.n);
   if (!candidates.includes(gen)) throw blocked('not_candidate');
   const others = candidates.filter((n) => n !== gen);
   if (others.length > 1) throw blocked('too_many_candidates');
@@ -1609,15 +1670,21 @@ function chooseGeneration({ state, gen, now, uptimeMs, hrMs }) {
     durability: { ...m0.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }) }, // 가리키게 된 때부터 새로
   });
   const base = pointer ?? defaultPointer({ mode: 'encrypted', phase: 'done', everEncrypted: true, gen, fileStoreInitialized: 'unknown', presetsInitialized: 'unknown' });
-  const prevGen = others[0] ?? null;
+  let prevGen = others[0] ?? null;
+  const nextRetired = new Set(retired);
+  if (keptPrev !== null) {
+    // 직전 상태가 있는 PC(U4): 지금 것을 고르면 직전 상태는 그대로, 새것은 지우지 않고 내려놓는다(다음 시작의 정리가 지금 세대의 재부팅
+    // 확인 · 온전함을 본 뒤 지운다). 새것을 고르면 적용이 쓰려던 포인터와 같게 — 지금 것이 직전 상태, 옛 직전 상태는 내려놓는다
+    if (gen === pointer.gen) { prevGen = keptPrev; for (const n of others) nextRetired.add(n); } else nextRetired.add(keptPrev);
+  }
   state.writePointer({
     ...base, mode: 'encrypted', everEncrypted: true,
     phase: base.phase === 'done' ? 'done' : 'committed', // ACTIVE가 있으면 정본 전환은 끝났다 — 마무리는 다시 열 때 이어 한다
-    gen, prevGen, prevGenAt: new Date(t).toISOString(),
-    retired: [...retired].filter((n) => n !== gen && n !== prevGen),
+    gen, prevGen, prevGenAt: keptPrev !== null && gen === pointer.gen ? (pointer.prevGenAt ?? new Date(t).toISOString()) : new Date(t).toISOString(),
+    retired: [...nextRetired].filter((n) => n !== gen && n !== prevGen),
     pendingSettingsResync: true,
   });
   return { gen, prevGen };
 }
 
-module.exports = { createStoreFacade, openStandaloneStore, chooseGeneration, blocked, BATCH_FILE, sortItems, tmpNameToItem, scopeUnresolvedToGen };
+module.exports = { createStoreFacade, openStandaloneStore, chooseGeneration, keptPreviousGen, blocked, BATCH_FILE, sortItems, tmpNameToItem, scopeUnresolvedToGen };

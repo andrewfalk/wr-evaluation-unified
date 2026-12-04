@@ -166,9 +166,12 @@ describe('localStorage 사본을 지워도 되는가(P3-25b — 원칙 4)', () =
     const { facade, keys } = open();
     keys.adoptLegacy({ gemini: 'local-g' });
     expect(keys.adoptLegacy({ gemini: 'local-g' })).toMatchObject({ adopted: [], removable: [], leftover: [] }); // 재부팅 확인 전
-    // 재부팅이 확인됐다(기록을 확인됨으로)
+    // 재부팅이 확인됐다(기록을 확인됨으로) — 쓴 지 하루가 지나기 전에는 아직 아니다(원칙 4 — U5)
     const m = facade.meta;
-    facade._reload(facade.pointer, { ...m, durability: { ...m.durability, 'secrets/gemini': { ...m.durability['secrets/gemini'], confirmed: true } } });
+    const rec = m.durability['secrets/gemini'];
+    facade._reload(facade.pointer, { ...m, durability: { ...m.durability, 'secrets/gemini': { ...rec, confirmed: true } } });
+    expect(keys.adoptLegacy({ gemini: 'local-g' })).toMatchObject({ removable: [], leftover: [] });
+    facade._reload(facade.pointer, { ...m, durability: { ...m.durability, 'secrets/gemini': { ...rec, confirmed: true, wallAt: rec.wallAt - 24 * 3600_000 } } });
     expect(keys.adoptLegacy({ gemini: 'local-g' })).toMatchObject({ removable: ['gemini'], leftover: [] });
     expect(keys.adoptLegacy({ gemini: 'other-g' })).toMatchObject({ removable: [], leftover: ['gemini'] });
     keys.set('gemini', 'new-g'); // 다시 정하면 기록을 새로 센다
@@ -219,12 +222,29 @@ describe('#588 검토 — 재부팅 확인 기록을 쓰기 전에 새로 시작
     const { facade, keys } = open();
     keys.set('gemini', 'key-a');
     const m = facade.meta;
-    facade._reload(facade.pointer, { ...m, durability: { ...m.durability, 'secrets/gemini': { ...m.durability['secrets/gemini'], confirmed: true } } });
+    const rec = m.durability['secrets/gemini'];
+    facade._reload(facade.pointer, { ...m, durability: { ...m.durability, 'secrets/gemini': { ...rec, confirmed: true, wallAt: rec.wallAt - 24 * 3600_000 } } });
     expect(keys.adoptLegacy({ gemini: 'key-a' }).removable).toEqual(['gemini']);
     const real = facade.startDurability;
     facade.startDurability = () => { throw new Error('crash'); };
     expect(() => keys.set('gemini', 'key-b')).toThrow('crash');
     facade.startDurability = real;
     expect(keys.adoptLegacy({ gemini: 'key-b' }).removable).toEqual([]);
+  });
+});
+
+describe('구간 B 최종 확인 U5 — 키 저장소 표식의 쓰기 순서', () => {
+  it('처음 만들 때 키 파일 쓰기가 실패하면 표식을 남기지 않는다 — 다음 읽기가 "만든 뒤 사라짐"(secrets_missing)으로 굳지 않는다', () => {
+    const { env, facade } = open();
+    let fail = true;
+    const atomic = { ...env.atomic, writeAtomic: (p, d, o) => { if (fail && path.resolve(String(p)) === path.resolve(secretsFile())) throw Object.assign(new Error('disk'), { code: 'EIO' }); return env.atomic.writeAtomic(p, d, o); } };
+    const keys = createAiKeyStore({ getFacade: () => facade, state: env.state, atomic, encryptString: env.ss.encryptString, decryptString: env.ss.decryptString });
+    expect(() => keys.set('gemini', 'first-try')).toThrow('disk');
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'secrets.established'))).toBe(false);
+    expect(keys.status().unreadable).toBeUndefined();
+    fail = false;
+    keys.set('gemini', 'second-try');
+    expect(keys.getKey('gemini')).toBe('second-try');
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'secrets.established'))).toBe(true);
   });
 });

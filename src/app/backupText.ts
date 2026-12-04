@@ -20,6 +20,8 @@ export function backupReasonText(reason: string): string | null {
       return '이 PC는 암호화를 쓸 수 없어 백업 가져오기·되돌리기를 지원하지 않습니다(내보내기는 됩니다).';
     case 'key_cleanup_pending':
       return '예전 AI API 키를 옮기는 정리가 아직 끝나지 않았습니다(PC를 다시 시작한 뒤 끝납니다). 정리가 끝난 뒤 다시 시도해 주세요.';
+    case 'key_store_unreadable':
+      return '저장된 AI API 키를 읽지 못해 할 수 없습니다. 설정 › AI에서 [키 저장소 비우기]를 한 뒤 다시 시도해 주세요.';
     case 'inside_user_data':
       return '프로그램 데이터 폴더 안에는 백업을 저장할 수 없습니다. 다른 곳을 골라 주세요.';
     case 'auth':

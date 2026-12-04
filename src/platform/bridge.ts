@@ -126,7 +126,7 @@ export interface StoreStatus {
   /** 잠김 화면의 푸는 동작(P3-24c-3 · P3-24d — retry · choose_generation · detach · restore_key) */
   lockActions?: string[];
   /** 세대 고르기의 후보(store_ambiguous) */
-  lockCandidates?: Array<{ gen: number; items: number; lastWriteAt: number | null }>;
+  lockCandidates?: Array<{ gen: number; items: number; lastWriteAt: number | null; current?: boolean; keptPrevGen?: number }>;
   /** 이전 전 평문 원본이 남아 있다(떼어 두고 새로 시작할 때 그것으로 이전을 다시 할 수 있다) */
   lockHasArchive?: boolean;
   /** 남겨 둔 열쇠 사본으로 되돌려 봤지만 열리지 않았다(같은 사본으로는 다시 제안하지 않는다 — P3-24d) */

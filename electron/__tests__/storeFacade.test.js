@@ -1378,4 +1378,74 @@ describe('평문 유지 모드(결정 1)', () => {
   });
 });
 
+describe('구간 B 최종 확인 — 직전 세대 정리의 근거 · 세대 번호 · 직전 상태가 있을 때의 고르기', () => {
+  const entries = [{ kind: 'saved', id: 'imp-1', text: JSON.stringify(item('imp-1')) }, { kind: 'settings', text: '{"theme":"imported"}' }];
+  const ready = (f) => { f.gens.settingsResynced(); f.gens.confirmReloaded(); };
+  const { listCandidates } = require('../main/fs/storeLocked.js');
+
+  it('U2: 사용자가 확인한 적용도 지금 세대가 온전할 때만 직전 세대를 내려놓는다', () => {
+    const { env, f } = openStore('encrypted');
+    f.gens.apply(f.gens.prepare(entries)); ready(f); // gen 2 · 직전 1
+    fs.writeFileSync(env.openGen(2).pathOf('settings'), 'garbage'); // 지금 세대가 온전하지 않다
+    const n = f.gens.prepare(entries);
+    expect(() => f.gens.apply(n, { discardPrevious: true })).toThrow('STORE_BLOCKED:current_not_intact');
+    expect(f.pointer).toMatchObject({ gen: 2, prevGen: 1, retired: [] });
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(true);
+  });
+
+  it('U2: 지금 세대의 항목이 통째로 사라졌으면(직전 세대에는 있음) 재부팅이 확인돼도 직전 세대 정리의 근거가 아니다', () => {
+    const { env, f } = openStore('encrypted');
+    f.gens.apply(f.gens.prepare(entries)); ready(f); // gen 2 · 직전 1(옛 데이터)
+    advance(H, { reboot: true });
+    const g = boot(envOf()).facade;
+    expect(g.gens.canRetirePrevious()).toEqual({ ok: true });
+    fs.rmSync(path.join(env.state.paths.genDir(2), 'saved'), { recursive: true, force: true });
+    fs.rmSync(env.openGen(2).pathOf('settings'));
+    expect(g.gens.canRetirePrevious()).toEqual({ ok: false, reason: 'current_empty' });
+    expect(() => g.gens.apply(g.gens.prepare(entries))).toThrow('STORE_BLOCKED:previous_exists');
+    advance(15 * DAY, { reboot: true });
+    const h = boot(envOf()).facade;
+    expect(h.retirePreviousIfDue()).toMatchObject({ reason: 'due_once' });
+    advance(60_000);
+    expect(h.retirePreviousIfDue()).toEqual({ retired: null, reason: 'current_empty' });
+    expect(h.pointer.prevGen).toBe(1);
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(true);
+  });
+
+  it('U3: 가장 큰 번호의 세대를 지운 뒤에도 그 번호를 다시 쓰지 않는다(메타에 남은 그 범위의 기록이 새 세대의 근거가 되지 않게)', () => {
+    const { f } = openStore('encrypted');
+    f.gens.apply(f.gens.prepare(entries)); ready(f); // gen 2 · 직전 1
+    f.gens.revert(); ready(f); // gen 1 · 직전 2
+    expect(f.gens.discardPrevious(2)).toBe(2);
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-2'))).toBe(false);
+    expect(Object.keys(f.meta.durability).some((k) => k.startsWith('gen-2'))).toBe(true);
+    expect(f.gens.prepare(entries)).toBe(3);
+  });
+
+  it('U4: 직전 상태가 있는 PC에서 포인터가 옛 값으로 돌아가도(ACTIVE 셋) 지금 것 / 새로 적용한 것 가운데 고를 수 있다', () => {
+    const { env, f } = openStore('encrypted');
+    f.gens.apply(f.gens.prepare(entries)); ready(f); // gen 2 · 직전 1
+    const old = fs.readFileSync(env.state.paths.pointer);
+    f.gens.apply(f.gens.prepare(entries), { discardPrevious: true }); // gen 3 · 직전 2 · 내려놓음 [1]
+    fs.writeFileSync(env.state.paths.pointer, old); // 포인터가 옛 값(gen 2 · 직전 1)으로
+    expect(boot(envOf()).facade.status().lockedReason).toBe('store_ambiguous');
+    const e = envOf();
+    expect(listCandidates({ state: e.state, atomic: e.atomic, fs }).map((c) => [c.gen, c.current])).toEqual([[2, true], [3, false]]);
+    expect(() => chooseGeneration({ state: e.state, gen: 1, now: e.now, uptimeMs: e.uptimeMs, hrMs: e.hrMs })).toThrow('STORE_BLOCKED:not_candidate');
+    // 새것을 고르면 적용이 쓰려던 포인터와 같다
+    expect(chooseGeneration({ state: e.state, gen: 3, now: e.now, uptimeMs: e.uptimeMs, hrMs: e.hrMs })).toEqual({ gen: 3, prevGen: 2 });
+    let g = boot(envOf()).facade;
+    expect(g.pointer).toMatchObject({ gen: 3, prevGen: 2, retired: [1] });
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(true); // 바로 지우지 않는다
+    // 다시 옛 포인터로 — 이번에는 지금 것을 고른다: 새것은 지우지 않고 내려놓은 목록으로, 직전 상태는 그대로
+    fs.writeFileSync(env.state.paths.pointer, old);
+    const e2 = envOf();
+    expect(chooseGeneration({ state: e2.state, gen: 2, now: e2.now, uptimeMs: e2.uptimeMs, hrMs: e2.hrMs })).toEqual({ gen: 2, prevGen: 1 });
+    g = boot(envOf()).facade;
+    expect(g.mode).toBe('encrypted');
+    expect(g.pointer).toMatchObject({ gen: 2, prevGen: 1, retired: [3] });
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-3'))).toBe(true);
+  });
+});
+
 void defaultPointer;

@@ -220,8 +220,9 @@ function createResolver(ctx) {
       else if (r.state === 'unreadable') skipped.push({ kind: 'patients', id, reason: ctx.mode() === 'plain' ? 'source_unreadable' : 'enc_unreadable', detail: r.reason });
       else if (r.state === 'ok') skipped.push({ kind: 'patients', id, reason: 'id_mismatch', detail: 'current' });
     }
-    ctx.writeValue('index', undefined, index);
+    // 빠진 환자의 미해결을 목록 쓰기보다 먼저 올린다(U6 — 목록을 쓴 뒤 끊겨도 빠진 환자가 조용히 사라지지 않게)
     if (skipped.length) ctx.addUnresolved(skipped);
+    ctx.writeValue('index', undefined, index);
   }
 
   function removeEntries(pred) {
@@ -368,6 +369,7 @@ function createResolver(ctx) {
       if (u.reason === 'source_unreadable' || u.reason === 'enc_unreadable') {
         let src = null;
         try { src = readSource(loc); } catch { /* 여전히 읽지 못한다 */ }
+        if (src && u.kind === 'index' && !Array.isArray(src.value)) src = null; // 목록은 배열이어야 읽힌 것이다(U6)
         if (src) {
           // 목록을 다시 만들 때 빠졌던 지금 정본의 환자면 목록에도 되돌린다(#586 검토)
           if (loc.where === 'current' && u.kind === 'patients' && src.value.id === u.id) {

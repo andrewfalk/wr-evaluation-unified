@@ -363,3 +363,20 @@ describe('멈춤 ② 확인(T4 — 떼어 두기)', () => {
     expect(runtime.getStoreFacade().loadAllPatients()).toEqual([]); // 지운 환자 원본은 되살리지 않음
   });
 });
+
+describe('구간 B 최종 확인 U6 — 떼어 두기의 되살리기', () => {
+  it('보관 파일이 없는 항목은 옮기기 전에 걸러 건너뛴다(던지지 않는다)', async () => {
+    writeLegacyFixture(data, { patients: 2, items: 2 });
+    await prepare();
+    const m = JSON.parse(fs.readFileSync(path.join(data, 'plain-archive', 'manifest.json'), 'utf8'));
+    const gone = Object.keys(m.items).find((k) => m.items[k].kind === 'saved');
+    fs.rmSync(path.join(data, ...gone.split('/')));
+    fs.writeFileSync(path.join(data, 'store-pointer.json'), '{ broken');
+    await prepare();
+    const r = await runtime.detachNow({ remigrate: true });
+    expect(r.ok).toBe(true);
+    expect(r.restored).toBe(Object.values(m.items).filter((e) => !e.deletedAt).length - 1);
+    expect(runtime.storeStatus().mode).toBe('encrypted');
+    expect(runtime.getStoreFacade().loadAllPatients().map((p) => p.id).sort()).toEqual(['p-1', 'p-2']);
+  });
+});

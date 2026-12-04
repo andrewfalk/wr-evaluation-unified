@@ -77,6 +77,38 @@ describe('암호화 모드 키 사본 정리', () => {
     expect(keys.runCleanup()).toMatchObject({ done: true, settings: false, archive: [], detached: [] }); // 다시 해도 같다
   });
 
+  it('U5: 떼어 둔 폴더의 키 칸은 그 업체의 키가 지금 저장소에 정해졌거나(set) 사용자가 지운(cleared) 경우에만 지운다', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1 }); // 설정 파일에 키가 없는 새 저장소 — 두 키 모두 unset
+    const { keys } = open();
+    const det = path.join(dataDir, 'secure-locked-1', 'plain-inputs');
+    fs.mkdirSync(det, { recursive: true });
+    fs.writeFileSync(path.join(det, 'settings.json'), JSON.stringify({ theme: 'x', geminiApiKey: 'only-copy-gemini', claudeApiKey: 'only-copy-claude' }));
+    keys.adoptLegacy({});
+    expect(keys.runCleanup()).toMatchObject({ done: true, detached: [] });
+    expect(JSON.parse(fs.readFileSync(path.join(det, 'settings.json'), 'utf8'))).toEqual({ theme: 'x', geminiApiKey: 'only-copy-gemini', claudeApiKey: 'only-copy-claude' });
+    keys.set('claude', 'new-claude-value'); // 한 업체만 정함 → 그 업체의 칸만 지운다
+    expect(keys.runCleanup()).toMatchObject({ done: true, detached: [path.join('secure-locked-1', 'plain-inputs', 'settings.json')] });
+    expect(JSON.parse(fs.readFileSync(path.join(det, 'settings.json'), 'utf8'))).toEqual({ theme: 'x', geminiApiKey: 'only-copy-gemini' });
+    keys.clear('gemini'); // 사용자가 지움 → 그 칸도 지운다
+    keys.runCleanup();
+    expect(JSON.parse(fs.readFileSync(path.join(det, 'settings.json'), 'utf8'))).toEqual({ theme: 'x' });
+  });
+
+  it('U5: 해석되지 않는 떼어 둔 설정은 두 업체가 모두 정리됐을 때만 가린다', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1 });
+    const { keys } = open();
+    const det = path.join(dataDir, 'secure-locked-1', 'plain-inputs');
+    fs.mkdirSync(det, { recursive: true });
+    fs.writeFileSync(path.join(det, 'settings.json'), '{ "geminiApiKey": "half-written');
+    keys.adoptLegacy({});
+    keys.set('claude', 'new-claude-value');
+    keys.runCleanup();
+    expect(fs.readFileSync(path.join(det, 'settings.json'), 'utf8')).toContain('half-written');
+    keys.clear('gemini');
+    keys.runCleanup();
+    expect(fs.readFileSync(path.join(det, 'settings.json'), 'utf8')).not.toContain('half-written');
+  });
+
   it('평문 모드는 파일의 키를 지우지 않는다(정본)', () => {
     writeLegacyFixture(dataDir, { patients: 1, items: 1, extra: legacySettings() });
     const { keys } = open({ cryptoRoundTrip: () => false });
