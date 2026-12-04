@@ -24,7 +24,7 @@ async function standalone(o = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   if (o.seed) o.seed(path.join(userDataDir, 'wr-eval-data'));
   const saveDialogResults = typeof o.saveDialogResults === 'function' ? o.saveDialogResults({ userDataDir, dir }) : (o.saveDialogResults ?? []);
-  const raw = loadMain({ target: 'standalone', userDataDir, saveDialogResults, encryptionAvailable: o.encryptionAvailable });
+  const raw = loadMain({ target: 'standalone', userDataDir, saveDialogResults, encryptionAvailable: o.encryptionAvailable, dialogResponses: o.dialogResponses ?? [] });
   await raw.ready();
   const invoke = async (channel, args = []) => {
     const r = await raw.invoke(channel, args);
@@ -78,6 +78,24 @@ describe('backup-export', () => {
     expect(fs.existsSync(target)).toBe(false);
   });
 
+  it('확장자를 붙인 경로에 파일이 있으면 따로 묻는다 — 취소하면 그 파일은 그대로, 바꾸기면 바꾼다', async () => {
+    let base;
+    const h = await standalone({
+      dialogResponses: [0, 1],
+      saveDialogResults: ({ dir }) => {
+        base = path.join(dir, 'out', 'mine');
+        return [{ canceled: false, filePath: base }, { canceled: false, filePath: base }];
+      },
+    });
+    fs.writeFileSync(`${base}.wrbackup`, 'old backup');
+    expect(await h.invoke('backup-export', [{ password: PW }])).toEqual({ ok: false, reason: 'user_canceled' });
+    expect(fs.readFileSync(`${base}.wrbackup`, 'utf8')).toBe('old backup');
+    const asked = h.raw.log.filter((e) => e.type === 'dialog.showMessageBox');
+    expect(asked[0].options.message).toContain('mine.wrbackup');
+    expect(await h.invoke('backup-export', [{ password: PW }])).toMatchObject({ ok: true, fileName: 'mine.wrbackup' });
+    expect(decodeBackup(fs.readFileSync(`${base}.wrbackup`), PW).ok).toBe(true);
+  });
+
   it('비밀번호가 10자 미만이거나 요청 모양이 틀리면 창을 띄우지 않는다', async () => {
     const h = await standalone({ saveDialogResults: [{ canceled: false, filePath: 'unused' }] });
     expect(await h.invoke('backup-export', [{ password: '123456789' }])).toEqual({ ok: false, reason: 'weak_password' });
@@ -105,10 +123,11 @@ describe('backup-export', () => {
           path.join(userDataDir, 'not-yet', 'deeper', 'x.wrbackup'),
           ...(process.platform === 'win32' ? [path.join(userDataDir.toUpperCase(), 'y.wrbackup')] : []),
           path.join(link, 'z.wrbackup'),
+          path.join(userDataDir, '..backups', 'w.wrbackup'), // '..'로 시작하는 하위 폴더 이름도 안쪽이다
         ].map((filePath) => ({ canceled: false, filePath }));
       },
     });
-    const n = process.platform === 'win32' ? 5 : 4;
+    const n = process.platform === 'win32' ? 6 : 5;
     for (let i = 0; i < n; i += 1) expect(await h.invoke('backup-export', [{ password: PW }])).toEqual({ ok: false, reason: 'inside_user_data' });
     expect(h.saveDialogs()).toHaveLength(n);
     expect(fs.readdirSync(h.userDataDir).filter((x) => x.endsWith('.wrbackup'))).toEqual([]);

@@ -48,7 +48,9 @@ function realPathLoose(p, fs) {
 function isInside(child, parent) {
   const norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
   const rel = path.relative(norm(parent), norm(child));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  // 위로 올라가는 것은 정확히 '..' 또는 '..' + 구분자로 시작할 때만이다('..backups' 같은 하위 폴더 이름은 안쪽이다)
+  const up = rel === '..' || rel.startsWith(`..${path.sep}`) || rel.startsWith('../');
+  return !up && !path.isAbsolute(rel);
 }
 
 function defaultFileName(now) {
@@ -61,7 +63,8 @@ function defaultFileName(now) {
  * 내보내기 본체(시험은 의존성을 주입한다).
  * @param {{ password?: unknown }} request
  * @param {{ fs?: typeof import('fs'), now?: () => number, userDataDir: string, documentsDir?: string,
- *           showSaveDialog: (opts: object) => Promise<{ canceled: boolean, filePath?: string }> }} deps
+ *           showSaveDialog: (opts: object) => Promise<{ canceled: boolean, filePath?: string }>,
+ *           confirmOverwrite: (fileName: string) => Promise<boolean> }} deps
  */
 async function exportBackup(request, deps) {
   const fs = deps.fs ?? fsReal;
@@ -82,7 +85,13 @@ async function exportBackup(request, deps) {
   });
   if (!picked || picked.canceled || !picked.filePath) return { ok: false, reason: 'user_canceled' };
   let target = picked.filePath;
-  if (path.extname(target).toLowerCase() !== BACKUP_EXT) target += BACKUP_EXT; // 확장자는 셸이 정한다
+  if (path.extname(target).toLowerCase() !== BACKUP_EXT) {
+    target += BACKUP_EXT; // 확장자는 셸이 정한다
+    // 저장 창이 덮어쓰기를 물은 것은 확장자를 붙이기 전의 경로다 — 붙인 경로에 파일이 있으면 따로 묻는다(아니면 그대로 둔다)
+    let exists;
+    try { exists = fs.existsSync(target); } catch { exists = true; }
+    if (exists && !(await deps.confirmOverwrite(path.basename(target)))) return { ok: false, reason: 'user_canceled' };
+  }
 
   // Local State · 장치 키 · 저장소 파일을 덮어쓰지 않게 userData 아래 어디든 거부한다(실제 경로로 비교)
   let realTarget;
@@ -139,14 +148,20 @@ async function exportBackup(request, deps) {
   return { ok: true, fileName: path.basename(realTarget), at, recorded: true };
 }
 
+const mainWin = () => (state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null);
+
 /** @param {{ handle: Function }} ipc  등록 관문(createIpc) */
 function registerBackupIpc(ipc) {
   ipc.handle('backup-export', async (_e, request) => exportBackup(request, {
     userDataDir: app.getPath('userData'),
     documentsDir: (() => { try { return app.getPath('documents'); } catch { return ''; } })(),
-    showSaveDialog: (opts) => {
-      const win = state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null;
-      return dialog.showSaveDialog(win, opts);
+    showSaveDialog: (opts) => dialog.showSaveDialog(mainWin(), opts),
+    confirmOverwrite: async (fileName) => {
+      const { response } = await dialog.showMessageBox(mainWin(), {
+        type: 'warning', buttons: ['취소', '바꾸기'], defaultId: 0, cancelId: 0,
+        title: '백업 파일 저장', message: `${fileName} 파일이 이미 있습니다. 바꿀까요?`,
+      });
+      return response === 1;
     },
   }));
   ipc.handle('backup-prompt-dismiss', async () => {
