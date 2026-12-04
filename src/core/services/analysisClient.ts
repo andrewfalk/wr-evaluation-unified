@@ -3,7 +3,7 @@ import type { ResponseEnvelope, SessionLike } from '../api/apiClient';
 import type { SettingsLike } from '../../platform/dataMode';
 
 import { hasIntranetSession, resolveApiBaseUrl } from '../../platform/dataMode';
-import { getAiBridge } from '../../platform/bridge';
+import { getAiBridge, getAiKeyBridge } from '../../platform/bridge';
 import { readStoredSettings } from '../storage/settingsStore';
 // 설정(독립형 AI API 키 포함)은 settingsStore 한 곳에서 읽는다(P2-18 — 예전엔 storage.js와 같은 키를 여기서 다시 선언).
 function loadAISettings() {
@@ -85,15 +85,17 @@ export async function analyzeAIRequest({ input, inputError, fullReport, model, s
     }
   }
 
-  // Electron (non-intranet): IPC path → direct Gemini/Claude with user API key.
+  // Electron (non-intranet): IPC path → 셸이 저장소의 키로 Gemini/Claude를 직접 부른다(P3-25b — 화면은 키를 보내지 않는다).
   const directAi = getAiBridge();
   if (directAi) {
-    const aiSettings = loadAISettings();
-    const isGemini = (model || '').startsWith('gemini');
-    const apiKey = isGemini
-      ? (aiSettings.geminiApiKey || '')
-      : (aiSettings.claudeApiKey || '');
-    const data = (await directAi.analyzeAI({ input, model, apiKey })) as { error?: unknown } | null | undefined;
+    // 키 저장소가 없는 옛 셸은 예전처럼 localStorage의 키를 실어 보낸다(설정 창도 그때는 예전 입력란 — #588 검토)
+    let envelope: { input: unknown; model?: string | null; apiKey?: string } = { input, model };
+    if (!getAiKeyBridge()) {
+      const aiSettings = loadAISettings();
+      const apiKey = (model || '').startsWith('gemini') ? aiSettings.geminiApiKey : aiSettings.claudeApiKey;
+      envelope = { ...envelope, apiKey: typeof apiKey === 'string' ? apiKey : '' };
+    }
+    const data = (await directAi.analyzeAI(envelope)) as { error?: unknown } | null | undefined;
     return { ok: !data?.error, status: data?.error ? 400 : 200, data };
   }
 

@@ -103,19 +103,25 @@ describe('G7-기타 보강 — analyze-ai(독립형, 골든)', () => {
       return { result, requests: [...requests] };
     };
     const ok = (body) => () => ({ status: 200, body: JSON.stringify(body) });
+    // 키는 봉투가 아니라 셸의 저장소에서(P3-25b) — 키를 정하기 전 사례 → 저장소에 정한 뒤 사례
     const out = {
       notObject: await call(null),
-      oldShape: await call({ prompt: 'x', systemPrompt: 'y', apiKey: TEST_KEY }),
-      disallowedModel: await call({ input: INPUT, model: 'gpt-4o', apiKey: TEST_KEY }),
-      noKeyGemini: await call({ input: INPUT, model: 'gemini-2.5-flash', apiKey: '' }),
+      oldShape: await call({ prompt: 'x', systemPrompt: 'y' }),
+      disallowedModel: await call({ input: INPUT, model: 'gpt-4o' }),
+      noKeyGemini: await call({ input: INPUT, model: 'gemini-2.5-flash' }),
       noKeyDefaultModel: await call({ input: INPUT }),
-      geminiOk: await call({ input: INPUT, model: 'gemini-2.5-flash', apiKey: TEST_KEY }, ok({ candidates: [{ content: { parts: [{ text: '생각', thought: true }, { text: '분석 ' }, { text: '결과' }] } }] })),
-      claudeOk: await call({ input: INPUT, model: 'claude-haiku-4-5-20251001', apiKey: TEST_KEY }, ok({ content: [{ type: 'text', text: '클로드 결과' }] })),
-      upstream500: await call({ input: INPUT, model: 'gemini-2.5-flash', apiKey: TEST_KEY }, () => ({ status: 500, body: '{"error":"upstream detail"}' })),
-      upstream429: await call({ input: INPUT, model: 'claude-haiku-4-5-20251001', apiKey: TEST_KEY }, () => ({ status: 429, body: '' })),
-      shapeError: await call({ input: INPUT, model: 'gemini-2.5-flash', apiKey: TEST_KEY }, ok({ candidates: [] })),
-      networkError: await call({ input: INPUT, model: 'gemini-2.5-flash', apiKey: TEST_KEY }, () => { throw new Error('ECONNRESET'); }),
     };
+    for (const provider of ['gemini', 'claude']) expect(await h.invoke('ai-key-set', [{ provider, key: TEST_KEY }])).toMatchObject({ value: { ok: true } });
+    Object.assign(out, {
+      geminiOk: await call({ input: INPUT, model: 'gemini-2.5-flash' }, ok({ candidates: [{ content: { parts: [{ text: '생각', thought: true }, { text: '분석 ' }, { text: '결과' }] } }] })),
+      claudeOk: await call({ input: INPUT, model: 'claude-haiku-4-5-20251001' }, ok({ content: [{ type: 'text', text: '클로드 결과' }] })),
+      upstream500: await call({ input: INPUT, model: 'gemini-2.5-flash' }, () => ({ status: 500, body: '{"error":"upstream detail"}' })),
+      upstream429: await call({ input: INPUT, model: 'claude-haiku-4-5-20251001' }, () => ({ status: 429, body: '' })),
+      shapeError: await call({ input: INPUT, model: 'gemini-2.5-flash' }, ok({ candidates: [] })),
+      networkError: await call({ input: INPUT, model: 'gemini-2.5-flash' }, () => { throw new Error('ECONNRESET'); }),
+      // 화면이 키를 실어 보내면 저장소에 키가 있어도 거부한다(P3-25b)
+      rendererKey: await call({ input: INPUT, model: 'gemini-2.5-flash', apiKey: TEST_KEY }),
+    });
     await expect(goldenJson(out)).toMatchFileSnapshot('./__goldens__/main-analyze-ai.json');
   });
 });

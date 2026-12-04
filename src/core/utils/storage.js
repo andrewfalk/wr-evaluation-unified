@@ -6,6 +6,7 @@ import { STORAGE_KEYS } from '../storage/keys';
 import { readStoredSettings, writeStoredSettings } from '../storage/settingsStore';
 import { removeBrokenManagedItem, removeManagedItem, removeManagedItemQuietly, runLocalDataWrite, setManagedItem } from '../storage/localDataGate';
 import { readValidAutoSave, readValidSavedItems, withEpochTag } from '../storage/localDataEpoch';
+import { keepLocalAiKeys } from '../services/aiKeys';
 
 const SAVED_ITEMS_KEY = STORAGE_KEYS.savedItems;
 const AUTO_SAVE_KEY = STORAGE_KEYS.autoSave;
@@ -182,8 +183,8 @@ export const saveSettings = async (settings) => {
   if (fs) {
     await fs.fsSaveSettings(settings);
   }
-  // 항상 localStorage에도 저장 (동기 loadSettings 폴백용) — settingsStore 한 곳(P2-18)
-  await runLocalDataWrite(() => writeStoredSettings(settings));
+  // 항상 localStorage에도 저장 (동기 loadSettings 폴백용) — settingsStore 한 곳(P2-18). 정리 전의 옛 AI 키 칸은 지우지 않는다(P3-25b)
+  await runLocalDataWrite(() => writeStoredSettings(keepLocalAiKeys(settings)));
 };
 
 // ======================================================

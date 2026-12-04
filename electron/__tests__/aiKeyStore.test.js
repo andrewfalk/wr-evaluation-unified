@@ -160,3 +160,71 @@ describe('평문 → 암호화 전환(#587 검토)', () => {
     expect(fs.readFileSync(secretsFile(), 'utf8')).not.toContain('new-gemini');
   });
 });
+
+describe('localStorage 사본을 지워도 되는가(P3-25b — 원칙 4)', () => {
+  it('저장된 값과 같은 사본은 그 쓰기의 재부팅이 확인된 뒤에만 지워도 된다 · 다른 값 · 지운 키의 값은 leftover', () => {
+    const { facade, keys } = open();
+    keys.adoptLegacy({ gemini: 'local-g' });
+    expect(keys.adoptLegacy({ gemini: 'local-g' })).toMatchObject({ adopted: [], removable: [], leftover: [] }); // 재부팅 확인 전
+    // 재부팅이 확인됐다(기록을 확인됨으로)
+    const m = facade.meta;
+    facade._reload(facade.pointer, { ...m, durability: { ...m.durability, 'secrets/gemini': { ...m.durability['secrets/gemini'], confirmed: true } } });
+    expect(keys.adoptLegacy({ gemini: 'local-g' })).toMatchObject({ removable: ['gemini'], leftover: [] });
+    expect(keys.adoptLegacy({ gemini: 'other-g' })).toMatchObject({ removable: [], leftover: ['gemini'] });
+    keys.set('gemini', 'new-g'); // 다시 정하면 기록을 새로 센다
+    expect(keys.adoptLegacy({ gemini: 'new-g' })).toMatchObject({ removable: [] });
+    keys.clear('claude');
+    expect(keys.adoptLegacy({ claude: 'local-c' })).toMatchObject({ adopted: [], leftover: ['claude'] });
+  });
+});
+
+describe('키가 화면으로 새는 길 · 설정 쓰기의 키 보존(P3-25b)', () => {
+  it('평문 모드: 설정 읽기는 키·상태 칸을 빼고, 설정 쓰기는 들어온 키를 버리고 저장된 키·상태를 그대로 둔다', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1, extra: (d) => fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ theme: 'dark' })) });
+    const { facade, keys } = open({ cryptoRoundTrip: () => false });
+    keys.set('gemini', K1);
+    expect(facade.loadSettings()).toEqual({ theme: 'dark' });
+    facade.saveSettings({ theme: 'light', geminiApiKey: 'from-screen', claudeApiKey: 'from-screen', [STATE_FIELD]: { gemini: 'cleared' } });
+    const s = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+    expect(s).toEqual({ theme: 'light', geminiApiKey: K1, [STATE_FIELD]: { gemini: 'set', claude: 'unset' } });
+    expect(keys.getKey('gemini')).toBe(K1);
+  });
+
+  it('암호화 모드: settings.enc의 키 칸(정리 전 사본)도 설정 쓰기가 지우지 않는다 · 읽기는 빼고 준다', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1, extra: (d) => fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ theme: 'dark', claudeApiKey: 'file-claude' })) });
+    const { env, facade } = open();
+    expect(facade.loadSettings()).toEqual({ theme: 'dark' });
+    facade.saveSettings({ theme: 'light' });
+    expect(env.openGen(1).read('settings').value).toEqual({ theme: 'light', claudeApiKey: 'file-claude' });
+  });
+
+  it('옛 localStorage 설정 들이기(fs-migrate)는 들어온 키 칸을 버린다 — 키는 1회 정리로만', () => {
+    const { env, facade } = open(); // 새 PC — 아직 옛 저장분을 들이지 않았다
+    expect(facade.pointer.fileStoreInitialized).toBe(false);
+    expect(facade.migrateLegacy({ settings: { theme: 'dark', geminiApiKey: 'ls-key', [STATE_FIELD]: { gemini: 'set' } } })).toEqual({ migrated: true });
+    expect(env.openGen(1).read('settings').value).toEqual({ theme: 'dark' });
+  });
+
+  it('저장된 설정을 읽지 못하면 설정 쓰기를 거부한다(키를 덮어 지우지 않게)', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1 });
+    const { facade } = open({ cryptoRoundTrip: () => false });
+    fs.writeFileSync(settingsFile(), '{ broken');
+    expect(() => facade.saveSettings({ theme: 'light' })).toThrow('STORE_BLOCKED:unresolved');
+    expect(fs.readFileSync(settingsFile(), 'utf8')).toBe('{ broken');
+  });
+});
+
+describe('#588 검토 — 재부팅 확인 기록을 쓰기 전에 새로 시작', () => {
+  it('새 키를 쓰다 기록 갱신에서 끊겨도 옛 쓰기의 "확인됨"이 새 값의 지워도 됨이 되지 않는다', () => {
+    const { facade, keys } = open();
+    keys.set('gemini', 'key-a');
+    const m = facade.meta;
+    facade._reload(facade.pointer, { ...m, durability: { ...m.durability, 'secrets/gemini': { ...m.durability['secrets/gemini'], confirmed: true } } });
+    expect(keys.adoptLegacy({ gemini: 'key-a' }).removable).toEqual(['gemini']);
+    const real = facade.startDurability;
+    facade.startDurability = () => { throw new Error('crash'); };
+    expect(() => keys.set('gemini', 'key-b')).toThrow('crash');
+    facade.startDurability = real;
+    expect(keys.adoptLegacy({ gemini: 'key-b' }).removable).toEqual([]);
+  });
+});

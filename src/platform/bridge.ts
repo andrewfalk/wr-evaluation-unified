@@ -167,3 +167,44 @@ export function getStoreBridge(): StoreBridge | null {
     onStatusChanged: (listener) => onStoreStatusChanged(listener),
   };
 }
+
+// ── 독립형 AI API 키 저장소(REFACTORING_ROADMAP Phase 3 P3-25b, 구간 B 계획 7절) ─────────────────────────────────
+export type AiKeyProvider = 'gemini' | 'claude';
+export type AiKeyState = 'unset' | 'set' | 'cleared';
+/** ai-key-status의 값 — 키 값은 들어 있지 않다(상태만) */
+export interface AiKeyStatus {
+  available: boolean;
+  reason?: string;
+  mode?: string;
+  unreadable?: boolean;
+  keys?: Record<AiKeyProvider, { state: AiKeyState }>;
+}
+/** ai-key-adopt-legacy의 값 — removable: localStorage에서 지워도 되는 키 · leftover: 정해진 키와 다른 값이 남은 키 */
+export interface AiKeyAdoptResult {
+  ok: boolean;
+  reason?: string;
+  adopted?: AiKeyProvider[];
+  keys?: Record<AiKeyProvider, { state: AiKeyState }>;
+  removable?: AiKeyProvider[];
+  leftover?: AiKeyProvider[];
+}
+export interface AiKeyBridge {
+  status(): Promise<AiKeyStatus>;
+  set(provider: AiKeyProvider, key: string): Promise<{ ok: boolean; reason?: string }>;
+  clear(provider: AiKeyProvider): Promise<{ ok: boolean; reason?: string }>;
+  adoptLegacy(local: Partial<Record<AiKeyProvider, string>>): Promise<AiKeyAdoptResult>;
+}
+
+/** 독립형 셸의 AI 키 저장소. 네 키가 모두 있을 때만(웹·인트라넷·옛 셸이면 null — 화면은 예전 키 입력란을 쓴다). */
+export function getAiKeyBridge(): AiKeyBridge | null {
+  const b = getBridge();
+  if (!b) return null;
+  const { aiKeyStatus, aiKeySet, aiKeyClear, aiKeyAdoptLegacy } = b;
+  if (!aiKeyStatus || !aiKeySet || !aiKeyClear || !aiKeyAdoptLegacy) return null;
+  return {
+    status: () => aiKeyStatus() as Promise<AiKeyStatus>,
+    set: (provider, key) => aiKeySet({ provider, key }) as Promise<{ ok: boolean; reason?: string }>,
+    clear: (provider) => aiKeyClear({ provider }) as Promise<{ ok: boolean; reason?: string }>,
+    adoptLegacy: (local) => aiKeyAdoptLegacy(local) as Promise<AiKeyAdoptResult>,
+  };
+}

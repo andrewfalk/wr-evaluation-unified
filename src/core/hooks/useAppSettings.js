@@ -11,6 +11,7 @@ import { openWhenBrowserDialogClear, showAlert } from '../../platform/dialogs';
 import { LOCAL_DATA_STALE_MESSAGE, isLocalDataStaleError } from '../storage/localDataGate';
 import { storeBlockedCode, storeBlockedMessage } from '../storage/storeBlocked';
 import { getFsBridge } from '../../platform/bridge';
+import { syncLegacyAiKeys } from '../services/aiKeys';
 export function normalizeBaseUrl(baseUrl = '') {
   return String(baseUrl || '').trim().replace(/\/$/, '');
 }
@@ -80,6 +81,8 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
       settingsRef.current = s;
       savedSettingsRef.current = s;
       setSettings(s);
+      // 독립형: 옛 AI 키의 1회 정리(셸이 들이고, 재부팅 확인 뒤 지워도 된다고 한 키만 localStorage에서 뺀다 — P3-25b). 실패해도 그대로
+      syncLegacyAiKeys().catch(() => {});
     }, (error) => {
       // 독립형 저장소가 잠겼으면(STORE_BLOCKED — 셸이 읽기도 거부한다) 이 화면의 설정(localStorage 사본)으로 둔다. 잠김 화면이
       // 따로 뜬다(P3-24b). 그 밖의 실패는 지금처럼 던진다

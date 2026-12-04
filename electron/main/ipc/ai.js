@@ -11,14 +11,15 @@ const {
   describeAiFailure,
   postJsonViaNet,
 } = require('../../aiRequest');
+const { getAiKeyStore } = require('../fs/storeRuntime');
 
 /** @param {{ handle: Function }} ipc  등록 관문(createIpc) */
 function registerAiIpc(ipc) {
   // IPC: AI 분석 (Electron에서 직접 API 호출 — Claude / Gemini 분기)
-  // 렌더러는 { input, model?, apiKey }만 보낸다. 프롬프트·시스템 프롬프트는 aiRequest.js가 @wr/contracts 빌더로 조립하고,
+  // 렌더러는 { input, model? }만 보낸다(키는 셸의 저장소에서 — P3-25b). 프롬프트·시스템 프롬프트는 aiRequest.js가 @wr/contracts 빌더로 조립하고,
   // 모델명은 허용 목록으로 검증한다. 업스트림 오류 메시지·본문은 렌더러로 돌려주지 않는다(상태 코드로만 안내).
   ipc.handle('analyze-ai', async (_event, envelope) => {
-    const parsed = parseAnalyzeEnvelope(envelope);
+    const parsed = parseAnalyzeEnvelope(envelope, { getApiKey: (provider) => getAiKeyStore().getKey(provider) });
     if (!parsed.ok) return { error: { message: parsed.message } };
 
     try {

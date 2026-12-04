@@ -18,28 +18,41 @@ const INPUT = {
   jobs: [],
   modules: {},
 };
-const envelope = (over = {}) => ({ input: INPUT, model: 'gemini-2.5-flash', apiKey: 'AIza-test-key', ...over });
+const envelope = (over = {}) => ({ input: INPUT, model: 'gemini-2.5-flash', ...over });
+const KEY = 'AIza-test-key';
+/** 키는 봉투가 아니라 셸의 저장소에서(P3-25b) — 시험은 저장소 대신 값을 준다 */
+const parse = (env, ...key) => parseAnalyzeEnvelope(env, { getApiKey: () => (key.length ? key[0] : KEY) });
 
 describe('parseAnalyzeEnvelope — 봉투 검증', () => {
-  it('apiKey를 봉투에서 떼어 따로 검사하므로 정상 요청이 strict 스키마에 거부되지 않는다', () => {
-    const parsed = parseAnalyzeEnvelope(envelope());
+  it('정상 요청은 저장소의 키로 통과한다(봉투에는 키가 없다)', () => {
+    const parsed = parse(envelope());
     expect(parsed.ok).toBe(true);
     expect(parsed).toMatchObject({ provider: 'gemini', model: 'gemini-2.5-flash', apiKey: 'AIza-test-key' });
   });
 
+  it('화면이 봉투에 키를 실어 보내면 strict 스키마가 거부한다(P3-25b — 키는 셸의 저장소에서만)', () => {
+    const parsed = parse(envelope({ apiKey: 'AIza-from-renderer' }));
+    expect(parsed).toEqual({ ok: false, message: 'AI 분석 요청 형식이 올바르지 않습니다.' });
+  });
+
+  it('저장된 키를 읽지 못하면 빈 키로 숨기지 않고 따로 알린다', () => {
+    const parsed = parseAnalyzeEnvelope(envelope(), { getApiKey: () => { throw new Error('STORE_BLOCKED:secrets_unreadable'); } });
+    expect(parsed).toEqual({ ok: false, message: '저장된 Gemini API 키를 읽지 못했습니다. 설정에서 키를 다시 입력하세요.' });
+  });
+
   it('프롬프트와 시스템 프롬프트는 이 모듈이 계약 빌더로 조립한다(렌더러 값이 아니다)', () => {
-    const parsed = parseAnalyzeEnvelope(envelope());
+    const parsed = parse(envelope());
     expect(parsed.prompt).toBe(buildPrompt(INPUT));
     expect(parsed.systemPrompt).toBe(UNIFIED_AI_SYSTEM_PROMPT);
   });
 
   it('모델을 생략하면 기존처럼 Claude 기본 모델이다', () => {
-    const parsed = parseAnalyzeEnvelope(envelope({ model: undefined }));
+    const parsed = parse(envelope({ model: undefined }));
     expect(parsed).toMatchObject({ ok: true, provider: 'claude', model: 'claude-haiku-4-5-20251001' });
   });
 
   it('claude- 모델은 claude로 분기한다', () => {
-    expect(parseAnalyzeEnvelope(envelope({ model: 'claude-sonnet-4-6-20250514' }))).toMatchObject({ ok: true, provider: 'claude' });
+    expect(parse(envelope({ model: 'claude-sonnet-4-6-20250514' }))).toMatchObject({ ok: true, provider: 'claude' });
   });
 
   it.each([
@@ -51,27 +64,27 @@ describe('parseAnalyzeEnvelope — 봉투 검증', () => {
     ['input 누락', { input: undefined }],
     ['알 수 없는 추가 키', { extra: 1 }],
   ])('%s → 거부한다', (_name, over) => {
-    const parsed = parseAnalyzeEnvelope(envelope(over));
+    const parsed = parse(envelope(over));
     expect(parsed.ok).toBe(false);
     expect(parsed.message).toBe('AI 분석 요청 형식이 올바르지 않습니다.');
     expect(JSON.stringify(parsed)).not.toContain('홍길동');
   });
 
   it.each([null, undefined, 'string', 42, [envelope()]])('봉투가 객체가 아니면 거부한다 — %j', (value) => {
-    expect(parseAnalyzeEnvelope(value).ok).toBe(false);
+    expect(parse(value).ok).toBe(false);
   });
 
   it.each(['gpt-4o', 'gemini-2.5-flash/../../x', 'GEMINI-2.5-FLASH', 'claude-opus-unknown', ''])('허용 목록 밖 모델 "%s" → 거부', (model) => {
-    const parsed = parseAnalyzeEnvelope(envelope({ model }));
+    const parsed = parse(envelope({ model }));
     expect(parsed.ok).toBe(false);
     expect(parsed.message).toBe('허용되지 않은 모델입니다.');
   });
 
   it.each([undefined, '', '   ', null, 123])('API 키가 없으면(%j) 업체에 맞는 안내를 한다', (apiKey) => {
-    const gemini = parseAnalyzeEnvelope(envelope({ apiKey }));
+    const gemini = parse(envelope(), apiKey);
     expect(gemini.ok).toBe(false);
     expect(gemini.message).toContain('Gemini API 키');
-    const claude = parseAnalyzeEnvelope(envelope({ apiKey, model: 'claude-haiku-4-5-20251001' }));
+    const claude = parse(envelope({ model: 'claude-haiku-4-5-20251001' }), apiKey);
     expect(claude.message).toContain('Claude API 키');
   });
 
@@ -82,14 +95,14 @@ describe('parseAnalyzeEnvelope — 봉투 검증', () => {
     ['탭 포함', 'key\tvalue'],
     ['너무 긴 키', 'k'.repeat(513)],
   ])('API 키 %s → 거부', (_name, apiKey) => {
-    const parsed = parseAnalyzeEnvelope(envelope({ apiKey }));
+    const parsed = parse(envelope(), apiKey);
     expect(parsed.ok).toBe(false);
     expect(parsed.message).toContain('API 키 형식');
     expect(JSON.stringify(parsed)).not.toContain('Injected');
   });
 
   it('형식 오류와 키 누락이 겹치면 요청 형식 오류를 먼저 알린다', () => {
-    expect(parseAnalyzeEnvelope(envelope({ input: undefined, apiKey: '' })).message).toBe('AI 분석 요청 형식이 올바르지 않습니다.');
+    expect(parse(envelope({ input: undefined }), '').message).toBe('AI 분석 요청 형식이 올바르지 않습니다.');
   });
 });
 
