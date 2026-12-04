@@ -286,6 +286,28 @@
       ],
       "returnsUnsubscribe": false
     },
+    "backupGenerationDiscard": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "backup-generation-discard",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "backupGenerations": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "backup-generations",
+          "args": []
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
     "backupImportApply": {
       "calls": [
         {
@@ -328,6 +350,18 @@
           "method": "invoke",
           "channel": "backup-prompt-dismiss",
           "args": []
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "backupRecoverItem": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "backup-recover-item",
+          "args": [
+            "arg1"
+          ]
         }
       ],
       "returnsUnsubscribe": false

@@ -406,7 +406,7 @@ function createResolver(ctx) {
     return { discarded: names('discarded'), strays: names('strays') };
   }
 
-  return { find, resolve, locate, counts };
+  return { find, resolve, locate, counts, addCopy };
 }
 
 module.exports = { createResolver, actionsFor, stripApiKeys, redactSettingsText, isRereadOnly };

@@ -14,6 +14,9 @@
 // backup-import-discard { gen } — 이 실행이 준비하고 적용하지 않은 세대를 지운다(취소).
 // backup-revert { local } — 직전 상태로 되돌리기(gen ↔ prevGen 맞바꿈, 어느 쪽도 지우지 않는다).
 // 전환 뒤에는 화면이 설정을 맞추고(store-settings-resynced) 다시 불러온 것을 셸이 본 뒤에만 쓰기가 열린다(storeRuntime).
+// backup-generations — 적용되지 않은 세대(앞선 실행이 남긴 준비분 · 복구 원천)의 목록(P3-27b-3). 준비분은 backup-import-apply로 연다.
+// backup-generation-discard { gen } — 적용되지 않은 세대를 지운다(셸 확인 창 — 취소가 기본).
+// backup-recover-item { gen, kind, id } — 복구 원천의 항목 하나를 지금 데이터에 새 저장 목록으로 더한다(있는 것을 바꾸지 않는다).
 const fsReal = require('fs');
 const path = require('path');
 const { app, dialog } = require('electron');
@@ -279,6 +282,43 @@ function discardImport(request) {
   }
 }
 
+/** STORE_BLOCKED를 사유로 바꿔 부른다 */
+function guarded(fn) {
+  try {
+    return fn();
+  } catch (err) {
+    const r = blockedReason(err);
+    if (r) return { ok: false, reason: r };
+    throw err;
+  }
+}
+
+/**
+ * 적용되지 않은 세대를 지운다 — 셸 확인 창을 거친다.
+ * @param {{ gen?: unknown }} request
+ * @param {{ confirmDiscard: (info: { gen: number, kind: 'prepared'|'recovery' }) => Promise<boolean>, getMainWindow?: () => object|null }} deps
+ */
+async function discardGeneration(request, deps) {
+  if (!isObj(request) || !Number.isInteger(request.gen)) return { ok: false, reason: 'bad_request' };
+  const inv = guarded(() => ({ ok: true, inv: getStoreFacade().gens.inventory() }));
+  if (!inv.ok) return inv;
+  const kind = inv.inv.prepared.some((p) => p.gen === request.gen) ? 'prepared' : inv.inv.recovery.some((r) => r.gen === request.gen) ? 'recovery' : null;
+  if (!kind) return { ok: false, reason: 'not_unapplied' };
+  if (!(await deps.confirmDiscard({ gen: request.gen, kind }))) return { ok: false, reason: 'user_canceled' };
+  const r = guarded(() => { getStoreFacade().gens.discardUnapplied(request.gen); return { ok: true }; });
+  notifyStatusIfChanged(deps.getMainWindow ?? (() => null));
+  return r;
+}
+
+function recoverItem(request, deps = {}) {
+  if (!isObj(request) || !Number.isInteger(request.gen) || typeof request.kind !== 'string' || (request.id !== undefined && request.id !== null && typeof request.id !== 'string')) {
+    return { ok: false, reason: 'bad_request' };
+  }
+  const r = guarded(() => ({ ok: true, added: getStoreFacade().gens.recoverItem(request.gen, request.kind, request.id ?? null) }));
+  notifyStatusIfChanged(deps.getMainWindow ?? (() => null));
+  return r;
+}
+
 const mainWin = () => (state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null);
 
 /** @param {{ handle: Function }} ipc  등록 관문(createIpc) */
@@ -312,6 +352,20 @@ function registerBackupIpc(ipc) {
   }));
   ipc.handle('backup-import-discard', async (_e, request) => discardImport(request));
   ipc.handle('backup-revert', async (_e, request) => revertNow(request, { getMainWindow: mainWin }));
+  ipc.handle('backup-generations', async () => guarded(() => ({ ok: true, ...getStoreFacade().gens.inventory() })));
+  ipc.handle('backup-generation-discard', async (_e, request) => discardGeneration(request, {
+    getMainWindow: mainWin,
+    confirmDiscard: async ({ kind }) => {
+      const { response } = await dialog.showMessageBox(mainWin(), {
+        type: 'warning', buttons: ['취소', '지우기'], defaultId: 0, cancelId: 0,
+        title: '남은 데이터 지우기',
+        message: kind === 'prepared' ? '적용하지 않은 가져오기 준비분을 지웁니다.' : '정본으로 열 수 없는 남은 데이터(복구 원천)를 지웁니다.',
+        detail: '지금 쓰는 데이터와 직전 상태는 그대로입니다. 지운 것은 되살릴 수 없습니다.',
+      });
+      return response === 1;
+    },
+  }));
+  ipc.handle('backup-recover-item', async (_e, request) => recoverItem(request, { getMainWindow: mainWin }));
   ipc.handle('backup-prompt-dismiss', async () => {
     try {
       withStore((s) => s.dismissBackupPrompt());
@@ -324,4 +378,4 @@ function registerBackupIpc(ipc) {
   });
 }
 
-module.exports = { registerBackupIpc, exportBackup, prepareImport, applyImport, revertNow, discardImport, realPathLoose, isInside };
+module.exports = { registerBackupIpc, exportBackup, prepareImport, applyImport, revertNow, discardImport, discardGeneration, recoverItem, realPathLoose, isInside };

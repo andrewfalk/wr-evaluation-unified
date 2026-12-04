@@ -58,6 +58,9 @@ const CHANNEL_TARGETS = Object.freeze({
   'backup-import-apply': 'standalone',
   'backup-import-discard': 'standalone',
   'backup-revert': 'standalone',
+  'backup-generations': 'standalone',
+  'backup-generation-discard': 'standalone',
+  'backup-recover-item': 'standalone',
   // 인트라넷 전용
   'set-access-token': 'intranet',
   'set-has-unsaved-draft': 'intranet',

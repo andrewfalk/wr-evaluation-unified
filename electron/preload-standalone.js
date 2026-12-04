@@ -72,6 +72,9 @@ contextBridge.exposeInMainWorld('electron', {
   backupImportApply: (request) => ipcRenderer.invoke('backup-import-apply', request),
   backupImportDiscard: (request) => ipcRenderer.invoke('backup-import-discard', request),
   backupRevert: (request) => ipcRenderer.invoke('backup-revert', request),
+  backupGenerations: () => ipcRenderer.invoke('backup-generations'),
+  backupGenerationDiscard: (request) => ipcRenderer.invoke('backup-generation-discard', request),
+  backupRecoverItem: (request) => ipcRenderer.invoke('backup-recover-item', request),
 
   // EMR 직접입력 (C# EmrHelper → IE DOM 주입, Windows 전용)
   injectEMR: (data) => ipcRenderer.invoke('emr-inject', data),
