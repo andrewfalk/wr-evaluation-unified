@@ -2,7 +2,7 @@
 //
 // window.electron — Electron preload(electron/preload-intranet.js·preload-standalone.js)가 contextBridge로 노출하는
 // 브리지. 웹 빌드에서는 없으므로 통째로 optional이고, 두 preload가 서로 다른 키를 노출하므로 키마다 optional이다.
-// 키 목록은 G10 골든(electron/__tests__/__goldens__/preload-surface.json)의 두 preload 합집합(35개 — E0 buildTarget 포함, P2-09)과 같아야 한다 —
+// 키 목록은 G10 골든(electron/__tests__/__goldens__/preload-surface.json)의 두 preload 합집합(42개 — E0 buildTarget 포함 P2-09, 저장소 상태 7개 P3-24a)과 같아야 한다 —
 // preload에 키를 더하거나 빼면 여기도 고친다. 인자·반환 타입은 Phase 3(E 트랙)에서 preload를 TS로 옮길 때 좁힌다.
 
 type Unsubscribe = () => void;
@@ -51,6 +51,14 @@ interface ElectronBridge {
   fsSaveItem?: IpcInvoke;
   fsSavePatient?: IpcInvoke;
   fsSaveSettings?: IpcInvoke;
+  // 독립형 preload — 저장소 상태(P3-24a). 값의 모양은 src/platform/bridge.ts의 StoreBridge
+  storeGetStatus?: IpcInvoke;
+  storeRescan?: IpcInvoke;
+  storeResolve?: IpcInvoke;
+  storeDeleteArchive?: IpcInvoke;
+  storeSaveNamed?: IpcInvoke;
+  storeMigrationSnapshot?: IpcInvoke;
+  onStoreStatusChanged?: IpcSubscribe;
 }
 
 interface Window {

@@ -990,12 +990,13 @@ function openStandaloneStore(ctx) {
     if (ctx.forcePlainThisRun) {
       // 열쇠를 기다리다 상한을 넘겼다 — 이번 실행은 평문(암호화본을 만들지 않았다 · 해석 ①과 같은 길). 같은 시작 판정을 먼저 거친다:
       // 이전할 차례(이력 없음 · 정본이 된 적 없는 만들다 만 gen-1)일 때만 평문으로 열고, 그 밖(포인터를 읽지 못함 · 암호화 세대·보관
-      // 목록이 있음 등)은 잠근다
+      // 목록이 있음 등)은 잠근다. 열쇠가 아직 디스크에 없어서 잠그는 경우는 사유를 key_not_ready로 가른다 — 잠시 뒤 다시 시작하면
+      // 이어진다(P3-24a — 화면이 그렇게 안내한다)
       const d0 = decideStart({ pointerRead, gensRead, archiveExists, cryptoOk: true, keyCheck: { state: 'ok' } });
-      if (d0.action !== 'migrate') return lockedFacade(d0.action === 'locked' ? d0.reason : 'crypto_unavailable', meta);
+      if (d0.action !== 'migrate') return lockedFacade(d0.action === 'locked' ? d0.reason : 'key_not_ready', meta);
       // 세대 폴더가 하나라도 있으면(만들다 만 gen-1 포함) 평문으로 열지 않는다 — 대조·정리 없이 평문을 바꾸면 다음 시작이 이어 갈 수
       // 없다. 다음 시작이 열쇠가 디스크에 적힌 뒤 정상 길(4절 1단계의 대조)로 이어 간다
-      if (gensRead.gens.length > 0) return lockedFacade('crypto_unavailable', meta);
+      if (gensRead.gens.length > 0) return lockedFacade('key_not_ready', meta);
       return plainThisRun(pointerRead.state === 'ok' ? pointerRead.pointer : null, meta);
     }
 

@@ -57,18 +57,7 @@ function registerFsIpc(ipc) {
 
   ipc.handle('fs-save-all-patients', async (_e, patients) => {
     ensureDirs();
-    patients.forEach(p => sanitizeId(p.id));
-    const index = [];
-    for (const p of patients) {
-      writeJsonFile(path.join(patientsDir, `${p.id}.json`), p);
-      index.push({
-        id: p.id,
-        name: p.data?.shared?.name || '',
-        createdAt: p.createdAt || '',
-        updatedAt: p.updatedAt || '',
-      });
-    }
-    saveIndex(index);
+    writeAllPatients({ writeJsonFile, saveIndex, patientsDir }, patients);
   });
 
   // 저장 항목 (savedItems)
@@ -179,4 +168,23 @@ function registerFsIpc(ipc) {
   });
 }
 
-module.exports = { registerFsIpc };
+/**
+ * 전체 환자 저장(옛 jsonStore) — fs-save-all-patients와 store-save-named(P3-24a)가 함께 쓴다. id를 모두 먼저 검사한 뒤
+ * 환자 파일을 쓰고 목록을 바꾼다(목록에서 빠진 환자 파일은 지우지 않는다 — 지금 동작 그대로).
+ */
+function writeAllPatients({ writeJsonFile, saveIndex, patientsDir }, patients) {
+  patients.forEach(p => sanitizeId(p.id));
+  const index = [];
+  for (const p of patients) {
+    writeJsonFile(path.join(patientsDir, `${p.id}.json`), p);
+    index.push({
+      id: p.id,
+      name: p.data?.shared?.name || '',
+      createdAt: p.createdAt || '',
+      updatedAt: p.updatedAt || '',
+    });
+  }
+  saveIndex(index);
+}
+
+module.exports = { registerFsIpc, writeAllPatients };

@@ -5,26 +5,33 @@
 // (`bridge.__calls`), invoke 계열은 overrides가 없으면 undefined로 resolve, subscribe 계열은 리스너를 보관해
 // `bridge.__emit(key, ...args)`로 메뉴 이벤트 등을 흉내 낸다.
 import surface from './fixtures/legacyShellSurface.json';
+import currentSurface from './fixtures/currentShellSurface.json';
 
 const VERSION = { app: '0.0.0-test', electron: 'E', node: 'N', chrome: 'C' };
 
 /**
  * @param {'standalone'|'intranet'} target
- * @param {{ buildTarget?: string, overrides?: Record<string, unknown> }} [options]
- *   overrides: 키별 대체 구현(함수) 또는 값. 표면에 없는 키를 주면 오류(구 셸에 없는 키를 실수로 기대하지 않게).
+ * @param {{ buildTarget?: string, overrides?: Record<string, unknown>, surface?: 'legacy'|'current' }} [options]
+ *   overrides: 키별 대체 구현(함수) 또는 값. 표면에 없는 키를 주면 오류(그 셸에 없는 키를 실수로 기대하지 않게).
+ *   surface: 'legacy'(기본 — 현장 구 셸) · 'current'(지금 preload — fixtures/currentShellSurface.json, P3-24a).
+ *     current는 buildTarget을 표면의 값 키로 갖는다(buildTarget 옵션이 없으면 target).
+ * @returns {BridgeStub}
  */
-export function makeBridgeStub(target, { buildTarget, overrides = {} } = {}) {
-  const keys = surface[target];
+export function makeBridgeStub(target, { buildTarget, overrides = {}, surface: which = 'legacy' } = {}) {
+  if (which !== 'legacy' && which !== 'current') throw new Error(`makeBridgeStub: unknown surface "${which}"`);
+  const keys = (which === 'current' ? currentSurface : surface)[target];
   if (!keys) throw new Error(`makeBridgeStub: unknown target "${target}"`);
   for (const key of Object.keys(overrides)) {
     if (!(key in keys)) throw new Error(`makeBridgeStub: "${key}" is not on the ${target} shell surface`);
   }
   const calls = [];
   const listeners = new Map();
+  /** @type {Record<string, any>} */
   const bridge = {};
   for (const [key, kind] of Object.entries(keys)) {
     if (kind === 'value') {
-      bridge[key] = key in overrides ? overrides[key] : key === 'platform' ? 'win32' : VERSION;
+      const fallback = key === 'platform' ? 'win32' : key === 'buildTarget' ? (buildTarget ?? target) : VERSION;
+      bridge[key] = key in overrides ? overrides[key] : fallback;
       continue;
     }
     const impl = overrides[key];
@@ -54,8 +61,17 @@ export function makeBridgeStub(target, { buildTarget, overrides = {} } = {}) {
       enumerable: false,
     },
   });
-  return bridge;
+  return /** @type {BridgeStub} */ (bridge);
 }
+
+/**
+ * @typedef {Record<string, any> & {
+ *   __calls: Array<{ key: string, args: unknown[] }>,
+ *   __callsOf: (key: string) => unknown[][],
+ *   __listenerCount: (key: string) => number,
+ *   __emit: (key: string, ...args: unknown[]) => void,
+ * }} BridgeStub
+ */
 
 /** 구 셸 표면의 키 목록(검증용). */
 export function legacyShellKeys(target) {

@@ -95,3 +95,61 @@ export function getLegacyImportBridge(): LegacyImportBridge | null {
   const loadLegacyData = getBridge()?.loadLegacyData;
   return loadLegacyData ? { loadLegacyData } : null;
 }
+
+// ── 독립형 저장소 상태(REFACTORING_ROADMAP Phase 3 P3-24a, 구간 B 계획 5절) ───────────────────────────────
+/** 저장소의 모드. legacy = 새 저장소를 연결하기 전의 셸(옛 방식 — 상태 화면·띠를 보이지 않는다). */
+export type StoreMode = 'encrypted' | 'plain' | 'locked' | 'legacy';
+export interface StoreUnresolved {
+  kind: string;
+  id: string | null;
+  reason: string;
+  detail?: string;
+  /** 푸는 동작(P3-24c에서 채운다) */
+  actions?: string[];
+}
+/** store-status의 값(셸 electron/main/fs/storeFacade.js status() — 모르는 칸은 무시한다). */
+export interface StoreStatus {
+  mode: StoreMode;
+  lockedReason: string | null;
+  unresolved: StoreUnresolved[];
+  writable: { gate: 'open' | 'closed'; reloadPending: boolean };
+  archive?: { archivedAt: number | null; autoDisabled: boolean };
+  previous?: { gen: number; at: string | null } | null;
+  migratedAt?: number | null;
+  lastBackupAt?: number | null;
+  backupPromptPending?: boolean;
+  pendingSettingsResync?: boolean;
+}
+export interface SaveNamedPayload {
+  item: { id: string } & Record<string, unknown>;
+  patients: Array<{ id: string } & Record<string, unknown>>;
+  replacesId?: string | null;
+}
+export interface StoreBridge {
+  getStatus(): Promise<StoreStatus>;
+  rescan(): Promise<StoreStatus>;
+  resolve(request: unknown): Promise<unknown>;
+  deleteArchive(request: unknown): Promise<unknown>;
+  saveNamed(payload: SaveNamedPayload): Promise<unknown>;
+  migrationSnapshot(): Promise<unknown>;
+  onStatusChanged(listener: (status: StoreStatus) => void): Unsubscribe;
+}
+
+/** 독립형 셸의 저장소 상태 채널. 일곱 키가 모두 있을 때만(옛 셸·인트라넷·웹이면 null — 화면은 아무것도 하지 않는다). */
+export function getStoreBridge(): StoreBridge | null {
+  const b = getBridge();
+  if (!b) return null;
+  const { storeGetStatus, storeRescan, storeResolve, storeDeleteArchive, storeSaveNamed, storeMigrationSnapshot, onStoreStatusChanged } = b;
+  if (!storeGetStatus || !storeRescan || !storeResolve || !storeDeleteArchive || !storeSaveNamed || !storeMigrationSnapshot || !onStoreStatusChanged) {
+    return null;
+  }
+  return {
+    getStatus: () => storeGetStatus(),
+    rescan: () => storeRescan(),
+    resolve: (request) => storeResolve(request),
+    deleteArchive: (request) => storeDeleteArchive(request),
+    saveNamed: (payload) => storeSaveNamed(payload),
+    migrationSnapshot: () => storeMigrationSnapshot(),
+    onStatusChanged: (listener) => onStoreStatusChanged(listener),
+  };
+}

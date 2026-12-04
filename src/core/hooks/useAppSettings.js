@@ -9,6 +9,8 @@ import {
 import { hasIntranetSession, isIntranetContext } from '../../platform/dataMode';
 import { openWhenBrowserDialogClear, showAlert } from '../../platform/dialogs';
 import { LOCAL_DATA_STALE_MESSAGE, isLocalDataStaleError } from '../storage/localDataGate';
+import { storeBlockedCode, storeBlockedMessage } from '../storage/storeBlocked';
+import { getFsBridge } from '../../platform/bridge';
 export function normalizeBaseUrl(baseUrl = '') {
   return String(baseUrl || '').trim().replace(/\/$/, '');
 }
@@ -85,8 +87,20 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
     settingsRef.current = newSettings;
     setSettings(newSettings);
     saveAppSettings(newSettings).catch((error) => {
-      if (!isLocalDataStaleError(error)) throw error;
-      void showAlert(LOCAL_DATA_STALE_MESSAGE); // 다른 탭이 이 브라우저의 데이터를 삭제했다(게이트 D)
+      if (isLocalDataStaleError(error)) {
+        void showAlert(LOCAL_DATA_STALE_MESSAGE); // 다른 탭이 이 브라우저의 데이터를 삭제했다(게이트 D)
+        return;
+      }
+      // 독립형 파일 저장(fs 분기)이 거부·실패하면 저장되지 않았다(파일을 먼저 쓰고 실패하면 localStorage도 쓰지 않는다) — 화면의
+      // 설정을 저장된 값으로 되돌리고 알린다(구간 B 계획 5절 · F21의 처리되지 않은 오류를 없앤다). 웹·인트라넷은 지금 그대로.
+      if (!getFsBridge()) throw error;
+      if (settingsRef.current === newSettings) {
+        if (authContextChanged(newSettings, previous)) invalidateAuthContext?.();
+        settingsRef.current = previous;
+        setSettings(previous);
+      }
+      const blocked = storeBlockedCode(error);
+      void showAlert(blocked ? `설정을 이전 값으로 되돌렸습니다. ${storeBlockedMessage(blocked)}` : '설정을 저장하지 못해 이전 값으로 되돌렸습니다.');
     });
     const nextBaseUrl = normalizeBaseUrl(newSettings.apiBaseUrl);
     const switchingToLocal = !isIntranetContext({ settings: newSettings });

@@ -51,6 +51,15 @@ contextBridge.exposeInMainWorld('electron', {
   fsSaveCustomPresets: (presets) => ipcRenderer.invoke('fs-save-custom-presets', presets),
   fsMigrate: (data) => ipcRenderer.invoke('fs-migrate', data),
 
+  // 독립형 저장소 상태(REFACTORING_ROADMAP Phase 3 P3-24a) — 추가만
+  storeGetStatus: () => ipcRenderer.invoke('store-status'),
+  storeRescan: () => ipcRenderer.invoke('store-rescan'),
+  storeResolve: (request) => ipcRenderer.invoke('store-resolve', request),
+  storeDeleteArchive: (request) => ipcRenderer.invoke('store-delete-archive', request),
+  storeSaveNamed: (payload) => ipcRenderer.invoke('store-save-named', payload),
+  storeMigrationSnapshot: () => ipcRenderer.invoke('store-migration-snapshot'),
+  onStoreStatusChanged: (callback) => subscribe('store-status-changed', callback),
+
   // EMR 직접입력 (C# EmrHelper → IE DOM 주입, Windows 전용)
   injectEMR: (data) => ipcRenderer.invoke('emr-inject', data),
 
