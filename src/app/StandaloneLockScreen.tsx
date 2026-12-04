@@ -1,5 +1,5 @@
 // 독립형 저장소가 잠겼을 때 첫 화면 대신 보이는 화면(REFACTORING_ROADMAP Phase 3 P3-24a — 구간 B 계획 9절).
-// 잠긴 동안에는 읽기도 쓰기도 하지 않으므로 작업 화면을 띄우지 않는다. 사유 · [다시 시도](다시 검사) · 셸이 알려 준 푸는 동작(P3-24c-3 — 세대 고르기 · 떼어 두고 새로 시작).
+// 잠긴 동안에는 읽기도 쓰기도 하지 않으므로 작업 화면을 띄우지 않는다. 사유 · [다시 시도](다시 검사) · 셸이 알려 준 푸는 동작(P3-24c-3 — 세대 고르기 · 떼어 두고 새로 시작, P3-24d — 원래 열쇠로 되돌리기).
 // 겉모양은 부팅 안내(app-boot-overlay)를 그대로 쓴다(새 색·새 클래스 없음). 문구는 초안 — R3b 설치본 점검 때 사용자가 확인한다.
 import { useState } from 'react';
 import type { StoreStatus } from '../platform/bridge';
@@ -81,6 +81,10 @@ export function StandaloneLockScreen({ status, onRetry, onResolve }: {
             {`데이터 ${c.gen}번으로 열기 (항목 ${c.items}개 · 마지막 저장 ${candidateTime(c.lastWriteAt)})`}
           </button>
         ))}
+        {status.lockKeyRestoreFailed && <p>남겨 둔 열쇠 사본으로 되돌려 봤지만 열리지 않아 원래 설정으로 되돌렸습니다.</p>}
+        {onResolve && actions.includes('restore_key') && (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { void run(() => onResolve({ action: 'restore_key' })); }}>원래 열쇠로 되돌리기</button>
+        )}
         {onResolve && actions.includes('detach') && (
           <button type="button" className="btn" disabled={busy} onClick={() => { void run(() => onResolve({ action: 'detach' })); }}>떼어 두고 새로 시작</button>
         )}

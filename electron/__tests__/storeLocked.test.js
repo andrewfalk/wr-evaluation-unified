@@ -132,3 +132,86 @@ describe('세대 고르기(store_ambiguous)', () => {
     expect(runtime.getStoreFacade().pointer.gen).toBe(n);
   });
 });
+
+describe('열쇠 사본과 원래 열쇠로 되돌리기(P3-24d)', () => {
+  const { fakeDpapiBlob } = require('../../scripts/lib/fakeDpapiKey.cjs');
+  /** 구조가 온전한 서로 다른 지어낸 열쇠 칸 값(실제 열쇠 아님) */
+  const keyValue = (ch) => { const b = fakeDpapiBlob(); b[b.length - 1] = ch.charCodeAt(0); return Buffer.concat([Buffer.from('DPAPI', 'latin1'), b]).toString('base64'); };
+  const KA = keyValue('a');
+  const KB = keyValue('b');
+  const setLocalState = (key, extra = {}) => fs.writeFileSync(path.join(userData, 'Local State'), JSON.stringify({ ...extra, os_crypt: { encrypted_key: key } }));
+  const lsKey = () => JSON.parse(fs.readFileSync(path.join(userData, 'Local State'), 'utf8')).os_crypt.encrypted_key;
+  let keyId = 'A';
+  const relaunches = [];
+  const keyed = createFakeSafeStorage({ keyId: () => keyId });
+  const prep = () => {
+    t += 60_000;
+    return runtime.prepareStandaloneStore({
+      app, safeStorage: keyed, BrowserWindow: Win, bootClock: { uptimeMs: () => 10 * 3600_000, hrMs: () => 10 * 3600_000 },
+      now: () => t, sleep: async () => {}, pid: 4242, isPidAlive: () => false, relaunch: () => relaunches.push(t),
+    });
+  };
+  const backupFile = () => path.join(data, 'secure', 'keybackup');
+  beforeEach(() => { keyId = 'A'; relaunches.length = 0; });
+
+  it('키 확인이 통과한 시작마다 Local State 열쇠 칸의 사본을 둔다(바뀌었을 때만)', async () => {
+    setLocalState(KA);
+    await prep();
+    expect(runtime.storeStatus().mode).toBe('encrypted');
+    expect(JSON.parse(fs.readFileSync(backupFile(), 'utf8'))).toMatchObject({ v: 1, key: KA });
+    const m1 = fs.statSync(backupFile()).mtimeMs;
+    await prep();
+    expect(fs.statSync(backupFile()).mtimeMs).toBe(m1);
+  });
+
+  it('열쇠가 바뀌어 잠기면 되돌리기를 보이고, 되돌리면 Local State를 남겨 두고 열쇠 칸을 사본으로 되써 넣은 뒤 다시 시작한다 → 열리면 성공', async () => {
+    setLocalState(KA, { other: 1 });
+    await prep();
+    runtime.getStoreFacade().saveItem(item('item-1'));
+    setLocalState(KB, { other: 2 });
+    keyId = 'B'; // 바탕 프로그램이 다른 열쇠를 쓴다
+    await prep();
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'key_changed', lockActions: ['retry', 'restore_key', 'detach'], lockKeyRestoreFailed: false });
+    expect(runtime.restoreKeyNow()).toEqual({ ok: true, action: 'restore_key' });
+    expect(relaunches).toHaveLength(1);
+    expect(lsKey()).toBe(KA);
+    expect(JSON.parse(fs.readFileSync(path.join(userData, 'Local State'), 'utf8')).other).toBe(2); // 다른 칸은 그대로
+    const saved = fs.readdirSync(path.join(data, 'secure')).filter((n) => n.startsWith('localstate-before-restore-'));
+    expect(saved).toHaveLength(1);
+    expect(JSON.parse(fs.readFileSync(path.join(data, 'secure', saved[0]), 'utf8')).os_crypt.encrypted_key).toBe(KB);
+    keyId = 'A'; // 다시 시작한 바탕 프로그램이 되돌린 열쇠를 읽었다
+    await prep();
+    expect(runtime.storeStatus().mode).toBe('encrypted');
+    expect(runtime.getStoreFacade().loadItems().map((i) => i.id)).toEqual(['item-1']);
+    expect(fs.existsSync(path.join(data, 'secure', 'keyrestore-pending.json'))).toBe(false);
+    expect(relaunches).toHaveLength(1);
+  });
+
+  it('되돌린 뒤에도 열리지 않으면 남겨 둔 Local State로 되돌리고 다시 시작한다 — 같은 사본으로는 다시 제안하지 않는다', async () => {
+    setLocalState(KA);
+    await prep();
+    setLocalState(KB);
+    keyId = 'B';
+    await prep();
+    runtime.restoreKeyNow();
+    keyId = 'C'; // 사본의 열쇠도 이 PC에서 풀리지 않아 바탕 프로그램이 또 새 열쇠를 만들었다
+    await prep();
+    expect(relaunches).toHaveLength(2);
+    expect(lsKey()).toBe(KB); // 남겨 둔 Local State로 되돌림
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'key_changed', lockActions: ['retry', 'detach'], lockKeyRestoreFailed: true });
+    expect(runtime.restoreKeyNow()).toEqual({ ok: false, reason: 'not_allowed' });
+  });
+
+  it('사본이 없거나 지금 열쇠와 같으면 되돌리기를 보이지 않는다 · 잠기지 않았으면 하지 않는다', async () => {
+    setLocalState(KA);
+    await prep();
+    expect(runtime.restoreKeyNow()).toEqual({ ok: false, reason: 'not_locked' });
+    keyId = 'B'; // 열쇠 칸은 그대로인데 바탕 프로그램의 열쇠가 다르다(사본 = 지금 값)
+    await prep();
+    expect(runtime.storeStatus()).toMatchObject({ lockedReason: 'key_changed', lockActions: ['retry', 'detach'] });
+    fs.rmSync(backupFile());
+    setLocalState(KB);
+    await prep();
+    expect(runtime.storeStatus().lockActions).toEqual(['retry', 'detach']);
+  });
+});
