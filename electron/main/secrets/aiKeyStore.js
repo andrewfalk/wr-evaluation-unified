@@ -117,6 +117,30 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
   const startDurability = (providers) => { for (const p of providers) getFacade().startDurability(durabilityKey(p)); };
   const statesOf = (doc) => Object.fromEntries(PROVIDERS.map((p) => [p, { state: doc.keys[p].state }]));
 
+  /** 설정 원본의 키 값(평문 모드 settings.json · 암호화 모드 settings.enc — 정리 전 사본) */
+  function fileValues() {
+    const s = getFacade().readSettingsRaw() ?? {};
+    return Object.fromEntries(PROVIDERS.map((p) => [p, s[KEY_FIELD[p]]]));
+  }
+  /** secrets.enc가 있고 읽히는가(키가 든 옛 설정 사본을 지워도 되는지 — 지연 삭제함 정리가 부른다) */
+  function secretsReadable() {
+    try {
+      const r = atomic.readStrict(file());
+      if (r.state !== 'ok') return false;
+      return !!normalizeDoc(JSON.parse(codec.decode(r.data).text ?? 'null'));
+    } catch {
+      return false;
+    }
+  }
+  /** 두 키 모두 정리됐는가(7절 정의): 상태 set·cleared이고 (암호화 모드면) secrets.enc에 쓰였다 · 또는 unset이고 localStorage·설정 파일 모두 값이 없다 */
+  function settled(doc, local, files, secretsWritten) {
+    return PROVIDERS.every((p) => {
+      const st = doc.keys[p].state;
+      if (st === 'set' || st === 'cleared') return secretsWritten;
+      return !validKey(local?.[p]) && !validKey(files[p]);
+    });
+  }
+
   return {
     /** 저장됨 여부만(값은 내주지 않는다). 잠겼으면 available:false, 읽지 못하면 unreadable(빈 키로 숨기지 않는다) */
     status() {
@@ -185,6 +209,36 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
         if (k.state === 'set' && k.value === local[p]) { if (getFacade().durabilityConfirmed(durabilityKey(p))) removable.push(p); } else if (k.state === 'set' || k.state === 'cleared') leftover.push(p);
       }
       return { adopted, keys: statesOf(doc), removable, leftover };
+    },
+    secretsReadable,
+    /**
+     * 키 정리가 끝났는가(7절 — 백업 가져오기·되돌리기의 조건, P3-27b가 쓴다). local: 화면의 localStorage 값. 평문 모드는 파일이 정본이라
+     * secrets.enc 조건이 없다.
+     */
+    cleanupDone(local) {
+      const m = mode();
+      const doc = load();
+      return settled(doc, local ?? {}, fileValues(), m === 'plain' || atomic.readStrict(file()).state === 'ok');
+    },
+    /**
+     * 암호화 모드에서 키 사본 정리(P3-25b-2): 두 키가 정리됐으면(localStorage는 보지 않는다 — 설정 파일 기준) secrets.enc를 확정하고
+     * (이어받은 상태뿐이면 지금 쓴다) → settings.enc · 보관 settings.json · 떼어 둔 폴더의 평문 settings.json에서 키 칸을 지운다.
+     * 평문 모드는 하지 않는다. 실패는 던지지 않고 사유로(다음 주기에 다시).
+     */
+    runCleanup() {
+      try {
+        if (mode() !== 'encrypted') return { done: false, reason: 'not_encrypted' };
+        const doc = load();
+        const files = fileValues();
+        const written = atomic.readStrict(file()).state === 'ok';
+        // 설정 파일 기준 정리: unset인데 설정 파일에 아직 값이 있으면(1회 정리 전) 하지 않는다
+        if (!PROVIDERS.every((p) => doc.keys[p].state !== 'unset' || !validKey(files[p]))) return { done: false, reason: 'not_settled' };
+        if (!written) writeEncrypted(doc); // 이어받은 상태를 secrets.enc로 확정한 뒤에만 settings.enc의 상태 칸을 지운다
+        const f = getFacade();
+        return { done: true, settings: f.stripSettingsKeyFields(), archive: f.stripArchiveSettingsKeys(), detached: f.stripDetachedSettingsKeys() };
+      } catch (err) {
+        return { done: false, reason: err?.blockCode || err?.code || 'error' };
+      }
     },
     /** 셸 안에서만: AI 호출에 쓸 키(P3-25b가 부른다). 없으면 null, 읽지 못하면 던진다 */
     getKey(provider) {

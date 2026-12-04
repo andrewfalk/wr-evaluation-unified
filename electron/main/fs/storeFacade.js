@@ -14,15 +14,15 @@ const crypto = require('crypto');
 const { validId } = require('./secureStore');
 const { classifyGens, durabilityRecord, observeReboot, defaultPointer, ACTIVE_FILE, PREPARED_FILE } = require('./storeState');
 const { mergeUnresolved, itemKey, reconcileLegacy } = require('./plainMigration');
-const { createResolver, actionsFor } = require('./storeResolve');
-const { stripKeyFields, carryKeyFields } = require('../secrets/keyFields');
+const { createResolver, actionsFor, redactSettingsText } = require('./storeResolve');
+const { stripKeyFields, carryKeyFields, ALL_FIELDS } = require('../secrets/keyFields');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 직전 세대를 자동으로 내려놓기까지(8절 "직전 세대의 정리" — 확인받는 것 B) */
 const PREV_GEN_KEEP_MS = 14 * DAY_MS;
 const BATCH_FILE = 'BATCH.json';
 /** 지연 삭제 묶음 기록의 항목 이유 — 이 밖의 값은 손대지 않는다 */
-const KNOWN_WHY = new Set(['replaced', 'user_deleted', 'cleared']);
+const KNOWN_WHY = new Set(['replaced', 'user_deleted', 'cleared', 'key_cleanup']);
 const isContainer = (v) => v !== null && typeof v === 'object';
 
 function blocked(code) {
@@ -61,6 +61,8 @@ function createStoreFacade(opts) {
   let pointer = opts.pointer;
   let meta = opts.meta;
   let gate = pointer?.pendingSettingsResync ? 'closed' : 'open';
+  /** secrets.enc가 지금 읽히는가(키가 든 옛 설정 사본을 지워도 되는지 — P3-25b-2). 연결부가 정한다 */
+  let secretsReadable = null;
   let reloadPending = false;
   const createdThisRun = new Set();
   const retiredThisRun = new Set();
@@ -151,6 +153,25 @@ function createStoreFacade(opts) {
     persistMeta({ ...meta, durability: { ...meta.durability, [`pending/${scope()}/${name}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }) } });
     for (const m of present) backend.moveToPending(m.kind, m.id, dir);
     return { name, moved: present };
+  }
+
+  /**
+   * 한 항목의 지금 파일을 지연 삭제함 묶음에 **복사**한다(옮기지 않는다 — 그 자리를 곧바로 새 내용으로 바꿀 때, 파일이 없는 순간이 없게).
+   * 묶음 기록을 먼저 쓴다(원칙 4).
+   */
+  function copyToPendingBatch(kind, why) {
+    const src = backend.pathOf(kind);
+    const t = now();
+    const name = `${t}-${randomHex()}`;
+    const dir = path.join(pendingRoot(), name);
+    atomic.ensureDir(dir);
+    atomic.writeAtomic(path.join(dir, BATCH_FILE), `${JSON.stringify({ v: 1, movedAt: t, uptimeAt: uptimeMs(), hrAt: hrMs(), items: [{ kind, id: null, why, replacedBy: null }] })}
+`);
+    persistMeta({ ...meta, durability: { ...meta.durability, [`pending/${scope()}/${name}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }) } });
+    const dest = path.join(dir, backend.relPathOf(kind));
+    atomic.ensureDir(path.dirname(dest));
+    fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
+    return name;
   }
 
   /** 교체 사슬의 끝(그 끝이 사용자가 지운 것인지·지금 읽히는지). */
@@ -277,6 +298,13 @@ function createStoreFacade(opts) {
         let exists;
         try { exists = atomic.existsStrict(pendingFile); } catch { remaining += 1; out.kept.push({ batch: name, reason: 'pending_unreadable' }); continue; }
         if (!exists) continue;
+        if (it.why === 'key_cleanup') {
+          // 키가 든 옛 설정 사본(P3-25b-2): 키가 secrets.enc에 있고 지금 읽힐 때만 지운다. 읽히지 않으면 되살리지 않고 남긴다(설정 자리는
+          // 키를 뺀 새 설정이 차지한다 — 되살리면 덮을 곳이 없다)
+          let secretsOk = false;
+          try { secretsOk = !!secretsReadable?.(); } catch { secretsOk = false; }
+          if (!secretsOk) { remaining += 1; out.kept.push({ batch: name, reason: 'secrets_unreadable' }); continue; }
+        }
         const key = itemKey(it.kind, it.id);
         let evidence = { ok: true };
         if (it.why === 'replaced') evidence = chainEndOk(it.replacedBy);
@@ -689,6 +717,78 @@ function createStoreFacade(opts) {
       if (gate !== 'open') throw blocked('write_gate');
       writeValue('settings', undefined, next);
     },
+    /** secrets.enc가 지금 읽히는지 알려 주는 함수(연결부가 정한다 — P3-25b-2) */
+    setSecretsReadable(fn) { secretsReadable = typeof fn === 'function' ? fn : null; },
+
+    /**
+     * 암호화 모드에서 키 정리가 끝난 뒤(P3-25b-2 — 부르는 쪽 aiKeyStore가 판정): 지금 세대의 settings.enc에서 키 칸·셸 전용 상태 칸을
+     * 지운다. 키가 든 지금 파일은 지연 삭제함 묶음에 **복사**해 두고(why key_cleanup — secrets.enc가 읽히면 하루 + 재부팅 뒤 지운다)
+     * 그 자리에 키를 뺀 설정을 쓴다(설정 파일이 없는 순간이 없게). 평문 모드는 하지 않는다(파일의 키가 정본이다). 했으면 true.
+     */
+    stripSettingsKeyFields() {
+      if (mode !== 'encrypted') return false;
+      if (gate !== 'open') throw blocked('write_gate');
+      const r = backend.read('settings');
+      if (r.state === 'absent') return false;
+      if (r.state !== 'ok' || !isContainer(r.value) || Array.isArray(r.value)) throw blocked('settings_unreadable');
+      if (!ALL_FIELDS.some((k) => Object.prototype.hasOwnProperty.call(r.value, k))) return false;
+      copyToPendingBatch('settings', 'key_cleanup');
+      writeValue('settings', undefined, stripKeyFields(r.value));
+      return true;
+    },
+
+    /**
+     * 보관 폴더의 평문 settings.json에서 키 칸을 지운다(P3-25b-2 — 보관 목록의 sha256도 새 내용으로, 원칙 1의 예외). 해석되지 않는
+     * 파일은 키를 지웠다고 보장할 수 없어 크기·해시만 남긴 자리 표시로 바꾼다(storeResolve와 같은 규칙). 파일을 먼저, 목록을 나중에
+     * 쓴다(그 사이 끊기면 목록과 해시가 달라 그 보관본은 지우지 않고 남는다 — 지우지 않는 쪽).
+     */
+    stripArchiveSettingsKeys() {
+      if (mode !== 'encrypted' || !opts.archive) return [];
+      const mr = opts.archive.readManifest();
+      if (mr.state !== 'ok') return [];
+      let m = mr.manifest;
+      const done = [];
+      for (const [key, e] of Object.entries(m.items)) {
+        if (e.kind !== 'settings' || e.deletedAt) continue;
+        const abs = path.join(state.paths.dataDir, ...key.split('/'));
+        const next = strippedSettingsText(abs);
+        if (next === null) continue;
+        atomic.writeAtomic(abs, next);
+        m = { ...m, items: { ...m.items, [key]: { ...e, sha256: crypto.createHash('sha256').update(next, 'utf8').digest('hex'), keysStrippedAt: now() } } };
+        done.push(key);
+      }
+      if (done.length) opts.archive.writeManifest(m);
+      return done;
+    },
+
+    /**
+     * 떼어 둔 폴더(secure-locked-*)의 평문 settings.json에서 키 칸을 지운다(멈춤 ② 넘김 · P3-25b-2). 암호화된 secure 아래는 건드리지
+     * 않는다.
+     */
+    stripDetachedSettingsKeys() {
+      if (mode !== 'encrypted') return [];
+      const l = atomic.listDir(state.paths.dataDir);
+      if (l.state !== 'ok') return [];
+      const done = [];
+      const walk = (dir, depth) => {
+        if (depth > 6) return;
+        const ls = atomic.listDir(dir);
+        if (ls.state !== 'ok') return;
+        for (const n of ls.names) {
+          const p = path.join(dir, n);
+          let st;
+          try { st = fs.statSync(p); } catch { continue; }
+          if (st.isDirectory()) { if (!(depth === 0 && n === 'secure')) walk(p, depth + 1); continue; }
+          if (n !== 'settings.json') continue;
+          const next = strippedSettingsText(p);
+          if (next === null) continue;
+          atomic.writeAtomic(p, next);
+          done.push(path.relative(state.paths.dataDir, p));
+        }
+      };
+      for (const n of l.names) if (n.startsWith('secure-locked-')) walk(path.join(state.paths.dataDir, n), 0);
+      return done;
+    },
     loadPresets() {
       assertReadable();
       const r = backend.read('presets');
@@ -1050,6 +1150,16 @@ function createStoreFacade(opts) {
     try { if (!fsExists(path.join(state.paths.genDir(gen), ACTIVE_FILE))) state.writeActive(gen, t); } catch { /* 다음 시작 */ }
   }
   function fsExists(p) { try { return atomic.existsStrict(p); } catch { return true; } }
+  /** 평문 settings.json의 키 칸을 지운 새 글자 — 지울 것이 없으면 null(해석되지 않으면 자리 표시) */
+  function strippedSettingsText(abs) {
+    const rr = atomic.readStrict(abs);
+    if (rr.state !== 'ok') return null;
+    const text = rr.data.toString('utf8');
+    let v;
+    try { v = JSON.parse(text); } catch { return redactSettingsText(text); }
+    if (!isContainer(v) || Array.isArray(v) || !ALL_FIELDS.some((k) => Object.prototype.hasOwnProperty.call(v, k))) return null;
+    return JSON.stringify(stripKeyFields(v), null, 2);
+  }
 
   function status() {
     return {
