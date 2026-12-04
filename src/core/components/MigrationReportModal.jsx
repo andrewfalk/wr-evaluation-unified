@@ -27,9 +27,28 @@ const DENIED_REASON_MESSAGES = {
   not_authenticated: '먼저 로그인해 주세요.',
 };
 
+// 셸이 로컬 저장소를 온전하게 읽지 못해 전체를 막은 경우(Phase 3 구간 B 10절 — 일부만 보내지 않는다)
+function formatBlocked(err) {
+  if (err.reason === 'store_locked') {
+    if (err.lockedReason === 'store_busy') {
+      return '독립형 프로그램이 이 PC의 로컬 저장소를 쓰고 있어 읽지 않았습니다. 독립형 프로그램을 닫은 뒤 다시 시도해 주세요.';
+    }
+    return '이 PC의 로컬 저장소가 잠겨 있어 읽지 않았습니다. 독립형 프로그램을 실행해 잠김 화면의 안내를 따른 뒤 다시 시도해 주세요.';
+  }
+  if (err.reason === 'store_migrating') {
+    return '로컬 저장소의 암호화 전환이 끝나지 않아 읽지 않았습니다. 독립형 프로그램을 한 번 실행해 전환을 마친 뒤 다시 시도해 주세요.';
+  }
+  const n = Array.isArray(err.items) ? err.items.length : 0;
+  return `확인이 필요한 로컬 항목이${n > 0 ? ` ${n}개` : ''} 있어 서버로 보내지 않았습니다(일부만 보내지 않습니다). 독립형 프로그램의 설정 › 저장 보안에서 확인한 뒤 다시 시도해 주세요.`;
+}
+
 // Compare by name (not instanceof) to be safe across module/bundle boundaries.
 function formatMigrationError(err) {
   if (!err) return '알 수 없는 오류';
+  if (err.name === 'MigrationShellOutdatedError') {
+    return '이 PC의 설치본이 오래되어 로컬 데이터를 안전하게 읽을 수 없습니다. 설치본을 업데이트한 뒤 다시 시도해 주세요.';
+  }
+  if (err.name === 'MigrationBlockedError') return formatBlocked(err);
   if (err.name === 'MigrationDeniedError') {
     return DENIED_REASON_MESSAGES[err.reason] || `권한 거부: ${err.reason}`;
   }
@@ -64,6 +83,7 @@ export function MigrationReportModal({
   const hasPatientFailed = failed.length > 0;
   const hasFailed        = hasPatientFailed || presetFailed > 0;
   const allSucceeded     = status === 'done' && !hasFailed;
+  const isEmpty          = status === 'done' && result?.empty === true;
 
   const handleRetry = () => onRetry(failed.map(f => f.patient));
 
@@ -114,8 +134,21 @@ export function MigrationReportModal({
           </div>
         )}
 
+        {/* ── Done: 모은 데이터 없음(서버를 부르지 않았다 — "완료"와 구분) ── */}
+        {isEmpty && (
+          <div className="migration-content">
+            <div className="migration-info">
+              <p>이관할 데이터가 없습니다.</p>
+              <p className="modal-section-description">
+                독립형으로 쓰던 PC라면 독립형 프로그램을 한 번 실행해 데이터가 있는지 확인해 주세요.
+              </p>
+            </div>
+            <PresetsSection onPresetsImported={onPresetsImported} session={session} />
+          </div>
+        )}
+
         {/* ── Done ── */}
-        {status === 'done' && (
+        {status === 'done' && !isEmpty && (
           <div className="migration-content">
             <div className="migration-summary">
               <MigrationSummaryRow label="서버 등록 완료"     count={migrated.length}      tone="success" />

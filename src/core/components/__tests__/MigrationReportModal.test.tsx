@@ -1,0 +1,55 @@
+// @vitest-environment jsdom
+//
+// 이관 결과 창의 새 문구(Phase 3 구간 B 10절, P3-26b): 옛 셸 · 셸이 막음(사유별) · 모은 데이터 없음("완료"와 구분).
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { MigrationReportModal } from '../MigrationReportModal';
+import { MigrationBlockedError, MigrationShellOutdatedError } from '../../services/localToServerMigrator';
+
+afterEach(() => { cleanup(); });
+
+function renderModal(status: string, result: unknown) {
+  return render(
+    <MigrationReportModal
+      status={status}
+      result={result}
+      onStart={vi.fn()}
+      onRetry={vi.fn()}
+      onReset={vi.fn()}
+      onClose={vi.fn()}
+      onPresetsImported={vi.fn()}
+      session={null}
+    />,
+  );
+}
+
+describe('MigrationReportModal — 이관 리더 형식 2의 결과', () => {
+  it('모은 데이터 없음: "이관할 데이터가 없습니다" + 독립형 확인 안내 — 완료 문구·건수 줄은 없다', () => {
+    renderModal('done', { migrated: [], failed: [], alreadySynced: [], presetResult: null, empty: true });
+    expect(screen.getByText('이관할 데이터가 없습니다.')).toBeTruthy();
+    expect(screen.getByText(/독립형 프로그램을 한 번 실행해 데이터가 있는지 확인/)).toBeTruthy();
+    expect(screen.queryByText(/마이그레이션이 완료되었습니다/)).toBeNull();
+    expect(screen.queryByText('서버 등록 완료')).toBeNull();
+  });
+
+  it('건수가 있으면 예전 완료 화면 그대로', () => {
+    renderModal('done', { migrated: [{ id: 'p1' }], failed: [], alreadySynced: [], presetResult: null });
+    expect(screen.getByText(/마이그레이션이 완료되었습니다/)).toBeTruthy();
+    expect(screen.queryByText('이관할 데이터가 없습니다.')).toBeNull();
+  });
+
+  it('옛 셸: 설치본 업데이트 안내', () => {
+    renderModal('error', { error: new MigrationShellOutdatedError(null) });
+    expect(screen.getByText(/설치본을 업데이트한 뒤 다시 시도/)).toBeTruthy();
+  });
+
+  it.each([
+    [new MigrationBlockedError('store_locked', [], 'store_busy'), /독립형 프로그램을 닫은 뒤/],
+    [new MigrationBlockedError('store_locked', [], 'key_changed'), /잠김 화면의 안내를 따른 뒤/],
+    [new MigrationBlockedError('store_migrating', []), /전환을 마친 뒤/],
+    [new MigrationBlockedError('store_unresolved', [{ kind: 'saved', id: 'a', reason: 'x' }, { kind: 'saved', id: 'b', reason: 'x' }]), /확인이 필요한 로컬 항목이 2개 있어 서버로 보내지 않았습니다/],
+  ])('막힘: 사유별 문구 (%#)', (error, text) => {
+    renderModal('error', { error });
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+});

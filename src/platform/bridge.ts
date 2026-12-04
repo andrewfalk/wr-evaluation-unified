@@ -38,7 +38,8 @@ export type LifecycleBridge = Pick<
 >;
 export type DialogBridge = Pick<ElectronBridge, 'showAlert' | 'showConfirm'>;
 export interface AiBridge { analyzeAI: Invoke }
-export interface MigrationBridge { loadLocalMigrationData: Invoke }
+/** readerFormat: 셸의 이관 리더 형식(preload 값 키 migrationReaderFormat — P3-26a). 옛 셸에는 없다(null). */
+export interface MigrationBridge { loadLocalMigrationData: Invoke; readerFormat: number | null }
 export interface LegacyImportBridge { loadLegacyData: Invoke }
 
 /** window.electron 그대로(웹이면 undefined). 새 코드는 아래 기능 접근자를 쓴다. */
@@ -87,7 +88,9 @@ export function getAiBridge(): AiBridge | null {
 /** 인트라넷 셸의 로컬 데이터 → 서버 이관 IPC. */
 export function getMigrationBridge(): MigrationBridge | null {
   const loadLocalMigrationData = getBridge()?.loadLocalMigrationData;
-  return typeof loadLocalMigrationData === 'function' ? { loadLocalMigrationData } : null;
+  if (typeof loadLocalMigrationData !== 'function') return null;
+  const format = getBridge()?.migrationReaderFormat;
+  return { loadLocalMigrationData, readerFormat: typeof format === 'number' && Number.isFinite(format) ? format : null };
 }
 
 /** 독립형 셸의 옛 앱 데이터 가져오기. */
