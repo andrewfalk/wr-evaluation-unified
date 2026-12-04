@@ -135,16 +135,17 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
       if (!validKey(key)) throw blocked('bad_key');
       const doc = load();
       doc.keys[provider] = { state: 'set', value: key };
-      save(doc);
+      // 재부팅 확인 기록을 쓰기 **전에** 새로 시작한다 — 그 사이에 끊겨도 옛 쓰기의 "확인됨"이 새 값에 붙지 않는다(#588 검토)
       startDurability([provider]);
+      save(doc);
     },
     /** 키를 지운다(상태 cleared — 1회 정리가 옛 값을 다시 들이지 않는다) */
     clear(provider) {
       assertProvider(provider);
       const doc = load();
       doc.keys[provider] = { state: 'cleared' };
-      save(doc);
       startDurability([provider]);
+      save(doc);
     },
     /**
      * 옛 평문 키 들이기(7절 1회 정리의 셸 쪽): 상태가 unset인 키에 한해 비어 있지 않은 값을 고른다 — 화면이 넘긴 localStorage 값이
@@ -173,7 +174,7 @@ function createAiKeyStore({ getFacade, state, atomic, encryptString, decryptStri
         adopted.push(p);
       }
       for (const p of PROVIDERS) delete doc.keys[p].fileValue;
-      if (adopted.length) { save(doc); startDurability(adopted); }
+      if (adopted.length) { startDurability(adopted); save(doc); }
       // 화면의 localStorage 사본: 저장된 값과 같고 그 쓰기의 재부팅이 확인됐으면 지워도 된다(원칙 4). 정해진 키와 다른 값이 남았거나
       // 사용자가 지운 키의 값이 남았으면 덮지 않고 알린다(leftover — 사용자가 [그 키로 바꾸기]·[버리기]를 고른다, 7절)
       const removable = [];

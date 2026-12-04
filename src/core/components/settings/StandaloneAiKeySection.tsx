@@ -54,12 +54,11 @@ export function StandaloneAiKeySection({ bridge }: { bridge: AiKeyBridge }) {
     if (r.ok) await removeLocalAiKeys([p]); // 사용자가 지우라고 한 것 — localStorage 사본도 바로(7절)
     return r;
   });
+  // 그 키로 바꾸기: 계속 쓰려는 키라 localStorage 사본은 남긴다 — 그 쓰기의 재부팅이 확인되면 1회 정리가 뺀다(원칙 4, #588 검토)
   const adoptLeftover = (p: AiKeyProvider) => run(async () => {
     const local = readLocalAiKeys()[p];
     if (!local) return { ok: true };
-    const r = await bridge.set(p, local);
-    if (r.ok) await removeLocalAiKeys([p]);
-    return r;
+    return bridge.set(p, local);
   });
   const dropLeftover = (p: AiKeyProvider) => run(async () => { await removeLocalAiKeys([p]); });
 

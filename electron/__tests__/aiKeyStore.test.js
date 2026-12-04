@@ -213,3 +213,18 @@ describe('키가 화면으로 새는 길 · 설정 쓰기의 키 보존(P3-25b)'
     expect(fs.readFileSync(settingsFile(), 'utf8')).toBe('{ broken');
   });
 });
+
+describe('#588 검토 — 재부팅 확인 기록을 쓰기 전에 새로 시작', () => {
+  it('새 키를 쓰다 기록 갱신에서 끊겨도 옛 쓰기의 "확인됨"이 새 값의 지워도 됨이 되지 않는다', () => {
+    const { facade, keys } = open();
+    keys.set('gemini', 'key-a');
+    const m = facade.meta;
+    facade._reload(facade.pointer, { ...m, durability: { ...m.durability, 'secrets/gemini': { ...m.durability['secrets/gemini'], confirmed: true } } });
+    expect(keys.adoptLegacy({ gemini: 'key-a' }).removable).toEqual(['gemini']);
+    const real = facade.startDurability;
+    facade.startDurability = () => { throw new Error('crash'); };
+    expect(() => keys.set('gemini', 'key-b')).toThrow('crash');
+    facade.startDurability = real;
+    expect(keys.adoptLegacy({ gemini: 'key-b' }).removable).toEqual([]);
+  });
+});

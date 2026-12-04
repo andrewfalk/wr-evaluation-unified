@@ -48,7 +48,7 @@ describe('StandaloneAiKeySection', () => {
     await waitFor(() => expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toEqual({ theme: 'dark' }));
   });
 
-  it('정해진 키와 다른 옛 키가 남았으면 알리고 — 그 키로 바꾸기는 셸에 정한 뒤 사본을 뺀다 · 버리기는 사본만 뺀다', async () => {
+  it('정해진 키와 다른 옛 키가 남았으면 알리고 — 그 키로 바꾸기는 셸에 정하고 사본은 남긴다(재부팅 확인 뒤 1회 정리가 뺀다) · 버리기는 사본만 뺀다', async () => {
     localStorage.setItem(KEY, JSON.stringify({ geminiApiKey: 'old-g', claudeApiKey: 'old-c' }));
     const b = fake({ gemini: 'set', claude: 'cleared' }, ['gemini', 'claude']);
     render(<StandaloneAiKeySection bridge={b as unknown as AiKeyBridge} />);
@@ -56,10 +56,10 @@ describe('StandaloneAiKeySection', () => {
     b.adoptLegacy.mockResolvedValue({ ok: true, adopted: [], keys: {}, removable: [], leftover: ['claude'] } as never);
     fireEvent.click(screen.getAllByRole('button', { name: '그 키로 바꾸기' })[0]);
     await waitFor(() => expect(b.set).toHaveBeenCalledWith('gemini', 'old-g'));
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toEqual({ claudeApiKey: 'old-c' }));
+    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toEqual({ geminiApiKey: 'old-g', claudeApiKey: 'old-c' }); // 사본은 남는다(#588 검토)
     b.adoptLegacy.mockResolvedValue({ ok: true, adopted: [], keys: {}, removable: [], leftover: [] } as never);
     fireEvent.click(screen.getByRole('button', { name: '버리기' }));
-    await waitFor(() => expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toEqual({}));
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toEqual({ geminiApiKey: 'old-g' }));
     expect(b.set).toHaveBeenCalledTimes(1);
   });
 });

@@ -57,8 +57,10 @@ describe('analyzeAIRequest — Electron 직접 호출(독립형)', () => {
   const standalone = { mode: 'standalone' };
   const settings = { geminiApiKey: 'gk', claudeApiKey: 'ck' };
 
-  function stubElectron(analyzeAI) {
-    vi.stubGlobal('window', { electron: { analyzeAI } });
+  // 키 저장소가 있는 셸(P3-25b) — 옛 셸 사례는 따로
+  function stubElectron(analyzeAI, { legacyShell = false } = {}) {
+    const keyStore = legacyShell ? {} : { aiKeyStatus: vi.fn(), aiKeySet: vi.fn(), aiKeyClear: vi.fn(), aiKeyAdoptLegacy: vi.fn() };
+    vi.stubGlobal('window', { electron: { analyzeAI, ...keyStore } });
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(settings) });
   }
 
@@ -79,6 +81,15 @@ describe('analyzeAIRequest — Electron 직접 호출(독립형)', () => {
     await analyzeAIRequest({ input: INPUT, model: 'claude-haiku-4-5-20251001', session: standalone });
     expect(analyzeAI.mock.calls[0][0]).toEqual({ input: INPUT, model: 'claude-haiku-4-5-20251001' });
     expect(JSON.stringify(analyzeAI.mock.calls[0][0])).not.toContain('ck');
+  });
+
+  it('키 저장소가 없는 옛 셸에는 예전처럼 모델에 맞는 localStorage 키를 실어 보낸다(#588 검토)', async () => {
+    const analyzeAI = vi.fn().mockResolvedValue({ text: 'x' });
+    stubElectron(analyzeAI, { legacyShell: true });
+    await analyzeAIRequest({ input: INPUT, model: 'gemini-2.5-flash', session: standalone });
+    expect(analyzeAI).toHaveBeenCalledWith({ input: INPUT, model: 'gemini-2.5-flash', apiKey: 'gk' });
+    await analyzeAIRequest({ input: INPUT, model: 'claude-haiku-4-5-20251001', session: standalone });
+    expect(analyzeAI.mock.calls[1][0].apiKey).toBe('ck');
   });
 
   it('메인 프로세스가 오류를 돌려주면 실패로 처리한다', async () => {
