@@ -81,6 +81,16 @@ describe('bridge 접근자 — 예전 키 존재 검사와 같은 조건', () =>
     expect(getMigrationBridge()).toBeNull();
   });
 
+  it('백업 접근자: 새 독립형 셸이면 있고, 옛 독립형 셸 · 인트라넷이면 null(P3-28a)', async () => {
+    const { getBackupBridge } = await import('../bridge');
+    window.electron = makeBridgeStub('standalone', { surface: 'current' });
+    expect(typeof getBackupBridge().exportBackup).toBe('function');
+    window.electron = makeBridgeStub('standalone');
+    expect(getBackupBridge()).toBeNull();
+    window.electron = makeBridgeStub('intranet', { surface: 'current' });
+    expect(getBackupBridge()).toBeNull();
+  });
+
   it('인트라넷: fs·AI 없음, 이관 IPC·수명 신호 있음', () => {
     window.electron = makeBridgeStub('intranet');
     expect(getFsBridge()).toBeNull();
