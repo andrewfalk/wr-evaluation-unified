@@ -13,7 +13,8 @@ const { createPlainArchive } = require('../../electron/main/fs/plainArchive.js')
 const { createFakeSafeStorage } = require('./fakeElectron.cjs');
 
 /**
- * @param {{ dataDir: string, fs?: typeof import('fs'), keyId?: () => string, clock?: { now: () => number, uptimeMs: () => number } }} opts
+ * @param {{ dataDir: string, fs?: typeof import('fs'), keyId?: () => string, clock?: { now: () => number, uptimeMs: () => number, hrMs?: () => number } }} opts
+ *   clock.hrMs(재부팅 확인의 원천 ② — 없으면 uptimeMs와 같이 움직인다)
  */
 function makeStoreEnv({ dataDir, fs: fsImpl = fs, keyId = () => 'K1', clock } = {}) {
   const atomic = createAtomicFile({ fs: fsImpl, sleepSync: () => {} });
@@ -23,7 +24,7 @@ function makeStoreEnv({ dataDir, fs: fsImpl = fs, keyId = () => 'K1', clock } = 
   const plain = createPlainStore({ atomic, dataDir });
   const archive = createPlainArchive({ atomic, fs: fsImpl, dataDir });
   const c = clock ?? { now: () => Date.UTC(2026, 11, 3, 9, 0, 0), uptimeMs: () => 3_600_000 };
-  return { fs: fsImpl, atomic, ss, state, openGen, plain, archive, now: c.now, uptimeMs: c.uptimeMs };
+  return { fs: fsImpl, atomic, ss, state, openGen, plain, archive, now: c.now, uptimeMs: c.uptimeMs, hrMs: c.hrMs ?? c.uptimeMs };
 }
 
 /** 합성 환자(실제 값 아님). */

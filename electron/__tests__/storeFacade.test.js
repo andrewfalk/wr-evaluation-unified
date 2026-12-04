@@ -23,22 +23,22 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-facade-'));
   dataDir = path.join(tmp, 'wr-eval-data');
   fs.mkdirSync(dataDir);
-  clock = { t: T0, up: 10 * H };
+  clock = { t: T0, up: 10 * H, hr: 9 * H }; // up = 원천 ① os.uptime · hr = 원천 ② process.hrtime
 });
 afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
-const envOf = (o = {}) => makeStoreEnv({ dataDir, fs: o.fs ?? fs, clock: { now: () => clock.t, uptimeMs: () => clock.up } });
+const envOf = (o = {}) => makeStoreEnv({ dataDir, fs: o.fs ?? fs, clock: { now: () => clock.t, uptimeMs: () => clock.up, hrMs: () => clock.hr } });
 function boot(env, o = {}) {
   ageLeftoverLocks(dataDir); // 다시 시작은 앞선 프로세스가 끝나고 충분히 지난 뒤
   return openStandaloneStore({
     atomic: env.atomic, fs: env.fs, state: env.state, plain: env.plain, openGen: env.openGen, archive: env.archive,
     encryptString: env.ss.encryptString, decryptString: env.ss.decryptString,
     cryptoRoundTrip: o.cryptoRoundTrip ?? (() => true), localStateKeyOnDisk: () => true,
-    isPidAlive: () => false, pid: 4242, startId: o.startId ?? `run-${clock.t}`, now: env.now, uptimeMs: env.uptimeMs,
+    isPidAlive: () => false, pid: 4242, startId: o.startId ?? `run-${clock.t}`, now: env.now, uptimeMs: env.uptimeMs, hrMs: env.hrMs,
   });
 }
 /** 시간을 흘린다(재부팅이면 가동 시간이 줄어든다). */
-const advance = (ms, { reboot = false } = {}) => { clock.t += ms; clock.up = reboot ? 5 * 60_000 : clock.up + ms; };
+const advance = (ms, { reboot = false } = {}) => { clock.t += ms; clock.up = reboot ? 5 * 60_000 : clock.up + ms; clock.hr = reboot ? 4 * 60_000 : clock.hr + ms; };
 const item = (id, extra = {}) => ({ id, name: `저장 ${id}`, savedAt: `2026-04-0${id.length % 9}T00:00:00.000Z`, patients: [synthPatient(1)], ...extra });
 
 /** 열린 저장소(암호화 또는 평문). */
@@ -330,6 +330,7 @@ describe('지연 삭제함 비우기와 되살리기', () => {
     setup();
     clock.t += 3 * DAY; // 시계만 튐(가동 시간 그대로 이어짐 → 부팅 시각이 쓴 시각보다 뒤로 보인다)
     clock.up += 5 * 60_000;
+    clock.hr += 5 * 60_000;
     const f = reopen();
     expect(f.maintainPending().purged).toEqual([]);
   });
@@ -676,7 +677,7 @@ describe('세대 준비·전환·되돌리기·정리', () => {
     // 모호 상태(ACTIVE가 있는데 가리키지 않는 세대)에서 고르기
     choose: {
       pre: (f) => { const old = fs.readFileSync(PTR()); const n = f.gens.prepare(entries); f.gens.apply(n); fs.writeFileSync(PTR(), old); return n; },
-      run: (f, n, env) => chooseGeneration({ atomic: env.atomic, state: env.state, gen: n, now: env.now, uptimeMs: env.uptimeMs }),
+      run: (f, n, env) => chooseGeneration({ atomic: env.atomic, state: env.state, gen: n, now: env.now, uptimeMs: env.uptimeMs, hrMs: env.hrMs }),
     },
     // 포인터 다시 만들기(시작 자체가 하는 일)
     rebuild: { pre: () => { advance(DAY); fs.unlinkSync(PTR()); }, run: () => {}, rebuild: true },
@@ -1126,8 +1127,8 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
     const e = envOf();
     const m = e.state.readMeta().meta; // 고를 세대에 옛 "확인됨" 기록이 있어도 물려받지 않는다(가리키게 된 때부터 새로)
     e.state.writeMeta({ ...m, durability: { ...m.durability, 'gen-2': { wallAt: T0, uptimeAt: 1, confirmed: true } } });
-    expect(() => chooseGeneration({ atomic: e.atomic, state: e.state, gen: 3, now: e.now, uptimeMs: e.uptimeMs })).toThrow('STORE_BLOCKED:not_candidate');
-    expect(chooseGeneration({ atomic: e.atomic, state: e.state, gen: 2, now: e.now, uptimeMs: e.uptimeMs })).toEqual({ gen: 2, prevGen: 1 });
+    expect(() => chooseGeneration({ atomic: e.atomic, state: e.state, gen: 3, now: e.now, uptimeMs: e.uptimeMs, hrMs: e.hrMs })).toThrow('STORE_BLOCKED:not_candidate');
+    expect(chooseGeneration({ atomic: e.atomic, state: e.state, gen: 2, now: e.now, uptimeMs: e.uptimeMs, hrMs: e.hrMs })).toEqual({ gen: 2, prevGen: 1 });
     const g = boot(envOf()).facade;
     expect(g.mode).toBe('encrypted');
     expect(g.pointer).toMatchObject({ gen: 2, prevGen: 1, retired: [], pendingSettingsResync: true });
@@ -1144,7 +1145,7 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
     advance(DAY);
     expect(boot(envOf()).facade.status().lockedReason).toBe('store_ambiguous');
     const e = envOf();
-    chooseGeneration({ atomic: e.atomic, state: e.state, gen: 1, now: e.now, uptimeMs: e.uptimeMs });
+    chooseGeneration({ atomic: e.atomic, state: e.state, gen: 1, now: e.now, uptimeMs: e.uptimeMs, hrMs: e.hrMs });
     const g = boot(envOf()).facade;
     expect(g.pointer).toMatchObject({ gen: 1, prevGen: 2, fileStoreInitialized: 'unknown', presetsInitialized: 'unknown', pendingSettingsResync: true });
     expect(g.meta.archive.archivedAt).toBe(clock.t);
@@ -1154,7 +1155,7 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
     const { env } = openStore('encrypted');
     const lockedBoots = [
       () => boot(envOf(), { cryptoRoundTrip: () => false }), // crypto_unavailable
-      () => { const k2 = makeStoreEnv({ dataDir, keyId: () => 'K2', clock: { now: () => clock.t, uptimeMs: () => clock.up } }); return boot(k2); }, // key_changed
+      () => { const k2 = makeStoreEnv({ dataDir, keyId: () => 'K2', clock: { now: () => clock.t, uptimeMs: () => clock.up, hrMs: () => clock.hr } }); return boot(k2); }, // key_changed
     ];
     for (const make of lockedBoots) {
       const before = tree(dataDir);
@@ -1261,6 +1262,47 @@ describe('계획 세션 확인 — 세대 기록 · 하루 조건 · 작은 방�
       fs.writeFileSync(env.archive.manifestPath, JSON.stringify({ v: 1, items: { ...m.items, [bad]: m.items[k0] } }));
       expect(env.archive.readManifest(), bad).toEqual({ state: 'unreadable', reason: 'shape' });
     }
+  });
+
+  it('지연 삭제 묶음의 재부팅 기록을 잃어도 묶음 기록의 두 기준으로 다시 만들고, 원천 ①만 줄어든 시작(시계를 뒤로)은 확인이 아니다', () => {
+    const { env, f } = openStore('encrypted');
+    f.deleteItem('item-1');
+    const m = env.state.readMeta().meta;
+    env.state.writeMeta({ ...m, durability: Object.fromEntries(Object.entries(m.durability).filter(([k]) => !k.startsWith('pending/'))) });
+    clock.t += 2 * DAY; clock.up = 60_000; clock.hr += 2 * DAY; // ①만 줄어듦
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual([]); // 기록을 묶음에서 다시 만든다
+    clock.t += H; clock.up += H; clock.hr += H;
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual([]);
+    advance(H, { reboot: true }); // 두 원천 모두 줄어듦
+    boot(envOf());
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual(['saved/item-1']);
+  });
+
+  it('잃은 묶음 기록을 되살릴 때 지금 값도 관찰해 적는다 — 되살린 시작에서 ①만, 다음 시작에서 ②만 줄면 확인이 아니다', () => {
+    const { env, f } = openStore('encrypted');
+    f.deleteItem('item-1'); // 묶음 기준 (10시간, 9시간)
+    const m = env.state.readMeta().meta;
+    env.state.writeMeta({ ...m, durability: Object.fromEntries(Object.entries(m.durability).filter(([k]) => !k.startsWith('pending/'))) });
+    clock.t += 2 * DAY; clock.up = 60_000; clock.hr = 57 * H; // ①만 줄어듦
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual([]);
+    clock.t += H; clock.up = 61 * 60_000; clock.hr = 60_000; // ②만 줄어듦(①은 직전보다 늘었다)
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual([]);
+    clock.t += H; clock.up = 30_000; clock.hr = 30_000; // 진짜 재부팅 — 같은 간격에서 둘 다 직전보다 줄어듦
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual(['saved/item-1']);
+  });
+
+  it('①만 줄어든 관찰 뒤 기록을 잃고, 다음 시작에서 ②만 줄어도 확인이 아니다 — 되살린 시작은 확인하지 않고 지금 값을 직전 관찰로 둔다', () => {
+    const { env, f } = openStore('encrypted');
+    f.deleteItem('item-1'); // 묶음 기준 (10시간, 9시간)
+    clock.t += 2 * DAY; clock.up = 60_000; clock.hr = 57 * H; // 시작 A: ①만 줄어듦(기록이 있다)
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual([]);
+    const m = env.state.readMeta().meta;
+    env.state.writeMeta({ ...m, durability: Object.fromEntries(Object.entries(m.durability).filter(([k]) => !k.startsWith('pending/'))) });
+    clock.t += H; clock.up = 61 * 60_000; clock.hr = 60_000; // 시작 B: 기록을 잃은 뒤 ②만 줄어듦
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual([]);
+    clock.t += H; clock.up = 30_000; clock.hr = 30_000; // 진짜 재부팅
+    boot(envOf());
+    expect(boot(envOf()).facade.maintainPending().purged).toEqual(['saved/item-1']);
   });
 
   it('묶음 기록의 항목 이유가 아는 값이 아니면 지우지도 되살리지도 않는다', () => {

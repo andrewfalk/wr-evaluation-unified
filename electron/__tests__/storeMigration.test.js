@@ -31,7 +31,7 @@ function boot(env, o = {}) {
     encryptString: env.ss.encryptString, decryptString: env.ss.decryptString,
     cryptoRoundTrip: o.cryptoRoundTrip ?? (() => true),
     localStateKeyOnDisk: o.localStateKeyOnDisk ?? (() => true),
-    isPidAlive: () => false, pid: 4242, startId: o.startId ?? 'run-A', now: env.now, uptimeMs: env.uptimeMs,
+    isPidAlive: () => false, pid: 4242, startId: o.startId ?? 'run-A', now: env.now, uptimeMs: env.uptimeMs, hrMs: env.hrMs,
     forcePlainThisRun: o.forcePlainThisRun,
   });
 }
@@ -488,7 +488,7 @@ describe('저장소 잠금(4절 0단계)', () => {
     const r = openStandaloneStore({
       atomic: env.atomic, fs: env.fs, state: env.state, plain: env.plain, openGen: env.openGen, archive: env.archive,
       encryptString: env.ss.encryptString, decryptString: env.ss.decryptString, cryptoRoundTrip: () => true, localStateKeyOnDisk: () => true,
-      isPidAlive: (p) => p === 777, pid: 4242, startId: 'busy', now: env.now, uptimeMs: env.uptimeMs,
+      isPidAlive: (p) => p === 777, pid: 4242, startId: 'busy', now: env.now, uptimeMs: env.uptimeMs, hrMs: env.hrMs,
     });
     expect(r.facade.status()).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
     expect(tree(dataDir)).toEqual(before);

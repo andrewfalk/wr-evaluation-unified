@@ -43,12 +43,12 @@ const sameContent = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  *   pointer: object|null, meta: object,
  *   atomic: object, fs: typeof import('fs'),
  *   openGen?: (n: number) => object,                암호화 세대 백엔드 만들기
- *   now: () => number, uptimeMs: () => number, startId: string,
+ *   now: () => number, uptimeMs: () => number, hrMs: () => number, startId: string,
  *   randomHex?: () => string,
  * }} opts
  */
 function createStoreFacade(opts) {
-  const { state, atomic, fs, openGen, now, uptimeMs, startId } = opts;
+  const { state, atomic, fs, openGen, now, uptimeMs, hrMs, startId } = opts;
   const randomHex = opts.randomHex ?? (() => crypto.randomBytes(4).toString('hex'));
   let mode = opts.mode;
   let lockedReason = opts.lockedReason ?? null;
@@ -121,7 +121,7 @@ function createStoreFacade(opts) {
       // 다시 쓴 같은 id의 삭제 근거가 되지 않게(원칙 4)
       const { [sk(key)]: _d, ...userDeleted } = meta.userDeleted;
       const { [sk(key)]: _r, ...replacements } = meta.replacements;
-      persistMeta({ ...meta, userDeleted, replacements, durability: { ...meta.durability, [sk(key)]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+      persistMeta({ ...meta, userDeleted, replacements, durability: { ...meta.durability, [sk(key)]: durabilityRecord({ now: now(), uptimeMs: uptimeMs(), hrMs: hrMs() }) } });
     }
     return backend.write(kind, id, value);
   }
@@ -139,11 +139,11 @@ function createStoreFacade(opts) {
     const dir = path.join(pendingRoot(), name);
     atomic.ensureDir(dir);
     atomic.writeAtomic(path.join(dir, BATCH_FILE), `${JSON.stringify({
-      v: 1, movedAt: t, uptimeAt: uptimeMs(),
+      v: 1, movedAt: t, uptimeAt: uptimeMs(), hrAt: hrMs(),
       items: present.map((m) => ({ kind: m.kind, id: m.id ?? null, why: m.why, replacedBy: m.replacedBy ?? null })),
     })}\n`);
     // 재부팅 확인의 출발점 — 묶음을 만든 순간(그 직전에 새 사본을 썼다)
-    persistMeta({ ...meta, durability: { ...meta.durability, [`pending/${scope()}/${name}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) } });
+    persistMeta({ ...meta, durability: { ...meta.durability, [`pending/${scope()}/${name}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }) } });
     for (const m of present) backend.moveToPending(m.kind, m.id, dir);
     return { name, moved: present };
   }
@@ -189,7 +189,7 @@ function createStoreFacade(opts) {
   /** 시작 때: 재부팅 확인 기록들을 관찰한다(세대·지연 삭제 묶음·교체본). */
   function observeDurability() {
     if (mode === 'locked') return; // 잠기면 기록하지 않는다(다음 정상 시작이 관찰한다)
-    const obs = { now: now(), uptimeMs: uptimeMs(), startId };
+    const obs = { now: now(), uptimeMs: uptimeMs(), hrMs: hrMs(), startId };
     const next = {};
     let changed = false;
     for (const [k, rec] of Object.entries(meta.durability)) {
@@ -245,7 +245,19 @@ function createStoreFacade(opts) {
       const recKey = `pending/${scope()}/${name}`;
       let rec = meta.durability[recKey];
       if (!rec) {
-        rec = { wallAt: batch.movedAt, uptimeAt: batch.uptimeAt, confirmed: false };
+        // 잃은 기록은 묶음 기록의 두 기준을 지키되(지금 값보다 작으면 올린다) 직전 관찰값을 지금 두 값으로 두고 확인되지 않은 채로
+        // 다시 시작한다 — 되살린 시작에서는 확인하지 않는다. 묶음의 처음 값을 직전 관찰로 쓰면 기록을 잃기 전·뒤의 서로 다른 감소가
+        // 재부팅으로 합쳐진다. hrAt이 없는 옛 묶음은 지금 값으로 채운다
+        const u = uptimeMs();
+        const h = hrMs();
+        rec = {
+          wallAt: batch.movedAt,
+          uptimeAt: typeof batch.uptimeAt === 'number' ? Math.max(batch.uptimeAt, u) : u,
+          hrAt: typeof batch.hrAt === 'number' ? Math.max(batch.hrAt, h) : h,
+          lastUptime: u,
+          lastHr: h,
+          confirmed: false,
+        };
         persistMeta({ ...meta, durability: { ...meta.durability, [recKey]: rec } });
       }
       let remaining = 0;
@@ -289,7 +301,7 @@ function createStoreFacade(opts) {
           const endKey = sk(evidence.end);
           const endRec = meta.durability[endKey];
           if (!endRec) {
-            persistMeta({ ...meta, durability: { ...meta.durability, [endKey]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) } });
+            persistMeta({ ...meta, durability: { ...meta.durability, [endKey]: durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }) } });
             confirmed = false;
           } else if (!(endRec.confirmed && t >= endRec.wallAt && t - endRec.wallAt >= DAY_MS)) {
             confirmed = false;
@@ -333,7 +345,7 @@ function createStoreFacade(opts) {
     const durable = (key) => {
       const k = sk(key);
       const r = meta.durability[k];
-      if (!r) { started[k] = durabilityRecord({ now: t, uptimeMs: uptimeMs() }); return false; }
+      if (!r) { started[k] = durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }); return false; }
       const dayOk = t >= r.wallAt && t - r.wallAt >= DAY_MS;
       return manual ? dayOk : !!(r.confirmed && dayOk);
     };
@@ -601,7 +613,7 @@ function createStoreFacade(opts) {
       const moves = [];
       if (oldId && oldId !== id) moves.push({ kind: 'saved', id: oldId, why: 'replaced', replacedBy: newKey });
       moves.push({ kind: 'autosave', why: 'replaced', replacedBy: newKey });
-      persistMeta({ ...meta, durability: { ...meta.durability, [sk(newKey)]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+      persistMeta({ ...meta, durability: { ...meta.durability, [sk(newKey)]: durabilityRecord({ now: now(), uptimeMs: uptimeMs(), hrMs: hrMs() }) } });
       // 옮긴 것에만 "새 id로 바뀜"을 남긴다(옮기다 끊기면 기록이 없다 — 보관 원본을 지울 근거가 생기지 않는 쪽)
       const batch = moveToPendingBatch(moves);
       if (batch) {
@@ -827,7 +839,7 @@ function createStoreFacade(opts) {
     const key = `gen-${pointer.gen}`;
     const rec = meta.durability[key];
     if (!rec) {
-      if (startIfMissing) persistMeta({ ...meta, durability: { ...meta.durability, [key]: durabilityRecord({ now: now(), uptimeMs: uptimeMs() }) } });
+      if (startIfMissing) persistMeta({ ...meta, durability: { ...meta.durability, [key]: durabilityRecord({ now: now(), uptimeMs: uptimeMs(), hrMs: hrMs() }) } });
       return false;
     }
     return !!rec.confirmed;
@@ -843,7 +855,7 @@ function createStoreFacade(opts) {
     persistMeta({
       ...meta,
       archive: { ...meta.archive, autoDisabled: true },
-      durability: { ...meta.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) },
+      durability: { ...meta.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }) },
     });
     try {
       persistPointer({
@@ -930,7 +942,7 @@ function recoverBackendTemps(backend, reasonForList) {
  * @param {{
  *   atomic: object, fs: typeof import('fs'), state: object, plain: object, openGen: (n: number) => object, archive: object,
  *   encryptString: Function, decryptString: Function, cryptoRoundTrip: () => boolean, localStateKeyOnDisk: () => boolean,
- *   isPidAlive: (pid: number) => boolean, pid?: number, startId: string, now: () => number, uptimeMs: () => number,
+ *   isPidAlive: (pid: number) => boolean, pid?: number, startId: string, now: () => number, uptimeMs: () => number, hrMs: () => number,
  *   forcePlainThisRun?: boolean,     열쇠를 기다리다 상한을 넘긴 실행 — 암호화 파일을 하나도 쓰지 않고 평문으로 연다
  * }} ctx
  * @returns {{ status: 'await_key' } | { status: 'open', facade: object, action: string, detail?: object }}
@@ -939,8 +951,8 @@ function openStandaloneStore(ctx) {
   const { acquireStoreLock, migratePlainToEncrypted, completeMigration, reconcileLegacy } = require('./plainMigration');
   const { decideStart, recoverStateTemps, defaultPointer } = require('./storeState');
   const { checkKey } = require('./secureStore');
-  const { atomic, fs, state, plain, openGen, archive, now, uptimeMs, startId } = ctx;
-  const base = { state, atomic, fs, openGen, now, uptimeMs, startId };
+  const { atomic, fs, state, plain, openGen, archive, now, uptimeMs, hrMs, startId } = ctx;
+  const base = { state, atomic, fs, openGen, now, uptimeMs, hrMs, startId };
   const lockedFacade = (reason, meta) => ({ status: 'open', action: 'locked', facade: createStoreFacade({ ...base, mode: 'locked', lockedReason: reason, pointer: null, meta: meta ?? state.readMeta().meta }) });
 
   // 잠금·표식의 나이는 실제 시간으로 잰다(파일 시각과 같은 시계 — 저장소의 시계 주입과 별개)
@@ -1019,7 +1031,7 @@ function openStandaloneStore(ctx) {
       const meta1 = plainUnresolved.length ? { ...meta, unresolved: mergeUnresolved(meta.unresolved, plainUnresolved) } : meta;
       const r = migratePlainToEncrypted({
         atomic, fs, state, plain, openGen, archive, encryptString: ctx.encryptString, decryptString: ctx.decryptString,
-        localStateKeyOnDisk: keyOnDisk, pointer: d.pointer, meta: meta1, runId: startId, now, uptimeMs,
+        localStateKeyOnDisk: keyOnDisk, pointer: d.pointer, meta: meta1, runId: startId, now, uptimeMs, hrMs,
         removeDir: (dir) => fs.rmSync(dir, { recursive: true, force: true }),
       });
       if (r.status === 'await_key') return { status: 'await_key' };
@@ -1053,10 +1065,10 @@ function openStandaloneStore(ctx) {
     const genUnresolved = recoverBackendTemps(backend, 'enc_unreadable');
     if (genUnresolved.length) facade._addUnresolved(genUnresolved);
     if (pointer.phase === 'committed') {
-      const done = completeMigration({ state, plain, archive, gen: backend, pointer, meta: facade.meta, now, uptimeMs });
+      const done = completeMigration({ state, plain, archive, gen: backend, pointer, meta: facade.meta, now, uptimeMs, hrMs });
       facade._reload(done.pointer, done.meta);
     } else if (d.action !== 'migrate') {
-      const rec = reconcileLegacy({ plain, archive, gen: backend, scope: `gen-${pointer.gen}`, meta: facade.meta, runId: pointer.runId ?? startId, now, uptimeMs });
+      const rec = reconcileLegacy({ plain, archive, gen: backend, scope: `gen-${pointer.gen}`, meta: facade.meta, runId: pointer.runId ?? startId, now, uptimeMs, hrMs });
       if (JSON.stringify(rec.meta) !== JSON.stringify(facade.meta)) { state.writeMeta(rec.meta); facade._reload(pointer, rec.meta); }
     }
     facade.observeDurability();
@@ -1074,10 +1086,10 @@ function openStandaloneStore(ctx) {
  * 상태로 남긴다 — 그런 세대가 둘 이상이면 거부한다(직전 자리는 하나다). 포인터가 없었으면 다시 만들기(3절)와 같이 보관 삭제의 14일을
  * 새로 세고 두 표식은 unknown, 있었으면 두 표식을 그대로 둔다(잠긴 동안에는 localStorage의 옛 사본을 지금 세대로 들일 수 없었다 — 3절).
  * 쓰고 나면 부른 쪽이 저장소를 다시 연다(openStandaloneStore — 쓰기 관문은 설정 맞추기 + 다시 불러오기 뒤에 열린다).
- * @param {{ atomic: object, state: object, gen: number, now: () => number, uptimeMs: () => number }} o
+ * @param {{ atomic: object, state: object, gen: number, now: () => number, uptimeMs: () => number, hrMs: () => number }} o
  * @returns {{ gen: number, prevGen: number|null }}
  */
-function chooseGeneration({ state, gen, now, uptimeMs }) {
+function chooseGeneration({ state, gen, now, uptimeMs, hrMs }) {
   const pr = state.readPointer();
   if (pr.state === 'unreadable') throw blocked('state_unreadable');
   const lg = state.listGens();
@@ -1097,7 +1109,7 @@ function chooseGeneration({ state, gen, now, uptimeMs }) {
     : { ...m0.archive, autoDisabled: true, archivedAt: m0.archive.archivedAt === null ? null : t, dueObservedAt: [], lastSeenAt: null };
   state.writeMeta({
     ...m0, archive,
-    durability: { ...m0.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) }, // 가리키게 된 때부터 새로
+    durability: { ...m0.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }) }, // 가리키게 된 때부터 새로
   });
   const base = pointer ?? defaultPointer({ mode: 'encrypted', phase: 'done', everEncrypted: true, gen, fileStoreInitialized: 'unknown', presetsInitialized: 'unknown' });
   const prevGen = others[0] ?? null;

@@ -5,6 +5,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
 
 const require = createRequire(import.meta.url);
 const {
@@ -145,45 +146,82 @@ describe('세대 분류(1절)', () => {
   });
 });
 
-describe('재부팅 확인(원칙 4 — 멈춤 ① 사용자 결정 · 2026-12-04 "시계에 기대지 않게 강화")', () => {
+describe('재부팅 확인(원칙 4 — 사용자 결정 "시계에 기대지 않게 강화" · 두 원천 — 2026-12-04 계획 정본)', () => {
   const H = 3_600_000;
   const W = Date.UTC(2026, 11, 3, 9, 0, 0);
-  const rec0 = durabilityRecord({ now: W, uptimeMs: 10 * H }); // 쓴 순간: 부팅 뒤 10시간
+  // 쓴 순간: 원천 ①(os.uptime) 부팅 뒤 10시간 · 원천 ②(process.hrtime) 9시간(값의 출발점이 달라도 된다)
+  const rec0 = durabilityRecord({ now: W, uptimeMs: 10 * H, hrMs: 9 * H });
+  const obs = (uptimeMs, hrMs, now = W + H) => ({ now, uptimeMs, hrMs });
 
-  it('기록은 쓴 시각(하루 조건용)과 기준 가동 시간뿐이다', () => {
-    expect(rec0).toEqual({ wallAt: W, uptimeAt: 10 * H, confirmed: false });
+  it('기록은 쓴 시각(하루 조건용) · 두 기준 가동 시간 · 직전 관찰의 두 값뿐이다', () => {
+    expect(rec0).toMatchObject({ wallAt: W, uptimeAt: 10 * H, hrAt: 9 * H, lastUptime: 10 * H, lastHr: 9 * H, confirmed: false });
   });
-  it('가동 시간이 기준보다 줄면 그 한 번의 시작으로 확인된다', () => {
-    expect(observeReboot(rec0, { now: W + H, uptimeMs: 5 * 60_000 })).toEqual({ wallAt: W, uptimeAt: 10 * H, confirmed: true });
+  it('두 원천이 모두 기준보다 줄면 그 한 번의 시작으로 확인된다', () => {
+    expect(observeReboot(rec0, obs(5 * 60_000, 4 * 60_000))).toMatchObject({ wallAt: W, uptimeAt: 10 * H, hrAt: 9 * H, confirmed: true });
+  });
+  it('원천 ①만 줄면(시계를 뒤로 돌림) 확인되지 않는다 — 줄어든 쪽의 기준은 그대로, 다른 쪽은 올린다', () => {
+    expect(observeReboot(rec0, obs(1 * H, 9 * H + 60_000))).toMatchObject({ wallAt: W, uptimeAt: 10 * H, hrAt: 9 * H + 60_000, confirmed: false });
+  });
+  it('원천 ②만 줄면(절전 복귀 때 다시 셈) 확인되지 않는다', () => {
+    expect(observeReboot(rec0, obs(11 * H, 60_000))).toMatchObject({ wallAt: W, uptimeAt: 11 * H, hrAt: 9 * H, confirmed: false });
+  });
+  it('기준은 내려가지 않는다 — 한쪽이 줄었다가 다른 시작에서 다른 쪽이 줄어도 둘이 같은 관찰에서 줄어야 확인된다', () => {
+    let r = observeReboot(rec0, obs(1 * H, 9 * H + 60_000)); // ①만 줄어듦
+    r = observeReboot(r, obs(10 * H + 60_000, 60_000)); // ②만 줄어듦
+    expect(r).toMatchObject({ uptimeAt: 10 * H + 60_000, hrAt: 9 * H + 60_000, confirmed: false });
+    expect(observeReboot(r, obs(30_000, 30_000)).confirmed).toBe(true);
+  });
+  it('두 원천의 감소가 서로 다른 관찰에서 일어나면 합치지 않는다(앞에서 ①만 · 뒤에서 ②만) — 같은 간격에서 둘 다 줄어야 확인', () => {
+    let r = observeReboot(rec0, obs(1 * H, 9 * H + 60_000)); // ①만 줄어듦(시계를 뒤로)
+    r = observeReboot(r, obs(2 * H, 60_000)); // ①은 직전보다 늘고 ②만 줄어듦(절전 복귀) — 둘 다 기준보다는 작다
+    expect(r.confirmed).toBe(false);
+    expect(observeReboot(r, obs(30_000, 30_000)).confirmed).toBe(true); // 그 뒤 진짜 재부팅
   });
   it('시계를 크게 앞으로 옮긴 뒤 재부팅 없이 여러 번 시작해도 확인되지 않는다', () => {
     let r = rec0;
-    for (let i = 1; i <= 5; i += 1) r = observeReboot(r, { now: W + 30 * 24 * H + i * 60_000, uptimeMs: 10 * H + i * 60_000, startId: `s${i}` }); // 서로 다른 시작
+    for (let i = 1; i <= 5; i += 1) r = observeReboot(r, obs(10 * H + i * 60_000, 9 * H + i * 60_000, W + 30 * 24 * H + i * 60_000));
     expect(r.confirmed).toBe(false);
   });
-  it('가동 시간이 줄지 않으면 기준을 지금 가동 시간으로 올린다(같은 부팅일 수 있다)', () => {
-    expect(observeReboot(rec0, { now: W + 2 * H, uptimeMs: 12 * H })).toEqual({ wallAt: W, uptimeAt: 12 * H, confirmed: false });
-    expect(observeReboot(rec0, { now: W, uptimeMs: 10 * H })).toEqual(rec0); // 같으면 그대로(쓰지 않는다)
-  });
-  it('기준이 올라간 뒤에는 그보다 작은 가동 시간의 시작에서 확인된다', () => {
-    const r1 = observeReboot(rec0, { now: W + 30 * H, uptimeMs: 40 * H }); // 재부팅 없이 오래 켜 둠 → 기준 40시간
-    expect(observeReboot(r1, { now: W + 50 * H, uptimeMs: 30 * H }).confirmed).toBe(true); // 그 뒤 재부팅(30시간째 켬)
-    expect(observeReboot(r1, { now: W + 50 * H, uptimeMs: 41 * H }).confirmed).toBe(false);
+  it('둘 다 줄지 않으면 각 기준을 지금 값으로 올린다 · 같으면 그대로(쓰지 않는다)', () => {
+    expect(observeReboot(rec0, obs(12 * H, 11 * H))).toMatchObject({ wallAt: W, uptimeAt: 12 * H, hrAt: 11 * H, confirmed: false });
+    expect(observeReboot(rec0, obs(10 * H, 9 * H))).toEqual(rec0);
   });
   it('가동 시간이 이어지는 시작(빠른 시작·최대 절전 포함)은 확인되지 않는다', () => {
     let r = rec0;
-    for (let i = 1; i <= 5; i += 1) r = observeReboot(r, { now: W + i * 24 * H, uptimeMs: 10 * H + i * 24 * H });
+    for (let i = 1; i <= 5; i += 1) r = observeReboot(r, obs(10 * H + i * 24 * H, 9 * H + i * 24 * H, W + i * 24 * H));
     expect(r.confirmed).toBe(false);
   });
-  it('시계가 뒤로 가도 가동 시간만 본다', () => {
-    expect(observeReboot(rec0, { now: W - 100 * H, uptimeMs: 1000 }).confirmed).toBe(true);
-    expect(observeReboot(rec0, { now: W - 100 * H, uptimeMs: 11 * H }).confirmed).toBe(false);
+  it('한 번 확인되면 그대로', () => {
+    const c = observeReboot(rec0, obs(1000, 1000));
+    expect(observeReboot(c, obs(999 * H, 999 * H, W - 100 * H)).confirmed).toBe(true);
   });
-  it('한 번 확인되면 그대로 · 옛 기록의 후보 칸은 무시한다', () => {
-    const c = observeReboot(rec0, { now: W + H, uptimeMs: 1000 });
-    expect(observeReboot(c, { now: W - 100 * H, uptimeMs: 999 * H }).confirmed).toBe(true);
+  it('원천 ②의 기준이 없는 옛 기록은 확인하지 않고 지금 값으로 채운다(옛 후보 칸은 버린다)', () => {
     const old = { wallAt: W, uptimeAt: 10 * H, candidates: ['s1'], confirmed: false };
-    expect(observeReboot(old, { now: W + 30 * 24 * H, uptimeMs: 11 * H })).toEqual({ wallAt: W, uptimeAt: 11 * H, confirmed: false });
+    expect(observeReboot(old, obs(60_000, 60_000))).toMatchObject({ wallAt: W, uptimeAt: 10 * H, hrAt: 60_000, confirmed: false });
+    expect(observeReboot(old, obs(11 * H, 5 * H))).toMatchObject({ wallAt: W, uptimeAt: 11 * H, hrAt: 5 * H, confirmed: false });
+  });
+});
+
+describe('가동 시간 원천(연결부가 넣는 값 — 위험 14)', () => {
+  const { createBootClock } = require('../main/fs/bootClock.js');
+  it('원천 ① os.uptime(초 → ms) · ② process.hrtime.bigint(ns → ms) — 프로세스 가동 시간(process.uptime)은 쓰지 않는다', () => {
+    const fakeOs = { uptime: () => 12.5 };
+    const fakeProc = { hrtime: { bigint: () => 7_000_000_000n }, uptime: () => { throw new Error('process.uptime 금지'); } };
+    const c = createBootClock({ os: fakeOs, proc: fakeProc });
+    expect(c.uptimeMs()).toBe(12_500);
+    expect(c.hrMs()).toBe(7_000);
+  });
+  it('기본값은 실제 os·process(이 실행의 값 — 둘 다 양수, hrtime은 줄지 않는다)', () => {
+    const c = createBootClock();
+    const a = c.hrMs();
+    expect(c.uptimeMs()).toBeGreaterThan(0);
+    expect(c.hrMs()).toBeGreaterThanOrEqual(a);
+  });
+  it('저장소 모듈은 프로세스 가동 시간을 읽지 않는다', () => {
+    const dir = fileURLToPath(new URL('../main/fs/', import.meta.url));
+    for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.js'))) {
+      expect(fs.readFileSync(path.join(dir, f), 'utf8'), f).not.toMatch(/process\.uptime\s*\(/);
+    }
   });
 });
 
