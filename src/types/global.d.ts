@@ -69,6 +69,9 @@ interface ElectronBridge {
   backupImportApply?: IpcInvoke;
   backupImportDiscard?: IpcInvoke;
   backupRevert?: IpcInvoke;
+  backupGenerations?: IpcInvoke;
+  backupGenerationDiscard?: IpcInvoke;
+  backupRecoverItem?: IpcInvoke;
   onStoreStatusChanged?: IpcSubscribe;
   // 독립형 preload — AI API 키 저장소(P3-25a — 값은 내주지 않는다, 상태만). 화면 연결은 P3-25b
   aiKeyStatus?: IpcInvoke;

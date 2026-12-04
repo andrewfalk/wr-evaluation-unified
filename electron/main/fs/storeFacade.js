@@ -72,6 +72,17 @@ function scopeUnresolvedToGen(meta, gen) {
   return { ...meta, unresolved: back, unresolvedStash: stash, unresolvedGen: gen };
 }
 
+/** 복구 원천에서 하나씩 들일 수 있는 종류(1절 — 목록 · 설정 · 프리셋은 들이지 않는다) */
+const RECOVERABLE_KINDS = Object.freeze(['saved', 'patients', 'autosave']);
+/** 복구 원천 항목의 이름(화면에서 고르는 데 — 로컬 화면에만 간다) */
+function itemLabel(kind, value) {
+  if (!value || typeof value !== 'object') return null;
+  if (kind === 'saved') return typeof value.name === 'string' ? value.name : null;
+  if (kind === 'patients') return typeof value.data?.shared?.name === 'string' ? value.data.shared.name : null;
+  if (kind === 'autosave') return Array.isArray(value.patients) ? `자동저장 · 환자 ${value.patients.length}명` : null;
+  return null;
+}
+
 function createStoreFacade(opts) {
   const { state, atomic, fs, openGen, now, uptimeMs, hrMs, startId } = opts;
   const randomHex = opts.randomHex ?? (() => crypto.randomBytes(4).toString('hex'));
@@ -1164,6 +1175,79 @@ function createStoreFacade(opts) {
       }
       if (JSON.stringify(next) !== JSON.stringify(pointer)) persistPointer(next);
       return out;
+    },
+
+    /**
+     * 적용되지 않은 세대(포인터가 가리키지 않고 ACTIVE가 없고 내려놓지 않은 것)의 목록(1절 — P3-27b-3). 준비 완료 목록과 전부 맞으면
+     * "준비분"(통째로 열 수 있다 — backup-import-apply), 아니면 "복구 원천"(항목을 하나씩 새 항목으로 들이거나 지운다). 읽기만 한다.
+     * @returns {{ prepared: Array<object>, recovery: Array<object> }}
+     */
+    inventory() {
+      if (mode !== 'encrypted' || !pointer || !openGen) return { prepared: [], recovery: [] };
+      const lg = state.listGens();
+      if (lg.state !== 'ok') throw blocked('state_unreadable');
+      const c = classifyGens(pointer, lg.gens);
+      const out = { prepared: [], recovery: [] };
+      for (const n of c.unapplied) {
+        if (preparedMatches(n)) {
+          const pr = state.readJson(path.join(state.paths.genDir(n), PREPARED_FILE));
+          const v = pr.state === 'ok' && isContainer(pr.value) ? pr.value : {};
+          out.prepared.push({ gen: n, fileName: typeof v.fileName === 'string' ? v.fileName : null, preparedAt: typeof v.preparedAt === 'number' ? v.preparedAt : null, counts: isContainer(v.counts) ? v.counts : null, thisRun: createdThisRun.has(n) });
+          continue;
+        }
+        const g = openGen(n);
+        const v = g.verifyAll();
+        const items = v.items.map((i) => {
+          const entry = { kind: i.kind, id: i.id ?? null, state: i.state, recoverable: i.state === 'ok' && RECOVERABLE_KINDS.includes(i.kind) };
+          if (entry.recoverable) {
+            const r = g.read(i.kind, i.id ?? undefined);
+            const label = r.state === 'ok' ? itemLabel(i.kind, r.value) : null;
+            if (label) entry.label = label;
+          }
+          return entry;
+        });
+        out.recovery.push({ gen: n, items, listErrors: v.listErrors.length, badNames: v.badNames.length });
+      }
+      return out;
+    },
+
+    /**
+     * 적용되지 않은 세대(준비분 · 복구 원천)를 지운다(사용자가 확인한 뒤 — 셸 확인 창). 가리키는 · 내려놓은 · ACTIVE가 있는 세대는 아니다.
+     */
+    discardUnapplied(n) {
+      if (mode === 'locked') throw blocked('locked');
+      if (mode !== 'encrypted' || !pointer) throw blocked('plain_mode');
+      if (!Number.isInteger(n) || n === pointer.gen || n === pointer.prevGen || pointer.retired.includes(n)) throw blocked('not_unapplied');
+      const lg = state.listGens();
+      if (lg.state !== 'ok') throw blocked('state_unreadable');
+      const g = lg.gens.find((x) => x.n === n);
+      if (!g || g.active) throw blocked('not_unapplied');
+      fs.rmSync(state.paths.genDir(n), { recursive: true, force: true });
+      createdThisRun.delete(n);
+    },
+
+    /**
+     * 복구 원천의 항목 하나를 **지금 데이터에 새 항목으로** 더한다(1절 · 5절 "복구본으로 들이기" — 있는 것을 바꾸지 않는다). 저장 목록 ·
+     * 자동저장은 그대로, 환자는 그 환자 하나를 담은 저장 목록으로. 원천 세대는 건드리지 않는다.
+     * @returns {string} 더한 저장 목록의 id
+     */
+    recoverItem(n, kind, id) {
+      requireEncryptedOpen();
+      if (gate !== 'open' || reloadPending) throw blocked('write_gate');
+      if (!RECOVERABLE_KINDS.includes(kind)) throw blocked('not_recoverable');
+      if (!Number.isInteger(n) || n === pointer.gen || n === pointer.prevGen || pointer.retired.includes(n)) throw blocked('not_unapplied');
+      const lg = state.listGens();
+      if (lg.state !== 'ok') throw blocked('state_unreadable');
+      const g = lg.gens.find((x) => x.n === n);
+      if (!g || g.active) throw blocked('not_unapplied');
+      const r = openGen(n).read(kind, kind === 'autosave' ? undefined : id);
+      if (r.state !== 'ok' || !isContainer(r.value) || Array.isArray(r.value)) throw blocked('source_unreadable');
+      if (kind === 'patients') {
+        if (r.value.id !== id) throw blocked('source_unreadable');
+        const name = typeof r.value.data?.shared?.name === 'string' && r.value.data.shared.name ? r.value.data.shared.name : id;
+        return resolver.addCopy('saved', { name: `환자 ${name}`, count: 1, patients: [r.value] });
+      }
+      return resolver.addCopy(kind, r.value);
     },
 
     /** 포인터가 가리키지 않는 세대의 분류(상태 화면용) — 준비분은 목록과 전부 맞는지까지 본다. */
