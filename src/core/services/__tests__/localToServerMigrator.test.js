@@ -8,6 +8,8 @@ import {
   MigrationCanceledError,
   MigrationDeniedError,
   MigrationReadError,
+  MigrationShellOutdatedError,
+  MigrationBlockedError,
 } from '../localToServerMigrator';
 
 // ---------------------------------------------------------------------------
@@ -140,7 +142,7 @@ describe('collectLocalPatients', () => {
 // ---------------------------------------------------------------------------
 describe('collectLocalPatients — intranet snapshot path', () => {
   function stubElectron(loader) {
-    vi.stubGlobal('window', { electron: { loadLocalMigrationData: loader } });
+    vi.stubGlobal('window', { electron: { loadLocalMigrationData: loader, migrationReaderFormat: 2 } });
   }
 
   it('uses snapshot exclusively when the IPC API is present', async () => {
@@ -359,19 +361,18 @@ describe('runMigration', () => {
     expect(result.presetResult).toEqual({ migrated: 0, skipped: 0, failed: [] });
   });
 
-  it('returns all-empty result when storage is empty', async () => {
+  it('모은 환자·프리셋이 0이면 서버를 부르지 않고 empty로 끝낸다("완료"와 구분 — P3-26b)', async () => {
     const result = await runMigration({ session: SESSION });
-    expect(result.migrated).toEqual([]);
-    expect(result.failed).toEqual([]);
-    expect(result.alreadySynced).toEqual([]);
-    expect(result.presetResult).toEqual({ migrated: 0, skipped: 0, failed: [] });
+    expect(result).toEqual({ migrated: [], failed: [], alreadySynced: [], presetResult: null, empty: true });
+    expect(pushPatient).not.toHaveBeenCalled();
+    expect(fetchServerPresets).not.toHaveBeenCalled();
   });
 
   it('calls IPC only once when intranet snapshot is available', async () => {
     const ipcMock = vi.fn().mockResolvedValue({
       savedItems: [], indexedPatients: [], autoSave: null, customPresets: [],
     });
-    vi.stubGlobal('window', { electron: { loadLocalMigrationData: ipcMock } });
+    vi.stubGlobal('window', { electron: { loadLocalMigrationData: ipcMock, migrationReaderFormat: 2 } });
 
     await runMigration({ session: SESSION });
 
@@ -385,7 +386,7 @@ describe('runMigration', () => {
       savedItems: [], indexedPatients: [], autoSave: null,
       customPresets: [preset],
     });
-    vi.stubGlobal('window', { electron: { loadLocalMigrationData: ipcMock } });
+    vi.stubGlobal('window', { electron: { loadLocalMigrationData: ipcMock, migrationReaderFormat: 2 } });
     createServerPreset.mockResolvedValue({ id: 'srv-p1', ...preset });
 
     const result = await runMigration({ session: SESSION });
@@ -394,6 +395,81 @@ describe('runMigration', () => {
     expect(result.presetResult.skipped).toBe(0);
     expect(result.presetResult.failed).toHaveLength(0);
     vi.unstubAllGlobals();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 옛 셸 판정 · 막힘 · 독립형 저장소 길(Phase 3 구간 B 10절, P3-26b)
+// ---------------------------------------------------------------------------
+describe('runMigration — 옛 셸 판정 · 막힘 · 독립형 저장소 길', () => {
+  beforeEach(() => {
+    fetchServerPresets.mockResolvedValue([]);
+    createServerPreset.mockResolvedValue({});
+  });
+
+  it.each([
+    ['형식 키 없음', undefined],
+    ['형식 1', 1],
+    ['형식이 숫자가 아님', '2'],
+  ])('인트라넷 셸의 읽기 통로가 있는데 %s → 셸을 부르지 않고(확인 창·읽기 없음) 서버도 부르지 않는다', async (_label, format) => {
+    const ipcMock = vi.fn().mockResolvedValue({ savedItems: [], indexedPatients: [makePatient('p1')], autoSave: null, customPresets: [] });
+    vi.stubGlobal('window', { electron: { loadLocalMigrationData: ipcMock, ...(format === undefined ? {} : { migrationReaderFormat: format }) } });
+    await expect(runMigration({ session: SESSION })).rejects.toBeInstanceOf(MigrationShellOutdatedError);
+    expect(ipcMock).not.toHaveBeenCalled();
+    expect(pushPatient).not.toHaveBeenCalled();
+    expect(fetchServerPresets).not.toHaveBeenCalled();
+  });
+
+  it('인트라넷 셸이 blocked를 돌려주면 사유·항목을 담아 던지고 서버를 부르지 않는다(일부만 보내지 않는다)', async () => {
+    const ipcMock = vi.fn().mockResolvedValue({
+      savedItems: [], indexedPatients: [makePatient('p1')], autoSave: null, customPresets: [{ jobName: 'x' }],
+      blocked: true, reason: 'store_unresolved', items: [{ kind: 'patients', id: 'p-2', reason: 'listed_missing' }],
+    });
+    vi.stubGlobal('window', { electron: { loadLocalMigrationData: ipcMock, migrationReaderFormat: 2 } });
+    await expect(runMigration({ session: SESSION })).rejects.toMatchObject({
+      name: 'MigrationBlockedError', reason: 'store_unresolved', items: [{ kind: 'patients', id: 'p-2', reason: 'listed_missing' }],
+    });
+    expect(pushPatient).not.toHaveBeenCalled();
+    expect(createServerPreset).not.toHaveBeenCalled();
+  });
+
+  it('잠김 사유(store_busy)를 넘긴다', async () => {
+    const ipcMock = vi.fn().mockResolvedValue({ blocked: true, reason: 'store_locked', lockedReason: 'store_busy', items: [] });
+    vi.stubGlobal('window', { electron: { loadLocalMigrationData: ipcMock, migrationReaderFormat: 2 } });
+    await expect(runMigration({ session: SESSION })).rejects.toMatchObject({ name: 'MigrationBlockedError', reason: 'store_locked', lockedReason: 'store_busy' });
+  });
+
+  /** 독립형 저장소 채널 일곱 키(getStoreBridge) */
+  function stubStandaloneStore(migrationSnapshot) {
+    vi.stubGlobal('window', { electron: {
+      storeGetStatus: vi.fn(), storeRescan: vi.fn(), storeResolve: vi.fn(), storeDeleteArchive: vi.fn(), storeSaveNamed: vi.fn(),
+      storeMigrationSnapshot: migrationSnapshot, onStoreStatusChanged: vi.fn(),
+    } });
+  }
+
+  it('독립형(저장소 채널): store-migration-snapshot으로 모으고 일반 읽기는 쓰지 않는다 — 프리셋은 예전처럼 보내지 않는다', async () => {
+    const p1 = makePatient('p1');
+    const snap = vi.fn().mockResolvedValue({ savedItems: [], indexedPatients: [p1], autoSave: null, customPresets: [{ jobName: 'x' }] });
+    stubStandaloneStore(snap);
+    pushPatient.mockResolvedValue({ ...p1, sync: { serverId: 'srv-1' } });
+    const result = await runMigration({ session: SESSION });
+    expect(snap).toHaveBeenCalledOnce();
+    expect(loadSavedItems).not.toHaveBeenCalled();
+    expect(loadAutoSave).not.toHaveBeenCalled();
+    expect(result.migrated).toHaveLength(1);
+    expect(createServerPreset).not.toHaveBeenCalled();
+  });
+
+  it('독립형(저장소 채널)이 blocked면 서버를 부르지 않는다', async () => {
+    stubStandaloneStore(vi.fn().mockResolvedValue({ savedItems: [], indexedPatients: [makePatient('p1')], autoSave: null, customPresets: [], blocked: true, reason: 'store_locked', items: [] }));
+    await expect(runMigration({ session: SESSION })).rejects.toBeInstanceOf(MigrationBlockedError);
+    expect(pushPatient).not.toHaveBeenCalled();
+  });
+
+  it('독립형(저장소 채널)이 거부되면 읽기 실패로 던진다', async () => {
+    stubStandaloneStore(vi.fn().mockRejectedValue(new Error('STORE_BLOCKED')));
+    await expect(runMigration({ session: SESSION })).rejects.toBeInstanceOf(MigrationReadError);
+    expect(pushPatient).not.toHaveBeenCalled();
   });
 });
 

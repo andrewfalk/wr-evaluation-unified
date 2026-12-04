@@ -20,6 +20,8 @@ export interface MigrationResult {
   failed?: unknown[];
   presetResult?: unknown;
   error?: unknown;
+  /** 모은 환자·프리셋이 0 — 서버를 부르지 않았다(P3-26b) */
+  empty?: boolean;
 }
 
 export function useMigration({ session, settings }: { session?: unknown; settings?: unknown } = {}) {
