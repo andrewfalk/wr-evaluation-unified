@@ -1,95 +1,186 @@
-// migrationDataReader.js — Read-only snapshot of local patient data for the
-// intranet migration IPC. Pure module: takes a dataDir, returns a snapshot.
-// Never writes, never accepts paths from the renderer.
+'use strict';
+// migrationDataReader.js — 인트라넷 이관용 로컬 데이터 읽기(계획 정본 10절, P3-26a). 인트라넷 셸이 부른다. 읽기만 한다.
 //
-// patients/ is NOT scanned wholesale — fs-save-all-patients does not clean up
-// stale files, so a full scan would resurrect ghost patients on the server.
-// We only read patients/{id}.json for ids listed in index.json.
-const fs = require('fs/promises');
+// 독립형 저장소(electron/main/fs/)와 **같은 시작 판정**(storeState.decideStart)을 읽기 전용으로 한 뒤 분기를 고른다:
+//   - 평문(암호화 이력이 전혀 없을 때만): plainStore로 전체를 엄격하게 읽고 목록 대조까지 통과하면 데이터 + storeFormat:'plain'
+//   - 암호화(정본 전환 committed·done): 키 확인 → 전체 검증 → 정합 검사(옛 경로 평문) → 목록 대조를 통과하면 데이터 + storeFormat:'encrypted'
+//   - 그 밖은 전체를 막는다: { …빈 값, blocked:true, reason:'store_migrating'|'store_unresolved'|'store_locked', items } — 일부만 내주지 않는다
+// 데이터 읽기는 독립형의 이관 스냅샷(storeFacade.migrationSnapshot — store-migration-snapshot 채널)과 같은 코드다.
+// 설정(settings)은 돌려주지 않는다(API 키가 실리지 않게). 남은 임시 파일·잠금 파일을 고치거나 지우지 않는다 — 독립형의 다음 시작이 한다.
+//
+// patients/는 index.json이 가리키는 것만 읽는다(정리되지 않은 옛 파일이 서버에서 되살아나지 않게).
+const fsReal = require('fs');
 const path = require('path');
+const { createAtomicFile, TMP_SUFFIX, TMP_PATTERN } = require('./main/fs/atomicFile');
+const { createStoreState, decideStart, STATE_FILE_NAMES, GEN_PATTERN } = require('./main/fs/storeState');
+const { createSecureStore, checkKey, COLLECTION_KINDS, KINDS } = require('./main/fs/secureStore');
+const { createPlainStore } = require('./main/fs/plainStore');
+const { createStoreFacade } = require('./main/fs/storeFacade');
+const { collectPlainSources, itemKey } = require('./main/fs/plainMigration');
 
-// Same character class as main.js sanitizeId(). Defense-in-depth against a
-// corrupted or hand-edited index.json containing values like '../autosave'.
-const VALID_ID = /^[\w-]+$/;
-function isValidId(id) {
-  return typeof id === 'string' && VALID_ID.test(id);
+const EMPTY = Object.freeze({
+  savedItems: [], indexedPatients: [], autoSave: null, customPresets: [],
+  summary: { savedItemCount: 0, indexedPatientCount: 0, hasAutosave: false },
+});
+const emptyValue = () => ({ ...EMPTY, savedItems: [], indexedPatients: [], customPresets: [], summary: { ...EMPTY.summary } });
+
+/** 막힘 — 항목은 kind·id·reason·detail만(파일 내용은 싣지 않는다). */
+function blockedResult(reason, items = [], extra = {}) {
+  const clean = items.map((u) => ({ kind: u.kind, id: u.id ?? null, reason: u.reason, ...(u.detail !== undefined ? { detail: String(u.detail) } : {}) }));
+  return { ...emptyValue(), blocked: true, reason, items: clean, ...extra };
 }
 
-// ENOENT and SyntaxError are treated as "no data" — they are expected on a
-// fresh install or after a crashed write. Permission/IO errors (EACCES, EPERM,
-// EBUSY, ...) are intentionally re-thrown so the IPC handler surfaces them
-// as MigrationReadError instead of silently showing "no data to migrate".
-async function readJsonSafe(filePath, fallback) {
-  let txt;
+function cryptoRoundTrip(safeStorage) {
   try {
-    txt = await fs.readFile(filePath, 'utf-8');
-  } catch (err) {
-    if (err && err.code === 'ENOENT') return fallback;
-    throw err;
-  }
-  try {
-    return JSON.parse(txt);
+    if (!safeStorage || !safeStorage.isEncryptionAvailable()) return false;
+    const probe = 'wr-store-roundtrip';
+    return safeStorage.decryptString(safeStorage.encryptString(probe)) === probe;
   } catch {
-    return fallback;
+    return false;
   }
 }
 
-async function readDirSafe(dirPath) {
+function defaultIsPidAlive(p) {
+  try { process.kill(p, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
+}
+
+/**
+ * 독립형이 저장소를 쥐고 있는가(store.lock — plainMigration.acquireStoreLock의 형식 `<pid>:<p|d>:<난수>`).
+ * 살아 있는 다른 프로세스가 쥐었거나 잠금 파일을 읽지 못하면 바쁨. 형식이 틀린 잠금은 주인을 알 수 없으므로 바쁨으로 보지 않는다.
+ */
+function storeBusy({ fs, lockPath, pid, isPidAlive }) {
+  let content;
   try {
-    return await fs.readdir(dirPath);
+    content = String(fs.readFileSync(lockPath, 'utf8'));
   } catch (err) {
-    if (err && err.code === 'ENOENT') return [];
-    throw err;
+    return err?.code !== 'ENOENT';
   }
+  const owner = Number(content.split(':')[0]);
+  if (!Number.isInteger(owner) || owner <= 0 || owner === pid) return false;
+  return !!isPidAlive(owner);
 }
 
-async function readSavedItems(savedDir) {
-  const files = (await readDirSafe(savedDir)).filter(f => f.endsWith('.json'));
+/**
+ * 상태 파일의 남은 임시 파일 가운데 독립형의 다음 시작이 **승격하거나 남겨 둘** 것(storeState.recoverStateTemps와 같은 판정 —
+ * 최종 파일이 있고 온전하면 그 임시 파일은 버려질 뿐이라 막지 않는다).
+ */
+function pendingStateTemps({ atomic, state }) {
   const out = [];
-  for (const file of files) {
-    const item = await readJsonSafe(path.join(savedDir, file), null);
-    if (item) out.push(item);
+  const dirs = [state.paths.dataDir, state.paths.secureDir, state.paths.archiveDir];
+  const gl = atomic.listDir(state.paths.secureDir);
+  if (gl.state === 'ok') for (const name of gl.names) if (GEN_PATTERN.test(name)) dirs.push(path.join(state.paths.secureDir, name));
+  for (const dir of dirs) {
+    const l = atomic.listDir(dir);
+    if (l.state !== 'ok') {
+      out.push({ kind: 'store', id: null, reason: 'state_unreadable', detail: `list:${l.reason}` });
+      continue;
+    }
+    for (const name of l.names) {
+      const m = TMP_PATTERN.exec(name);
+      if (!m || !STATE_FILE_NAMES.includes(m[1])) continue;
+      const fin = atomic.readStrict(path.join(dir, m[1]));
+      let intact = false;
+      if (fin.state === 'ok') {
+        try { const v = JSON.parse(fin.data.toString('utf8')); intact = v !== null && typeof v === 'object'; } catch { intact = false; }
+      }
+      if (!intact) out.push({ kind: 'store', id: null, reason: 'orphan_tmp', detail: path.relative(state.paths.dataDir, path.join(dir, name)).split(path.sep).join('/') });
+    }
   }
   return out;
 }
 
-async function readIndexedPatients(patientsDir, indexPath) {
-  const index = await readJsonSafe(indexPath, []);
-  if (!Array.isArray(index)) return [];
+/** 데이터 폴더(백엔드)의 남은 임시 파일 — 독립형의 다음 시작이 승격하거나 미해결로 올린다(storeFacade.recoverBackendTemps). 어느 쪽이든 지금 읽으면 빠진다. */
+function pendingBackendTemps({ atomic, rootDir }) {
   const out = [];
-  for (const meta of index) {
-    if (!meta || !isValidId(meta.id)) continue;
-    const p = await readJsonSafe(path.join(patientsDir, `${meta.id}.json`), null);
-    if (p) out.push(p);
+  const dirs = [rootDir, ...COLLECTION_KINDS.map((k) => path.join(rootDir, KINDS[k].dir))];
+  for (const dir of dirs) {
+    const l = atomic.listDir(dir);
+    if (l.state !== 'ok') {
+      out.push({ kind: dir === rootDir ? 'store' : path.basename(dir), id: null, reason: 'source_unreadable', detail: `list:${l.reason}` });
+      continue;
+    }
+    for (const name of l.names) {
+      if (!name.endsWith(TMP_SUFFIX)) continue;
+      const m = TMP_PATTERN.exec(name);
+      if (m && STATE_FILE_NAMES.includes(m[1])) continue; // 상태 파일은 위(pendingStateTemps)에서 본다
+      out.push({ kind: dir === rootDir ? 'store' : path.basename(dir), id: null, reason: 'orphan_tmp', detail: name });
+    }
   }
   return out;
 }
 
-async function readMigrationSnapshot(dataDir) {
-  const savedDir = path.join(dataDir, 'saved');
-  const patientsDir = path.join(dataDir, 'patients');
-  const indexPath = path.join(dataDir, 'index.json');
-  const autosavePath = path.join(dataDir, 'autosave.json');
-  const customPresetsPath = path.join(dataDir, 'custom-presets.json');
+/** 전체 검증(secureStore.verifyAll) — 읽지 못한 항목 · 규칙에 안 맞는 이름 · 목록을 읽지 못한 폴더가 하나라도 있으면 그 목록. */
+function verifyProblems(backend, unreadableReason) {
+  const v = backend.verifyAll();
+  return [
+    ...v.listErrors.map((e) => ({ kind: e.kind, id: null, reason: unreadableReason, detail: `list:${e.reason}` })),
+    ...v.badNames.map((b) => ({ kind: b.kind, id: null, reason: 'bad_name', detail: b.name })),
+    ...v.items.filter((i) => i.state !== 'ok').map((i) => ({ kind: i.kind, id: i.id ?? null, reason: unreadableReason, ...(i.reason ? { detail: i.reason } : {}) })),
+  ];
+}
 
-  const [savedItems, indexedPatients, autoSave, customPresets] = await Promise.all([
-    readSavedItems(savedDir),
-    readIndexedPatients(patientsDir, indexPath),
-    readJsonSafe(autosavePath, null),
-    readJsonSafe(customPresetsPath, []),
-  ]);
+/**
+ * 이관 스냅샷(동기 — 한 구간에서 전부 읽는다).
+ * @param {{
+ *   dataDir: string,
+ *   safeStorage: { isEncryptionAvailable: () => boolean, encryptString: (s: string) => Buffer, decryptString: (b: Buffer) => string },
+ *   fs?: typeof import('fs'), pid?: number, isPidAlive?: (pid: number) => boolean,
+ * }} o
+ */
+function readMigrationSnapshot({ dataDir, safeStorage, fs = fsReal, pid = process.pid, isPidAlive = defaultIsPidAlive }) {
+  const atomic = createAtomicFile({ fs });
+  const state = createStoreState({ atomic, dataDir });
+  if (storeBusy({ fs, lockPath: state.paths.lock, pid, isPidAlive })) return blockedResult('store_locked', [], { lockedReason: 'store_busy' });
 
-  return {
-    savedItems,
-    indexedPatients,
-    autoSave,
-    customPresets: Array.isArray(customPresets) ? customPresets : [],
-    summary: {
-      savedItemCount: savedItems.length,
-      indexedPatientCount: indexedPatients.length,
-      hasAutosave: !!autoSave,
-    },
-  };
+  const tmpState = pendingStateTemps({ atomic, state });
+  if (tmpState.length) return blockedResult('store_unresolved', tmpState);
+
+  const pointerRead = state.readPointer();
+  const gensRead = state.listGens();
+  let archiveExists;
+  try { archiveExists = state.archiveManifestExists(); } catch { return blockedResult('store_locked', [], { lockedReason: 'state_unreadable' }); }
+  const decryptString = (buf) => safeStorage.decryptString(buf);
+  const cryptoOk = cryptoRoundTrip(safeStorage);
+  const keyCheck = cryptoOk ? checkKey({ atomic, secureDir: state.paths.secureDir, decryptString }) : { state: 'unreadable', reason: 'crypto' };
+  const d = decideStart({ pointerRead, gensRead, archiveExists, cryptoOk, keyCheck });
+  if (d.action === 'locked') return blockedResult('store_locked', [], { lockedReason: d.reason });
+
+  const pointer = d.pointer ?? null;
+  const metaRead = state.readMeta();
+  if (metaRead.rebuilt && metaRead.reason !== 'absent') return blockedResult('store_locked', [], { lockedReason: 'state_unreadable' });
+  const { meta } = metaRead;
+
+  if (d.action === 'plain' || d.action === 'migrate') {
+    // 평문 분기는 암호화 이력이 전혀 없을 때만 — 이전 중(포인터 migrating · 세대 폴더가 있음)이면 막는다
+    if (pointer?.phase === 'migrating' || gensRead.gens.length > 0) return blockedResult('store_migrating');
+    if (meta.unresolved.length) return blockedResult('store_unresolved', meta.unresolved);
+    const plain = createPlainStore({ atomic, dataDir });
+    const problems = [...pendingBackendTemps({ atomic, rootDir: dataDir }), ...verifyProblems(plain, 'source_unreadable')];
+    if (problems.length) return blockedResult('store_unresolved', problems);
+    const facade = createStoreFacade({ state, atomic, fs, mode: 'plain', backend: plain, pointer, meta, now: () => Date.now(), uptimeMs: () => 0, hrMs: () => 0, startId: 'migration-reader' });
+    const snap = facade.migrationSnapshot();
+    return snap.blocked ? snap : { ...snap, storeFormat: 'plain' };
+  }
+
+  // 암호화(open_encrypted) — 정본 전환 전(migrating)이면 막는다
+  if (!pointer || pointer.phase === 'migrating') return blockedResult('store_migrating');
+  if (meta.unresolved.length) return blockedResult('store_unresolved', meta.unresolved);
+  const genDir = state.paths.genDir(pointer.gen);
+  const gen = createSecureStore({ atomic, genDir, encryptString: (t) => safeStorage.encryptString(t), decryptString });
+  const problems = [...pendingBackendTemps({ atomic, rootDir: genDir }), ...verifyProblems(gen, 'enc_unreadable')];
+  if (problems.length) return blockedResult('store_unresolved', problems);
+  // 정합 검사(읽기 전용 — storeFacade.integrityCheck/reconcileLegacy의 판정): 옛 경로에 남은 평문이 대조된 해시와 다르면 이 세대에
+  // 없는 내용일 수 있다 — 막는다(독립형의 다음 시작이 다시 읽거나 미해결로 올린다)
+  const sources = collectPlainSources(createPlainStore({ atomic, dataDir }));
+  const strays = [
+    ...sources.unresolved,
+    ...sources.items.filter((s) => meta.verified[itemKey(s.kind, s.id)] !== s.sha256).map((s) => ({ kind: s.kind, id: s.id ?? null, reason: 'stray_plain' })),
+    ...pendingBackendTemps({ atomic, rootDir: dataDir }),
+  ];
+  if (strays.length) return blockedResult('store_unresolved', strays);
+  const facade = createStoreFacade({ state, atomic, fs, mode: 'encrypted', backend: gen, pointer, meta, now: () => Date.now(), uptimeMs: () => 0, hrMs: () => 0, startId: 'migration-reader' });
+  const snap = facade.migrationSnapshot();
+  return snap.blocked ? snap : { ...snap, storeFormat: 'encrypted' };
 }
 
 module.exports = { readMigrationSnapshot };

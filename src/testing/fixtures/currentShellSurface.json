@@ -6,6 +6,7 @@
     "extractRecord": "invoke",
     "injectEMR": "invoke",
     "loadLocalMigrationData": "invoke",
+    "migrationReaderFormat": "value",
     "notifyQuitLogoutDone": "send",
     "onGotoModule": "subscribe",
     "onMenuNew": "subscribe",
