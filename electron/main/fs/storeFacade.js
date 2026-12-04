@@ -13,9 +13,11 @@ const path = require('path');
 const crypto = require('crypto');
 const { validId } = require('./secureStore');
 const { classifyGens, durabilityRecord, observeReboot, defaultPointer, ACTIVE_FILE, PREPARED_FILE } = require('./storeState');
-const { mergeUnresolved, itemKey } = require('./plainMigration');
+const { mergeUnresolved, itemKey, reconcileLegacy } = require('./plainMigration');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** 직전 세대를 자동으로 내려놓기까지(8절 "직전 세대의 정리" — 확인받는 것 B) */
+const PREV_GEN_KEEP_MS = 14 * DAY_MS;
 const BATCH_FILE = 'BATCH.json';
 /** 지연 삭제 묶음 기록의 항목 이유 — 이 밖의 값은 손대지 않는다 */
 const KNOWN_WHY = new Set(['replaced', 'user_deleted', 'cleared']);
@@ -43,6 +45,7 @@ const sameContent = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  *   pointer: object|null, meta: object,
  *   atomic: object, fs: typeof import('fs'),
  *   openGen?: (n: number) => object,                암호화 세대 백엔드 만들기
+ *   plain?: object, archive?: object,                옛 경로 평문 · 보관 폴더(정합 검사 · 보관본 삭제 — P3-24c)
  *   now: () => number, uptimeMs: () => number, hrMs: () => number, startId: string,
  *   randomHex?: () => string,
  * }} opts
@@ -332,7 +335,7 @@ function createStoreFacade(opts) {
    *   확인한 것이라 이 조건을 보지 않는다: 해석, 멈춤 ②에서 확인).
    * @param {{ archive: ReturnType<import('./plainArchive').createPlainArchive>, manual?: boolean, keys?: string[] }} o
    */
-  function archiveMaintenance({ archive, manual = false, keys = null }) {
+  function archiveMaintenance({ archive, manual = false, keys = null, dryRun = false }) {
     const out = { due: false, deleted: [], kept: [] };
     if (mode !== 'encrypted') return out;
     const mr = archive.readManifest();
@@ -378,10 +381,124 @@ function createStoreFacade(opts) {
     out.kept = d.kept;
     if (!d.due) return out;
     const targets = keys ? d.deletable.filter((k) => keys.includes(k)) : d.deletable;
+    // 미리 보기(바로 지우기의 확인 창에 보일 수) — 지우지 않는다. 확인 창이 닫힌 뒤 다시 판정한다(5절)
+    if (dryRun) return { ...out, deletable: targets };
     const res = archive.deleteArchived({ manifest: mr.manifest, keys: targets, now: t, by: manual ? 'user' : 'auto' });
     archive.writeManifest(res.manifest);
     out.deleted = res.deleted;
     out.kept = [...out.kept, ...res.skipped];
+    return out;
+  }
+
+  // ── 주기 작업 · 정합 검사 · 요약(P3-24c) ────────────────────────────────
+  /**
+   * 정합 검사(4절 끝 — 시작 때 · 6시간마다 · 바로 지우기 전): 암호화 정본에서 옛 경로의 평문을 본다(대조된 원본은 보관, 이전 때 읽지
+   * 못했던 원본이 이제 읽히면 다시 읽기, 그 밖은 새로 생긴 평문으로 미해결). 시작 때와 같은 코드(reconcileLegacy)다.
+   */
+  function integrityCheck() {
+    if (mode !== 'encrypted' || gate !== 'open' || !opts.plain || !opts.archive) return { archived: [], reread: [] };
+    const rec = reconcileLegacy({ plain: opts.plain, archive: opts.archive, gen: backend, scope: scope(), meta, runId: pointer.runId ?? startId, now, uptimeMs, hrMs });
+    if (JSON.stringify(rec.meta) !== JSON.stringify(meta)) persistMeta(rec.meta);
+    return { archived: rec.archived, reread: rec.reread };
+  }
+
+  /**
+   * 직전 세대를 14일 뒤 자동으로 내려놓는다(8절 "직전 세대의 정리" — 확인받는 것 B). 보관본 자동 삭제와 같은 시계 조건(시계가 뒤로
+   * 가지 않음 · 기한 경과를 서로 다른 두 번의 검사에서 봄)에 저장소의 직접 판정(canRetirePrevious — 지금 세대의 재부팅 확인 · 온전함)을
+   * 더한다. 내려놓은 세대는 다음 시작의 정리(cleanupRetired)가 같은 확인을 다시 하고 지운다.
+   */
+  function retirePreviousIfDue() {
+    if (mode !== 'encrypted' || !pointer || pointer.prevGen === null || gate !== 'open') return { retired: null, reason: 'not_applicable' };
+    const t = now();
+    const at = Date.parse(pointer.prevGenAt ?? '');
+    const prev = meta.prevGenRetire?.gen === pointer.prevGen ? meta.prevGenRetire : { gen: pointer.prevGen, lastSeenAt: null, dueObservedAt: [] };
+    const clockBack = prev.lastSeenAt !== null && t < prev.lastSeenAt;
+    const reached = Number.isFinite(at) && t >= at && t - at >= PREV_GEN_KEEP_MS;
+    const rec = { gen: prev.gen, lastSeenAt: clockBack ? prev.lastSeenAt : t, dueObservedAt: clockBack ? [] : [...prev.dueObservedAt] };
+    if (!clockBack && reached && !rec.dueObservedAt.includes(t)) rec.dueObservedAt.push(t);
+    if (JSON.stringify(rec) !== JSON.stringify(meta.prevGenRetire ?? null)) persistMeta({ ...meta, prevGenRetire: rec });
+    if (clockBack) return { retired: null, reason: 'clock_back' };
+    if (!reached) return { retired: null, reason: 'not_due' };
+    if (rec.dueObservedAt.length < 2) return { retired: null, reason: 'due_once' };
+    const can = gens.canRetirePrevious();
+    if (!can.ok) return { retired: null, reason: can.reason };
+    const n = pointer.prevGen;
+    persistPointer({ ...pointer, prevGen: null, prevGenAt: null, retired: [...pointer.retired, n] });
+    retiredThisRun.add(n); // 이번 실행에서는 지우지 않는다(1절)
+    return { retired: n };
+  }
+
+  // 화면에 보일 요약(보관본 · 암호화 뒤 관리 밖 평문 지연 삭제함 — 위험 15). 상태를 부를 때마다 디스크를 읽지 않게 여기 둔다
+  let summary = { archive: null, plainPending: null };
+  function refreshSummary() {
+    const next = { archive: null, plainPending: null };
+    if (mode === 'encrypted' && opts.archive) {
+      const mr = opts.archive.readManifest();
+      if (mr.state === 'ok') {
+        const live = Object.values(mr.manifest.items).filter((e) => !e.deletedAt);
+        next.archive = { items: live.filter((e) => !e.stray).length, strays: live.filter((e) => e.stray).length };
+      } else if (mr.state === 'unreadable') {
+        next.archive = { unreadable: true };
+      }
+    }
+    if (mode === 'encrypted') {
+      const l = atomic.listDir(state.paths.plainPendingDir);
+      next.plainPending = l.state === 'ok' ? { batches: l.names.length } : { unreadable: true };
+    }
+    summary = next;
+    return summary;
+  }
+
+  /**
+   * 암호화로 넘어간 뒤 관리 밖에 남은 평문 지연 삭제함(wr-eval-data\pending-delete\ — 1절 · 위험 15)의 묶음 이름. 지우기는 사용자가 확인한
+   * 것만(deletePlainPending). 암호화 정본에서만.
+   */
+  function plainPendingBatches() {
+    if (mode === 'locked') throw blocked('locked');
+    if (mode !== 'encrypted') throw blocked('plain_mode'); // 평문 모드에서는 저장소가 관리하는 지연 삭제함이다
+    const l = atomic.listDir(state.paths.plainPendingDir);
+    if (l.state !== 'ok') throw blocked('state_unreadable');
+    return l.names;
+  }
+  /** 확인 창에 보인 묶음만 지운다(창이 닫힌 뒤 다시 본다 — 그사이 사라진 것은 건너뛴다). */
+  function deletePlainPending(names) {
+    const shown = new Set(names);
+    const now0 = plainPendingBatches();
+    const deleted = [];
+    const kept = [];
+    for (const name of now0) {
+      if (!shown.has(name)) continue;
+      try {
+        fs.rmSync(path.join(state.paths.plainPendingDir, name), { recursive: true, force: true });
+        deleted.push(name);
+      } catch (err) {
+        kept.push({ batch: name, reason: err?.code || 'EIO' });
+      }
+    }
+    // 지운 묶음의 재부팅 확인 기록도 치운다(데이터가 아니다)
+    const durability = Object.fromEntries(Object.entries(meta.durability).filter(([k]) => !deleted.some((n) => k === `pending/plain/${n}`)));
+    if (Object.keys(durability).length !== Object.keys(meta.durability).length) persistMeta({ ...meta, durability });
+    refreshSummary();
+    return { deleted, kept };
+  }
+
+  /**
+   * 주기 작업(6절 — 창을 만든 직후 1회 + 6시간마다): 재부팅 관찰 → 정합 검사 → 지연 삭제함 정리 → 보관본 자동 삭제 → 직전 세대 정리 →
+   * 요약. 잠김·쓰기 관문 닫힘이면 하지 않는다. 한 단계가 실패해도 다음 단계는 한다(실패는 돌려준다 — 다음 주기에 다시).
+   */
+  function maintenance() {
+    const out = { ran: false, errors: [] };
+    if (mode === 'locked' || gate !== 'open') return out;
+    out.ran = true;
+    const step = (name, fn) => {
+      try { out[name] = fn(); } catch (err) { out.errors.push(`${name}:${err?.blockCode || err?.code || 'error'}`); }
+    };
+    step('observe', () => observeDurability());
+    step('integrity', () => integrityCheck());
+    step('pending', () => maintainPending());
+    if (mode === 'encrypted' && opts.archive) step('archive', () => archiveMaintenance({ archive: opts.archive }));
+    step('previous', () => retirePreviousIfDue());
+    step('summary', () => refreshSummary());
     return out;
   }
 
@@ -880,7 +997,14 @@ function createStoreFacade(opts) {
       lockedReason: mode === 'locked' ? lockedReason : null,
       unresolved: meta.unresolved.map((u) => ({ ...u })),
       writable: { gate, reloadPending },
-      archive: { archivedAt: meta.archive.archivedAt ?? null, autoDisabled: !!meta.archive.autoDisabled },
+      archive: {
+        archivedAt: meta.archive.archivedAt ?? null,
+        autoDisabled: !!meta.archive.autoDisabled,
+        // 자동 삭제가 일어날 수 있는 가장 이른 때(14일 — 실제 삭제는 두 번의 검사 · 재부팅 확인 · 항목별 재확인 뒤)
+        deleteAfter: typeof meta.archive.archivedAt === 'number' ? meta.archive.archivedAt + 14 * DAY_MS : null,
+        ...(summary.archive ?? {}),
+      },
+      plainPending: summary.plainPending,
       previous: pointer?.prevGen ? { gen: pointer.prevGen, at: pointer.prevGenAt } : null,
       migratedAt: meta.migratedAt ?? null,
       lastBackupAt: meta.lastBackupAt ?? null,
@@ -899,6 +1023,12 @@ function createStoreFacade(opts) {
     recheckUnreadable,
     maintainPending,
     archiveMaintenance,
+    integrityCheck,
+    retirePreviousIfDue,
+    refreshSummary,
+    maintenance,
+    plainPendingBatches,
+    deletePlainPending,
     /** 시작 준비(openStandaloneStore)용 — 복구에서 찾은 미해결을 올린다 */
     _addUnresolved: addUnresolved,
     /** 시작 준비용 — 마무리 단계가 디스크에 쓴 상태로 메모리를 맞춘다 */
@@ -907,6 +1037,8 @@ function createStoreFacade(opts) {
     get pointer() { return pointer; },
     get meta() { return meta; },
     get mode() { return mode; },
+    /** 보관 폴더(바로 지우기 — ipc/store.js) */
+    get archiveStore() { return opts.archive ?? null; },
     get gate() { return gate; },
   };
 }
@@ -944,6 +1076,7 @@ function recoverBackendTemps(backend, reasonForList) {
  *   encryptString: Function, decryptString: Function, cryptoRoundTrip: () => boolean, localStateKeyOnDisk: () => boolean,
  *   isPidAlive: (pid: number) => boolean, pid?: number, startId: string, now: () => number, uptimeMs: () => number, hrMs: () => number,
  *   forcePlainThisRun?: boolean,     열쇠를 기다리다 상한을 넘긴 실행 — 암호화 파일을 하나도 쓰지 않고 평문으로 연다
+ *   ownsUserData?: boolean,          단일 실행 잠금을 쥔 패키지 실행 — 다른 pid의 저장소 잠금은 남은 것(acquireStoreLock)
  * }} ctx
  * @returns {{ status: 'await_key' } | { status: 'open', facade: object, action: string, detail?: object }}
  */
@@ -952,11 +1085,11 @@ function openStandaloneStore(ctx) {
   const { decideStart, recoverStateTemps, defaultPointer } = require('./storeState');
   const { checkKey } = require('./secureStore');
   const { atomic, fs, state, plain, openGen, archive, now, uptimeMs, hrMs, startId } = ctx;
-  const base = { state, atomic, fs, openGen, now, uptimeMs, hrMs, startId };
+  const base = { state, atomic, fs, openGen, plain, archive, now, uptimeMs, hrMs, startId };
   const lockedFacade = (reason, meta) => ({ status: 'open', action: 'locked', facade: createStoreFacade({ ...base, mode: 'locked', lockedReason: reason, pointer: null, meta: meta ?? state.readMeta().meta }) });
 
   // 잠금·표식의 나이는 실제 시간으로 잰다(파일 시각과 같은 시계 — 저장소의 시계 주입과 별개)
-  const lock = acquireStoreLock({ atomic, fs, lockPath: state.paths.lock, pid: ctx.pid ?? process.pid, isPidAlive: ctx.isPidAlive, now: ctx.lockNow });
+  const lock = acquireStoreLock({ atomic, fs, lockPath: state.paths.lock, pid: ctx.pid ?? process.pid, isPidAlive: ctx.isPidAlive, now: ctx.lockNow, ownsUserData: !!ctx.ownsUserData });
   if (!lock.acquired) return lockedFacade('store_busy');
   try {
     recoverStateTemps({ atomic, fs, state });
@@ -1073,6 +1206,7 @@ function openStandaloneStore(ctx) {
     }
     facade.observeDurability();
     facade.gens.cleanupRetired();
+    facade.refreshSummary();
     return { status: 'open', action, facade };
   } finally {
     lock.release();

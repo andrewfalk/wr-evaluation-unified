@@ -106,6 +106,7 @@ function loadMain(options) {
   // ── app ───────────────────────────────────────────────────────────────────
   let readyCallback = null;
   const appEvents = new EventEmitter();
+  let singleInstanceHeld = false;
   const app = {
     isPackaged: !!options.isPackaged,
     getPath(name) {
@@ -122,7 +123,9 @@ function loadMain(options) {
     quit() { record('app.quit'); },
     exit(code) { record('app.exit', { code }); },
     // 단일 실행 잠금(P3-18) — options.singleInstanceLock(기본 true)이 결과
-    requestSingleInstanceLock() { record('app.requestSingleInstanceLock'); return options.singleInstanceLock ?? true; },
+    requestSingleInstanceLock() { record('app.requestSingleInstanceLock'); singleInstanceHeld = options.singleInstanceLock ?? true; return singleInstanceHeld; },
+    // 잠금을 쥐고 있는가(저장소 잠금 넘겨받기 — 위험 16). 기록하지 않는다(부르는 쪽의 판단 재료일 뿐)
+    hasSingleInstanceLock() { return singleInstanceHeld; },
     commandLine: { appendSwitch(name, value) { record('app.commandLine.appendSwitch', { name, ...(value !== undefined ? { value } : {}) }); } },
   };
 
@@ -161,6 +164,7 @@ function loadMain(options) {
       this.windowOpenHandler = null;
     }
     send(channel, ...args) { record('webContents.send', { window: this.win.id, channel, args }); }
+    reload() { record('webContents.reload', { window: this.win.id }); }
     setWindowOpenHandler(fn) { this.windowOpenHandler = fn; record('webContents.setWindowOpenHandler', { window: this.win.id }); }
     openDevTools() { record('webContents.openDevTools', { window: this.win.id }); }
     isDestroyed() { return this.win.destroyed; }

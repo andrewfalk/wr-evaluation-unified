@@ -113,7 +113,10 @@ export interface StoreStatus {
   lockedReason: string | null;
   unresolved: StoreUnresolved[];
   writable: { gate: 'open' | 'closed'; reloadPending: boolean };
-  archive?: { archivedAt: number | null; autoDisabled: boolean };
+  /** 이전 전 평문 원본의 보관(P3-24c) — deleteAfter: 자동 삭제가 일어날 수 있는 가장 이른 때 · items/strays: 남은 보관본 수 · unreadable: 보관 목록을 읽지 못함 */
+  archive?: { archivedAt: number | null; autoDisabled: boolean; deleteAfter?: number | null; items?: number; strays?: number; unreadable?: boolean };
+  /** 암호화로 넘어간 뒤 관리 밖에 남은 평문 지연 삭제함(P3-24c — 암호화 정본에서만, 아니면 null) */
+  plainPending?: { batches: number } | { unreadable: true } | null;
   previous?: { gen: number; at: string | null } | null;
   migratedAt?: number | null;
   lastBackupAt?: number | null;

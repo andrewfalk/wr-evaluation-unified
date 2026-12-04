@@ -25,7 +25,12 @@ const itemKey = (kind, id) => (id === null || id === undefined ? kind : `${kind}
 /** 주인을 아직 쓰지 않은(또는 읽지 못하는) 넘겨받기 표식은 이 시간이 지나야 끝난 것으로 본다 */
 const CLAIM_STALE_MS = 30_000;
 
-function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive, now = () => Date.now() }) {
+/**
+ * ownsUserData — 이 프로세스가 이 데이터 폴더의 단일 실행 잠금(Electron requestSingleInstanceLock — 패키지된 앱만)을 쥐고 있다. 그러면 같은
+ * 앱의 다른 프로세스가 이 폴더를 쓰고 있을 수 없으므로, 다른 pid의 잠금·표식은 남은 것으로 넘겨받는다(위험 16 — 끝난 프로세스의 pid를
+ * 다른 프로그램이 다시 쓰면 store_busy가 이어지던 것).
+ */
+function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive, now = () => Date.now(), ownsUserData = false }) {
   const token = `${pid}:${Math.random().toString(36).slice(2)}`;
   const release = () => {
     try { if (fs.readFileSync(lockPath, 'utf8') === token) fs.unlinkSync(lockPath); } catch { /* 이미 없음 */ }
@@ -46,11 +51,11 @@ function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive,
   // 내용이 없거나 형식이 틀림(만들다 끊김)인데 충분히 오래됨(만드는 중일 수 있으므로 바로 넘겨받지 않는다)
   let stale;
   if (Number.isInteger(owner) && owner > 0) {
-    stale = owner === pid || !isPidAlive(owner);
+    stale = owner === pid || ownsUserData || !isPidAlive(owner);
   } else {
     let age = 0;
     try { age = now() - fs.statSync(lockPath).mtimeMs; } catch { return busy; }
-    stale = age > CLAIM_STALE_MS;
+    stale = ownsUserData || age > CLAIM_STALE_MS;
   }
   if (!stale) return busy;
   // 넘겨받기는 확인한 그 잠금(내용)마다 표식 파일 하나로 직렬화한다(wx — 하나만 만든다). 표식을 만든 프로세스만 잠금이 아직
@@ -76,13 +81,13 @@ function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive,
       let claimOwner = NaN;
       try { claimOwner = Number(String(fs.readFileSync(claim, 'utf8'))); } catch { /* 읽지 못함 — 아래에서 나이로 */ }
       if (Number.isInteger(claimOwner) && claimOwner > 0) {
-        if (claimOwner !== pid && isPidAlive(claimOwner)) return busy; // 다른 프로세스가 넘겨받는 중
+        if (claimOwner !== pid && !ownsUserData && isPidAlive(claimOwner)) return busy; // 다른 프로세스가 넘겨받는 중
         continue; // 표식의 주인이 끝났다 — 다음 세대 표식으로
       }
       // 주인을 아직 쓰지 않은 표식(만드는 중일 수 있다): 충분히 오래됐을 때만 끝난 것으로 본다
       let age = 0;
       try { age = now() - fs.statSync(claim).mtimeMs; } catch { return busy; }
-      if (age <= CLAIM_STALE_MS) return busy;
+      if (!ownsUserData && age <= CLAIM_STALE_MS) return busy;
       continue;
     }
     try { fs.writeSync(fd, String(pid)); } finally { fs.closeSync(fd); }

@@ -14,7 +14,7 @@ const { registerIpc } = require('./main/ipc');
 const { initAutoUpdater } = require('./main/updater');
 const { createWindow } = require('./main/windows');
 const { registerLifecycle, acquireSingleInstance } = require('./main/lifecycle');
-const { prepareStandaloneStore } = require('./main/fs/storeRuntime');
+const { prepareStandaloneStore, startStoreMaintenance } = require('./main/fs/storeRuntime');
 
 // 단일 실행(패키지된 앱 — electron/main/lifecycle.js): 이미 실행 중인 앱이 있으면 이 프로세스는 기존 창을 앞으로 가져오게 하고 끝난다.
 if (BUILD_TARGET_ERROR) {
@@ -91,6 +91,7 @@ function startMainProcess() {
     await clearLegacyPersistentRefreshCookie();
     createWindow();
     storeGuide?.closeGuide(); // 이전·열쇠 대기 안내 창은 메인 창을 만든 뒤에 닫는다(F22 — 창이 하나도 없는 순간을 만들지 않는다)
+    if (!IS_INTRANET_BUILD) startStoreMaintenance({ getMainWindow: () => state.mainWindow }); // 주기 작업(6절 — 직후 1회 + 6시간)
 
     if (IS_INTRANET_BUILD) {
       await audit.initAudit({
