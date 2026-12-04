@@ -212,34 +212,67 @@ describe('관리 밖 평문 지연 삭제함(위험 15)', () => {
 });
 
 describe('저장소 잠금 넘겨받기(위험 16)', () => {
+  const crypto = require('crypto');
   const lockPath = () => path.join(dataDir, 'store.lock');
-  const take = (o) => acquireStoreLock({ atomic: env0().atomic, fs, lockPath: lockPath(), pid: 100, isPidAlive: () => true, ...o });
+  const claimOf = (content) => `${lockPath()}.reclaim-${crypto.createHash('sha256').update(content).digest('hex').slice(0, 16)}-0`;
+  const take = (o) => acquireStoreLock({ atomic: env0().atomic, fs, lockPath: lockPath(), pid: 100, isPidAlive: () => true, packaged: true, ...o });
 
-  it('다른 pid가 살아 있으면 바쁨 — 단일 실행 잠금을 쥔 실행이면 남은 잠금으로 넘겨받는다', () => {
-    fs.writeFileSync(lockPath(), '200:abc');
-    expect(take().acquired).toBe(false);
-    const r = take({ ownsUserData: true });
-    expect(r.acquired).toBe(true);
-    expect(fs.readFileSync(lockPath(), 'utf8')).toMatch(/^100:/);
-    r.release();
-    expect(fs.existsSync(lockPath())).toBe(false);
+  it('잠금에 쓴 프로세스의 종류를 적는다(패키지 p · 개발 d)', () => {
+    const a = take();
+    expect(fs.readFileSync(lockPath(), 'utf8')).toMatch(/^100:p:[a-z0-9]+$/);
+    a.release();
+    const b = take({ packaged: false });
+    expect(fs.readFileSync(lockPath(), 'utf8')).toMatch(/^100:d:[a-z0-9]+$/);
+    b.release();
   });
 
-  it('살아 있는 다른 pid의 넘겨받기 표식 · 만드는 중인 잠금도 단일 실행 잠금이면 기다리지 않는다', () => {
-    const crypto = require('crypto');
-    fs.writeFileSync(lockPath(), '200:abc');
-    const claim = `${lockPath()}.reclaim-${crypto.createHash('sha256').update('200:abc').digest('hex').slice(0, 16)}-0`;
-    fs.writeFileSync(claim, '300');
-    expect(take({ isPidAlive: (p) => p === 300 }).acquired).toBe(false);
-    expect(take({ isPidAlive: (p) => p === 300, ownsUserData: true }).acquired).toBe(true);
-    // 주인을 아직 쓰지 않은(방금 생긴) 표식
-    fs.writeFileSync(lockPath(), '200:abc');
-    fs.writeFileSync(claim, '');
-    expect(take({ now: () => Date.now() }).acquired).toBe(false);
-    expect(take({ now: () => Date.now(), ownsUserData: true }).acquired).toBe(true);
-    fs.rmSync(claim, { force: true });
-    fs.writeFileSync(lockPath(), ''); // 내용이 없는(만들다 끊긴) 잠금 — 방금 생김
-    expect(take({ now: () => Date.now() }).acquired).toBe(false);
-    expect(take({ now: () => Date.now(), ownsUserData: true }).acquired).toBe(true);
+  it('살아 있는 다른 pid: 단일 실행 잠금을 쥔 실행은 패키지된 실행이 쓴 잠금만 넘겨받는다 — 개발 실행이 쓴 것 · 옛 형식은 바쁨', () => {
+    fs.writeFileSync(lockPath(), '200:p:abc');
+    expect(take().acquired).toBe(false); // 단일 실행 잠금 없음
+    const r = take({ ownsUserData: true });
+    expect(r.acquired).toBe(true);
+    expect(fs.readFileSync(lockPath(), 'utf8')).toMatch(/^100:p:/);
+    r.release();
+    expect(fs.existsSync(lockPath())).toBe(false);
+    for (const other of ['200:d:abc', '200:abc']) {
+      fs.writeFileSync(lockPath(), other);
+      expect(take({ ownsUserData: true }).acquired, other).toBe(false);
+    }
+    // 그 pid가 끝났으면 종류와 관계없이 넘겨받는다(기존 규칙)
+    fs.writeFileSync(lockPath(), '200:d:abc');
+    expect(take({ ownsUserData: true, isPidAlive: () => false }).acquired).toBe(true);
+  });
+
+  it('넘겨받는 동안의 표식에도 쓴 프로세스의 종류를 적는다', () => {
+    fs.writeFileSync(lockPath(), '200:p:abc');
+    for (const [packaged, kind] of [[true, 'p'], [false, 'd']]) {
+      const written = [];
+      const recFs = { ...fs, writeSync: (fd, data, ...rest) => { written.push(String(data)); return fs.writeSync(fd, data, ...rest); } };
+      const r = take({ fs: recFs, packaged, isPidAlive: () => false });
+      expect(r.acquired).toBe(true);
+      expect(written).toContain(`100:${kind}`);
+      r.release();
+      fs.writeFileSync(lockPath(), '200:p:abc');
+    }
+  });
+
+  it('넘겨받기 표식도 같다 — 패키지된 실행의 표식만 넘어가고, 개발 실행·옛 형식의 살아 있는 표식은 바쁨', () => {
+    for (const [claimText, expected] of [['300:p', true], ['300:d', false], ['300', false]]) {
+      fs.writeFileSync(lockPath(), '200:p:abc');
+      fs.writeFileSync(claimOf('200:p:abc'), claimText);
+      expect(take({ isPidAlive: (p) => p === 300 }).acquired, claimText).toBe(false);
+      expect(take({ isPidAlive: (p) => p === 300, ownsUserData: true }).acquired, claimText).toBe(expected);
+      fs.rmSync(claimOf('200:p:abc'), { force: true });
+    }
+  });
+
+  it('내용이 없는(만드는 중일 수 있는) 잠금·표식은 단일 실행 잠금이 있어도 나이로만 본다', () => {
+    fs.writeFileSync(lockPath(), '');
+    expect(take({ ownsUserData: true, now: () => Date.now() }).acquired).toBe(false);
+    expect(take({ ownsUserData: true, now: () => Date.now() + 60_000 }).acquired).toBe(true);
+    fs.writeFileSync(lockPath(), '200:p:abc');
+    fs.writeFileSync(claimOf('200:p:abc'), '');
+    expect(take({ ownsUserData: true, isPidAlive: () => false, now: () => Date.now() }).acquired).toBe(false);
+    expect(take({ ownsUserData: true, isPidAlive: () => false, now: () => Date.now() + 60_000 }).acquired).toBe(true);
   });
 });

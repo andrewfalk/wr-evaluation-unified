@@ -26,12 +26,20 @@ const itemKey = (kind, id) => (id === null || id === undefined ? kind : `${kind}
 const CLAIM_STALE_MS = 30_000;
 
 /**
- * ownsUserData — 이 프로세스가 이 데이터 폴더의 단일 실행 잠금(Electron requestSingleInstanceLock — 패키지된 앱만)을 쥐고 있다. 그러면 같은
- * 앱의 다른 프로세스가 이 폴더를 쓰고 있을 수 없으므로, 다른 pid의 잠금·표식은 남은 것으로 넘겨받는다(위험 16 — 끝난 프로세스의 pid를
- * 다른 프로그램이 다시 쓰면 store_busy가 이어지던 것).
+ * 잠금·넘겨받기 표식에는 쓴 프로세스가 패키지된 실행인지 적는다(`<pid>:p:<난수>` · `<pid>:d:<난수>`, 표식은 `<pid>:p` · `<pid>:d`).
+ * ownsUserData — 이 프로세스가 이 데이터 폴더의 단일 실행 잠금(Electron requestSingleInstanceLock — 패키지된 앱만, 두 타깃이 함께 쓴다)을
+ * 쥐고 있다. 그러면 **패키지된 실행이 쓴** 다른 pid의 잠금·표식은 그 주인이 끝난 것이 확실하므로 넘겨받는다(위험 16 — 끝난 프로세스의
+ * pid를 다른 프로그램이 다시 쓰면 store_busy가 이어지던 것). 개발 실행은 단일 실행 잠금에 참여하지 않으므로 개발 실행이 쓴 것과 표시가
+ * 없는 옛 형식은 지금처럼 그 pid가 살아 있는지로 본다(같은 --user-data-dir를 쓰는 살아 있는 개발 실행의 잠금을 빼앗지 않는다 — P3-24c-1
+ * 검토). 내용이 없는(만드는 중일 수 있는) 잠금·표식은 늘 나이로 본다.
  */
-function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive, now = () => Date.now(), ownsUserData = false }) {
-  const token = `${pid}:${Math.random().toString(36).slice(2)}`;
+function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive, now = () => Date.now(), packaged = false, ownsUserData = false }) {
+  const kind = packaged ? 'p' : 'd';
+  const token = `${pid}:${kind}:${Math.random().toString(36).slice(2)}`;
+  /** 패키지된 실행이 쓴 것이 확실한가(`<pid>:p` 또는 `<pid>:p:<난수>`) */
+  const writtenByPackaged = (text) => { const parts = text.split(':'); return parts.length >= 2 && parts[1] === 'p'; };
+  /** 단일 실행 잠금을 쥔 이 프로세스가 볼 때 그 주인이 끝났는가 */
+  const ownerGoneForSure = (text) => ownsUserData && writtenByPackaged(text);
   const release = () => {
     try { if (fs.readFileSync(lockPath, 'utf8') === token) fs.unlinkSync(lockPath); } catch { /* 이미 없음 */ }
   };
@@ -51,11 +59,11 @@ function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive,
   // 내용이 없거나 형식이 틀림(만들다 끊김)인데 충분히 오래됨(만드는 중일 수 있으므로 바로 넘겨받지 않는다)
   let stale;
   if (Number.isInteger(owner) && owner > 0) {
-    stale = owner === pid || ownsUserData || !isPidAlive(owner);
+    stale = owner === pid || ownerGoneForSure(content) || !isPidAlive(owner);
   } else {
     let age = 0;
     try { age = now() - fs.statSync(lockPath).mtimeMs; } catch { return busy; }
-    stale = ownsUserData || age > CLAIM_STALE_MS;
+    stale = age > CLAIM_STALE_MS;
   }
   if (!stale) return busy;
   // 넘겨받기는 확인한 그 잠금(내용)마다 표식 파일 하나로 직렬화한다(wx — 하나만 만든다). 표식을 만든 프로세스만 잠금이 아직
@@ -78,19 +86,20 @@ function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive,
       fd = fs.openSync(claim, 'wx');
     } catch (err) {
       if (err?.code !== 'EEXIST') return busy;
-      let claimOwner = NaN;
-      try { claimOwner = Number(String(fs.readFileSync(claim, 'utf8'))); } catch { /* 읽지 못함 — 아래에서 나이로 */ }
+      let claimText = '';
+      try { claimText = String(fs.readFileSync(claim, 'utf8')); } catch { /* 읽지 못함 — 아래에서 나이로 */ }
+      const claimOwner = Number(claimText.split(':')[0]);
       if (Number.isInteger(claimOwner) && claimOwner > 0) {
-        if (claimOwner !== pid && !ownsUserData && isPidAlive(claimOwner)) return busy; // 다른 프로세스가 넘겨받는 중
+        if (claimOwner !== pid && !ownerGoneForSure(claimText) && isPidAlive(claimOwner)) return busy; // 다른 프로세스가 넘겨받는 중
         continue; // 표식의 주인이 끝났다 — 다음 세대 표식으로
       }
       // 주인을 아직 쓰지 않은 표식(만드는 중일 수 있다): 충분히 오래됐을 때만 끝난 것으로 본다
       let age = 0;
       try { age = now() - fs.statSync(claim).mtimeMs; } catch { return busy; }
-      if (!ownsUserData && age <= CLAIM_STALE_MS) return busy;
+      if (age <= CLAIM_STALE_MS) return busy;
       continue;
     }
-    try { fs.writeSync(fd, String(pid)); } finally { fs.closeSync(fd); }
+    try { fs.writeSync(fd, `${pid}:${kind}`); } finally { fs.closeSync(fd); }
     try {
       if (String(fs.readFileSync(lockPath, 'utf8')) !== content) return busy; // 그사이 다른 프로세스가 넘겨받았다
       atomic.writeAtomic(lockPath, token);

@@ -271,12 +271,22 @@ describe('보관본 바로 지우기 · 다시 시도 · 저장소 잠금 넘겨
     expect(await h.invoke('fs-load-items')).toEqual([]);
   });
 
-  it('패키지된 실행(단일 실행 잠금을 쥠)은 살아 있는 다른 pid의 저장소 잠금을 넘겨받아 연다(위험 16)', async () => {
+  it('패키지된 실행(단일 실행 잠금을 쥠)은 살아 있는 다른 pid의 잠금 가운데 패키지된 실행이 쓴 것만 넘겨받아 연다(위험 16)', async () => {
     const ud = newUserData();
     const lock = path.join(ud, 'wr-eval-data', 'store.lock');
     fs.mkdirSync(path.dirname(lock), { recursive: true });
-    fs.writeFileSync(lock, `${process.ppid}:other`);
+    fs.writeFileSync(lock, `${process.ppid}:p:other`);
     const h = await at(ud, { isPackaged: true });
     expect(await h.invoke('store-status')).toMatchObject({ mode: 'encrypted' });
+    expect(fs.existsSync(lock)).toBe(false); // 넘겨받고 준비가 끝나면 놓는다
+
+    // 살아 있는 개발 실행이 쓴 잠금은 넘겨받지 않는다(같은 --user-data-dir를 쓰는 개발 실행 — P3-24c-1 검토)
+    const ud2 = newUserData();
+    const lock2 = path.join(ud2, 'wr-eval-data', 'store.lock');
+    fs.mkdirSync(path.dirname(lock2), { recursive: true });
+    fs.writeFileSync(lock2, `${process.ppid}:d:other`);
+    const h2 = await at(ud2, { isPackaged: true });
+    expect(await h2.invoke('store-status')).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
+
   });
 });

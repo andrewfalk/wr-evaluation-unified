@@ -1076,7 +1076,8 @@ function recoverBackendTemps(backend, reasonForList) {
  *   encryptString: Function, decryptString: Function, cryptoRoundTrip: () => boolean, localStateKeyOnDisk: () => boolean,
  *   isPidAlive: (pid: number) => boolean, pid?: number, startId: string, now: () => number, uptimeMs: () => number, hrMs: () => number,
  *   forcePlainThisRun?: boolean,     열쇠를 기다리다 상한을 넘긴 실행 — 암호화 파일을 하나도 쓰지 않고 평문으로 연다
- *   ownsUserData?: boolean,          단일 실행 잠금을 쥔 패키지 실행 — 다른 pid의 저장소 잠금은 남은 것(acquireStoreLock)
+ *   packaged?: boolean,              패키지된 실행(잠금에 적는다)
+ *   ownsUserData?: boolean,          단일 실행 잠금을 쥔 패키지 실행 — 패키지된 실행이 쓴 다른 pid의 잠금은 남은 것(acquireStoreLock)
  * }} ctx
  * @returns {{ status: 'await_key' } | { status: 'open', facade: object, action: string, detail?: object }}
  */
@@ -1089,7 +1090,7 @@ function openStandaloneStore(ctx) {
   const lockedFacade = (reason, meta) => ({ status: 'open', action: 'locked', facade: createStoreFacade({ ...base, mode: 'locked', lockedReason: reason, pointer: null, meta: meta ?? state.readMeta().meta }) });
 
   // 잠금·표식의 나이는 실제 시간으로 잰다(파일 시각과 같은 시계 — 저장소의 시계 주입과 별개)
-  const lock = acquireStoreLock({ atomic, fs, lockPath: state.paths.lock, pid: ctx.pid ?? process.pid, isPidAlive: ctx.isPidAlive, now: ctx.lockNow, ownsUserData: !!ctx.ownsUserData });
+  const lock = acquireStoreLock({ atomic, fs, lockPath: state.paths.lock, pid: ctx.pid ?? process.pid, isPidAlive: ctx.isPidAlive, now: ctx.lockNow, packaged: !!ctx.packaged, ownsUserData: !!ctx.ownsUserData });
   if (!lock.acquired) return lockedFacade('store_busy');
   try {
     recoverStateTemps({ atomic, fs, state });

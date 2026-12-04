@@ -228,9 +228,9 @@ describe('준비 실패 · 시작 id · 가동 시간 원천', () => {
 
 describe('주기 작업 · 다시 준비 · 저장소 잠금 넘겨받기(P3-24c-1)', () => {
   const lockFile = (app) => path.join(app.getPath('userData'), 'wr-eval-data', 'store.lock');
-  const writeForeignLock = (app) => {
+  const writeForeignLock = (app, kind = 'p') => {
     fs.mkdirSync(path.dirname(lockFile(app)), { recursive: true });
-    fs.writeFileSync(lockFile(app), '777777:other');
+    fs.writeFileSync(lockFile(app), `777777:${kind}:other`);
   };
 
   it('창을 만든 직후 1회(다음 차례) + 6시간마다 — 멈추면 반복도 멈춘다', async () => {
@@ -286,6 +286,12 @@ describe('주기 작업 · 다시 준비 · 저장소 잠금 넘겨받기(P3-24c
     await runtime.prepareStandaloneStore({ app: { ...dev, hasSingleInstanceLock: () => true }, ...fakeWindows(), ...deps({ isPidAlive: () => true }) });
     expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
 
+    // 살아 있는 개발 실행이 쓴 잠금은 패키지 실행도 넘겨받지 않는다(같은 --user-data-dir — P3-24c-1 검토)
+    runtime.resetStoreRuntimeForTests();
+    writeForeignLock(pkg, 'd');
+    await runtime.prepareStandaloneStore({ app: pkg, ...fakeWindows(), ...deps({ isPidAlive: () => true }) });
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
+
     runtime.resetStoreRuntimeForTests();
     writeForeignLock(pkg);
     const noLock = { ...fakeApp({ isPackaged: true }), hasSingleInstanceLock: () => false };
@@ -307,5 +313,20 @@ describe('주기 작업 · 다시 준비 · 저장소 잠금 넘겨받기(P3-24c
     expect(p1).toBe(p2);
     expect(await p1).toEqual({ action: 'migrate' });
     expect(runtime.storeStatus().mode).toBe('encrypted');
+  });
+});
+
+describe('저장소 잠금에 적는 실행 종류(P3-24c-1 검토)', () => {
+  it('패키지된 실행은 p, 개발 실행은 d를 적는다', async () => {
+    for (const [isPackaged, kind] of [[true, 'p'], [false, 'd']]) {
+      runtime.resetStoreRuntimeForTests();
+      const app = fakeApp({ isPackaged, userData: path.join(tmp, `ud-${kind}`) });
+      writeLocalState(app.getPath('userData'));
+      const written = [];
+      const recFs = { ...fs, writeSync: (fd, data, ...rest) => { written.push(String(data)); return fs.writeSync(fd, data, ...rest); } };
+      await runtime.prepareStandaloneStore({ app, ...fakeWindows(), ...deps({ fs: recFs }) });
+      expect(runtime.storeStatus().mode).toBe('encrypted');
+      expect(written.filter((w) => /^\d+:[pd]:[a-z0-9]+$/.test(w))).toEqual([expect.stringMatching(new RegExp(`^4242:${kind}:`))]);
+    }
   });
 });

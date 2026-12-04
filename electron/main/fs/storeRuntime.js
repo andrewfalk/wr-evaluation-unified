@@ -214,7 +214,9 @@ async function prepareStandaloneStore(deps) {
       cryptoRoundTrip: () => cryptoRoundTrip(safeStorage),
       localStateKeyOnDisk: () => localStateKeyOnDisk(fs, app.getPath('userData')),
       isPidAlive, pid, startId, now, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs,
-      // 단일 실행 잠금을 쥔 패키지 실행이면 다른 pid의 저장소 잠금은 남은 것이다(위험 16 — 개발 실행에는 단일 실행 잠금이 없다)
+      // 단일 실행 잠금을 쥔 패키지 실행이면 패키지된 실행이 쓴 다른 pid의 저장소 잠금은 남은 것이다(위험 16 — 개발 실행은 단일 실행
+      // 잠금에 참여하지 않으므로 개발 실행이 쓴 잠금은 넘겨받지 않는다)
+      packaged: !!app.isPackaged,
       ownsUserData: !!(app.isPackaged && typeof app.hasSingleInstanceLock === 'function' && app.hasSingleInstanceLock()),
     };
     if (legacyPlainBytes(fs, dataDir) >= BIG_PLAIN_BYTES && cryptoRoundTrip(safeStorage)) {
