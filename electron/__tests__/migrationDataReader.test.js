@@ -158,11 +158,18 @@ describe('암호화(정본 전환 committed · done)', () => {
 
   it('정본 전환 직후(committed — 옛 경로 평문이 아직 있고 대조 해시와 같다)도 받는다', async () => {
     writeLegacyFixture(dataDir, { patients: 1, items: 1 });
+    const savedPath = path.join(dataDir, 'saved', 'item-1.json');
+    const original = fs.readFileSync(savedPath);
     await prepareStandalone();
+    expect(fs.existsSync(savedPath)).toBe(false); // 보관 폴더로 옮겨졌다 — 아래에서 정본 전환 직후의 모양으로 되돌린다
+    fs.writeFileSync(savedPath, original);
     const pointerPath = path.join(dataDir, 'store-pointer.json');
     const p = JSON.parse(fs.readFileSync(pointerPath, 'utf8'));
     fs.writeFileSync(pointerPath, JSON.stringify({ ...p, phase: 'committed' }));
     expect(read()).toMatchObject({ storeFormat: 'encrypted', summary: { savedItemCount: 1, indexedPatientCount: 1 } });
+    // 같은 자리의 평문이 대조한 뒤 바뀌었으면 이 세대에 없는 내용일 수 있다 — 막는다
+    fs.writeFileSync(savedPath, JSON.stringify({ id: 'item-1', name: '바뀜' }));
+    expect(read()).toMatchObject({ ...blockedWith('store_unresolved'), items: [{ kind: 'saved', id: 'item-1', reason: 'stray_plain' }] });
   });
 
   it('암호화 이력이 있으면 평문 분기를 타지 않는다: 옛 경로에 새로 생긴 평문 → 막는다(stray_plain)', async () => {
