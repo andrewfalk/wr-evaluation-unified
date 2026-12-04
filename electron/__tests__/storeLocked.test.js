@@ -82,6 +82,24 @@ describe('떼어 두고 새로 시작(5절)', () => {
     expect(runtime.getStoreFacade().loadAllPatients().map((p) => p.id).sort()).toEqual(['p-1', 'p-2']);
   });
 
+  it('옛 경로에 남은 평문(이전 뒤 새로 생긴 것)은 다시 이전하지 않고 함께 떼어 둔다 — 빈 시작 · 보관 원본으로 다시 둘 다', async () => {
+    for (const remigrate of [false, true]) {
+      fs.rmSync(data, { recursive: true, force: true });
+      writeLegacyFixture(data, { patients: 1, items: 1 });
+      await prepare();
+      fs.writeFileSync(path.join(data, 'saved', 'item-z.json'), JSON.stringify(item('item-z')));
+      fs.mkdirSync(path.join(data, 'pending-delete', 'b1'), { recursive: true });
+      fs.writeFileSync(path.join(data, 'store-pointer.json'), '{ broken');
+      await prepare();
+      const r = await runtime.detachNow({ remigrate });
+      expect(r.ok).toBe(true);
+      expect(fs.existsSync(path.join(data, r.movedTo, 'plain-inputs', 'saved', 'item-z.json'))).toBe(true);
+      expect(fs.existsSync(path.join(data, r.movedTo, 'plain-inputs', 'pending-delete', 'b1'))).toBe(true);
+      expect(runtime.getStoreFacade().loadItems().map((i) => i.id)).toEqual(remigrate ? ['item-1'] : []);
+      expect(runtime.storeStatus().unresolved).toEqual([]);
+    }
+  });
+
   it('다른 프로세스가 쓰는 중 · 지나가는 잠김 · 열린 저장소에서는 하지 않는다', async () => {
     await prepare();
     expect(await runtime.detachNow()).toEqual({ ok: false, reason: 'not_locked' });

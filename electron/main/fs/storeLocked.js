@@ -11,6 +11,9 @@ const path = require('path');
 const { chooseGeneration } = require('./storeFacade');
 const { acquireStoreLock } = require('./plainMigration');
 
+/** 옛 경로의 평문 입력(4절의 이전이 읽는 것 · 평문 모드의 지연 삭제함) */
+const PLAIN_INPUTS = ['saved', 'patients', 'index.json', 'autosave.json', 'settings.json', 'custom-presets.json', 'pending-delete'];
+
 /** 떼어 두고 새로 시작할 수 있는 잠김(지나가는 잠김 · 다른 프로세스가 쓰는 중 · 개발 실행 보호는 아니다) */
 const DETACHABLE = new Set(['state_unreadable', 'store_missing', 'store_ambiguous', 'crypto_unavailable', 'key_changed', 'migration_failed', 'switch_incomplete', 'prepare_failed']);
 
@@ -84,9 +87,9 @@ function chooseGenerationLocked(env, gen) {
 }
 
 /**
- * 떼어 두고 새로 시작 — 잠긴 저장소(secure\ · 상태 파일 · 보관 폴더)를 지우지 않고 secure-locked-<표시>\로 옮긴다.
- * remigrate면 옮기기 전에 보관 원본(지우지 않았고 · 바뀐 것으로 판명되지 않은 것)을 옛 경로로 복사해 다음 준비가 이전을 다시 한다
- * (옛 경로에 이미 파일이 있으면 덮지 않는다).
+ * 떼어 두고 새로 시작 — 잠긴 저장소(secure\ · 상태 파일 · 보관 폴더)와 옛 경로에 남은 평문 입력을 지우지 않고 secure-locked-<표시>\로
+ * 옮긴다. remigrate면 평문 입력을 옮긴 뒤 보관 원본(지우지 않았고 · 바뀐 것으로 판명되지 않은 것)을 옛 경로로 복사해 다음 준비가
+ * 이전을 다시 한다(그 원본만 — 옛 경로에 파일이 있으면 덮지 않는다).
  * @returns {{ ok: true, action: 'detach', movedTo: string, restored: number } | { ok: false, reason: string }}
  */
 function detachLocked(env, { remigrate = false } = {}) {
@@ -96,6 +99,10 @@ function detachLocked(env, { remigrate = false } = {}) {
     const name = `secure-locked-${env.now()}`;
     const target = path.join(dataDir, name);
     if (atomic.existsStrict(target)) return { ok: false, reason: 'target_exists' };
+    atomic.ensureDir(target);
+    // 옛 경로에 남은 평문 입력(이전 뒤 새로 생긴 평문 · 평문 지연 삭제함)을 먼저 떼어 둔다 — 남기면 다음 준비가 사용자가 들이지 않은
+    // 항목을 다시 이전한다(P3-24c-3 검토). 다시 이전하는 것은 아래에서 되살리는 보관 원본뿐이다
+    for (const rel of PLAIN_INPUTS) atomic.moveAside(path.join(dataDir, rel), path.join(target, 'plain-inputs', rel));
     let restored = 0;
     if (remigrate && env.archive) {
       const mr = env.archive.readManifest();
@@ -113,7 +120,6 @@ function detachLocked(env, { remigrate = false } = {}) {
         }
       }
     }
-    atomic.ensureDir(target);
     // 세대 폴더를 먼저, 상태 파일은 그 뒤에(중간에 끊기면 다음 준비가 store_missing으로 잠근다 — 다시 떼어 둘 수 있다)
     const moves = [['secure', state.paths.secureDir], ['plain-archive', state.paths.archiveDir], ['store-pointer.json', state.paths.pointer], ['store-meta.json', state.paths.meta]];
     for (const [rel, src] of moves) atomic.moveAside(src, path.join(target, rel));
