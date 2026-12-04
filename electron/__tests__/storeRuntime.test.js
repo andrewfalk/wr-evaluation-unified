@@ -1,0 +1,162 @@
+// 독립형 저장소의 연결부(REFACTORING_ROADMAP Phase 3 P3-24b — 구간 B 계획 3절 · 4절 · 원칙 8 · 위험 14).
+// prepareStandaloneStore를 가짜 app·safeStorage·BrowserWindow와 주입한 시계·잠으로 직접 부른다(Electron 없이). 픽스처는 지어낸 값이다.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+const require = createRequire(import.meta.url);
+const runtime = require('../main/fs/storeRuntime.js');
+const { createFakeSafeStorage } = require('../../scripts/lib/fakeElectron.cjs');
+const { writeLegacyFixture } = require('../../scripts/lib/storeFixture.cjs');
+
+let tmp;
+beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-runtime-')); runtime.resetStoreRuntimeForTests(); });
+afterEach(() => { runtime.resetStoreRuntimeForTests(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+function fakeApp({ userData = path.join(tmp, 'userData'), appData = path.join(tmp, 'appData'), isPackaged = true } = {}) {
+  return { isPackaged, getPath: (n) => (n === 'userData' ? userData : n === 'appData' ? appData : (() => { throw new Error(n); })()) };
+}
+function fakeWindows() {
+  const opened = [];
+  class Win {
+    constructor(opts) { this.opts = opts; this.closed = false; this.url = null; opened.push(this); }
+    loadURL(u) { this.url = u; return Promise.resolve(); }
+    isDestroyed() { return this.closed; }
+    close() { this.closed = true; }
+  }
+  return { BrowserWindow: Win, opened };
+}
+const writeLocalState = (userData) => {
+  fs.mkdirSync(userData, { recursive: true });
+  fs.writeFileSync(path.join(userData, 'Local State'), JSON.stringify({ os_crypt: { encrypted_key: 'dGVzdC1rZXk=' } }));
+};
+function deps(over = {}) {
+  let t = Date.UTC(2026, 11, 4, 9, 0, 0);
+  return {
+    safeStorage: createFakeSafeStorage(),
+    bootClock: { uptimeMs: () => 10 * 3600_000, hrMs: () => 9 * 3600_000 },
+    now: () => t,
+    sleep: async (ms) => { t += ms; },
+    pid: 4242,
+    isPidAlive: () => false,
+    ...over,
+  };
+}
+
+describe('개발 실행 보호(원칙 8)', () => {
+  it('패키지되지 않은 실행의 userData가 기본 경로(대소문자 무시)면 열지 않는다 — 아무 파일도 만들지 않는다', async () => {
+    const appData = path.join(tmp, 'appData');
+    const userData = path.join(appData, 'WR-EVALUATION-UNIFIED');
+    const app = fakeApp({ userData, appData, isPackaged: false });
+    expect(runtime.isDevRunOnDefaultUserData(app)).toBe(true);
+    const { BrowserWindow } = fakeWindows();
+    const r = await runtime.prepareStandaloneStore({ app, BrowserWindow, ...deps() });
+    expect(r.action).toBe('locked');
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'dev_default_userdata' });
+    expect(() => runtime.getStoreFacade().loadItems()).toThrow('STORE_BLOCKED:locked');
+    expect(fs.existsSync(userData)).toBe(false);
+  });
+  it('다른 userData(--user-data-dir)거나 패키지된 실행이면 보호하지 않는다', () => {
+    expect(runtime.isDevRunOnDefaultUserData(fakeApp({ isPackaged: false }))).toBe(false);
+    const appData = path.join(tmp, 'appData');
+    expect(runtime.isDevRunOnDefaultUserData(fakeApp({ userData: path.join(appData, 'wr-evaluation-unified'), appData, isPackaged: true }))).toBe(false);
+  });
+});
+
+describe('열쇠가 디스크에 적힌 뒤에만(3절 — 멈춤 ①)', () => {
+  it('Local State 열쇠 칸 판정: 없음·깨짐·칸 없음은 없음', () => {
+    const ud = path.join(tmp, 'ud');
+    expect(runtime.localStateKeyOnDisk(fs, ud)).toBe(false);
+    fs.mkdirSync(ud);
+    fs.writeFileSync(path.join(ud, 'Local State'), '{ broken');
+    expect(runtime.localStateKeyOnDisk(fs, ud)).toBe(false);
+    fs.writeFileSync(path.join(ud, 'Local State'), JSON.stringify({ os_crypt: {} }));
+    expect(runtime.localStateKeyOnDisk(fs, ud)).toBe(false);
+    writeLocalState(ud);
+    expect(runtime.localStateKeyOnDisk(fs, ud)).toBe(true);
+  });
+
+  it('열쇠가 아직 없으면 고정 문구 안내 창을 띄우고 기다린다 — 나타나면 암호화 저장소로 연다', async () => {
+    const app = fakeApp();
+    const { BrowserWindow, opened } = fakeWindows();
+    let polls = 0;
+    const d = deps();
+    const sleep0 = d.sleep;
+    d.sleep = async (ms) => { await sleep0(ms); polls += 1; if (polls === 3) writeLocalState(app.getPath('userData')); };
+    const r = await runtime.prepareStandaloneStore({ app, BrowserWindow, ...d });
+    expect(opened).toHaveLength(1);
+    expect(decodeURIComponent(opened[0].url)).toContain(runtime.GUIDE_TEXT.key_wait);
+    expect(opened[0].opts.webPreferences).toMatchObject({ contextIsolation: true, nodeIntegration: false, sandbox: true });
+    expect(opened[0].opts.webPreferences.preload).toBeUndefined();
+    expect(runtime.storeStatus().mode).toBe('encrypted');
+    expect(polls).toBe(3);
+    r.closeGuide();
+    expect(opened[0].closed).toBe(true);
+  });
+
+  it('15초 상한을 넘기면 이번 실행은 평문 — 암호화 파일을 하나도 만들지 않는다', async () => {
+    const app = fakeApp();
+    writeLegacyFixture(path.join(app.getPath('userData'), 'wr-eval-data'));
+    const { BrowserWindow } = fakeWindows();
+    const r = await runtime.prepareStandaloneStore({ app, BrowserWindow, ...deps() });
+    expect(r.action).toBe('plain_this_run');
+    expect(runtime.storeStatus().mode).toBe('plain');
+    expect(fs.existsSync(path.join(app.getPath('userData'), 'wr-eval-data', 'secure'))).toBe(false);
+    expect(runtime.getStoreFacade().loadItems().map((i) => i.id).sort()).toEqual(['item-1', 'item-2']);
+  });
+});
+
+describe('이전 안내 창(4절 — 평문 합계 20 MB 이상)', () => {
+  it('큰 평문이 있으면 이전 전에 안내 창을 띄우고, 부른 쪽이 메인 창을 만든 뒤 닫는다', async () => {
+    const app = fakeApp();
+    writeLocalState(app.getPath('userData'));
+    const dataDir = path.join(app.getPath('userData'), 'wr-eval-data');
+    writeLegacyFixture(dataDir, { items: 1 });
+    fs.writeFileSync(path.join(dataDir, 'saved', 'big-1.json'), JSON.stringify({ id: 'big-1', blob: 'x'.repeat(runtime.BIG_PLAIN_BYTES) }));
+    const { BrowserWindow, opened } = fakeWindows();
+    const r = await runtime.prepareStandaloneStore({ app, BrowserWindow, ...deps() });
+    expect(opened).toHaveLength(1);
+    expect(decodeURIComponent(opened[0].url)).toContain(runtime.GUIDE_TEXT.big_migration);
+    expect(runtime.storeStatus().mode).toBe('encrypted');
+    expect(opened[0].closed).toBe(false); // 메인 창 전에는 닫지 않는다
+    r.closeGuide();
+    expect(opened[0].closed).toBe(true);
+  });
+  it('작은 평문·이미 암호화 정본이면 띄우지 않는다', async () => {
+    const app = fakeApp();
+    writeLocalState(app.getPath('userData'));
+    writeLegacyFixture(path.join(app.getPath('userData'), 'wr-eval-data'));
+    const { BrowserWindow, opened } = fakeWindows();
+    await runtime.prepareStandaloneStore({ app, BrowserWindow, ...deps() });
+    expect(opened).toHaveLength(0);
+    expect(runtime.legacyPlainBytes(fs, path.join(app.getPath('userData'), 'wr-eval-data'))).toBe(0); // 이전 뒤(everEncrypted)
+  });
+});
+
+describe('준비 실패 · 시작 id · 가동 시간 원천', () => {
+  it('준비가 예외로 끝나도 locked(prepare_failed)로 연다(창은 부른 쪽이 띄운다)', async () => {
+    const app = fakeApp();
+    writeLocalState(app.getPath('userData'));
+    const { BrowserWindow } = fakeWindows();
+    const boom = { uptimeMs: () => { throw new Error('boom'); }, hrMs: () => 0 };
+    const r = await runtime.prepareStandaloneStore({ app, BrowserWindow, ...deps({ bootClock: boom }) });
+    expect(r.action).toBe('locked');
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'prepare_failed' });
+  });
+  it('준비 전에는 잠긴 것으로 거부한다', () => {
+    expect(() => runtime.getStoreFacade()).toThrow('STORE_BLOCKED:locked');
+  });
+  it('시작 id는 파일 이름에 쓸 수 있는 글자만', () => {
+    expect(runtime.makeStartId(1796374800000, 4242)).toBe('run-1796374800000-4242');
+    expect(runtime.makeStartId('1.5e12', '42/../x')).toMatch(/^run-[0-9]*-[0-9]*$/);
+  });
+  it('연결부는 가동 시간을 bootClock으로만 읽는다(os.uptime · process.hrtime · process.uptime을 직접 부르지 않는다)', () => {
+    const src = fs.readFileSync(fileURLToPath(new URL('../main/fs/storeRuntime.js', import.meta.url)), 'utf8')
+      .split(/\r?\n/).filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n'); // 주석 줄은 빼고 코드만
+    expect(src).toMatch(/createBootClock\(\)/);
+    expect(src).not.toMatch(/os\.uptime\s*\(|process\.hrtime|process\.uptime\s*\(/);
+  });
+});

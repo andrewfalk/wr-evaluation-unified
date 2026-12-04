@@ -1,0 +1,2127 @@
+{
+  "rows": [
+    {
+      "step": "시작",
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {},
+        "pending": [],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "빈 폴더에서 환자 목록",
+      "channel": "fs-load-all-patients",
+      "result": {
+        "value": []
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-load-items",
+      "channel": "fs-load-items",
+      "result": {
+        "value": []
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-load-autosave",
+      "channel": "fs-load-autosave",
+      "result": {
+        "value": null
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-load-settings",
+      "channel": "fs-load-settings",
+      "result": {
+        "value": null
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-load-custom-presets",
+      "channel": "fs-load-custom-presets",
+      "result": {
+        "value": []
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "이전(첫 실행): 저장 목록 + 자동저장 + 설정",
+      "channel": "fs-migrate",
+      "result": {
+        "value": {
+          "migrated": true
+        }
+      },
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "autosave": {
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              },
+              {
+                "id": "p-2",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자2"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ],
+            "activeId": "p-1"
+          },
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-2",
+              "name": "시험환자2",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-2": {
+            "id": "p-2",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자2"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-1": {
+            "id": "s-1",
+            "name": "저장본 s-1",
+            "savedAt": "2026-02-01T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "dark"
+          }
+        },
+        "pending": [],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "이전(두 번째 실행): 이미 넘어왔으면 아무것도 하지 않는다",
+      "channel": "fs-migrate",
+      "result": {
+        "value": {
+          "migrated": false
+        }
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-load-all-patients",
+      "channel": "fs-load-all-patients",
+      "result": {
+        "value": [
+          {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          {
+            "id": "p-2",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자2"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          }
+        ]
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "새 환자 저장(목록 끝에 더함)",
+      "channel": "fs-save-patient",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "autosave": {
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              },
+              {
+                "id": "p-2",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자2"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ],
+            "activeId": "p-1"
+          },
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-2",
+              "name": "시험환자2",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-3",
+              "name": "시험환자3",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-2": {
+            "id": "p-2",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자2"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-1": {
+            "id": "s-1",
+            "name": "저장본 s-1",
+            "savedAt": "2026-02-01T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "dark"
+          }
+        },
+        "pending": [],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "기존 환자 저장(목록 자리 그대로 갱신)",
+      "channel": "fs-save-patient",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "autosave": {
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              },
+              {
+                "id": "p-2",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자2"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ],
+            "activeId": "p-1"
+          },
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1-수정",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-03-01T00:00:00.000Z"
+            },
+            {
+              "id": "p-2",
+              "name": "시험환자2",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-3",
+              "name": "시험환자3",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-03-01T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1-수정"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-2": {
+            "id": "p-2",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자2"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-1": {
+            "id": "s-1",
+            "name": "저장본 s-1",
+            "savedAt": "2026-02-01T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "dark"
+          }
+        },
+        "pending": [],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "fs-load-patient",
+      "channel": "fs-load-patient",
+      "result": {
+        "value": {
+          "id": "p-1",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-03-01T00:00:00.000Z",
+          "data": {
+            "shared": {
+              "name": "시험환자1-수정"
+            },
+            "modules": {},
+            "activeModules": []
+          }
+        }
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "없는 환자 읽기",
+      "channel": "fs-load-patient",
+      "result": {
+        "value": null
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "잘못된 id 읽기",
+      "channel": "fs-load-patient",
+      "result": {
+        "thrown": "Invalid id: ../escape"
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "잘못된 id 저장",
+      "channel": "fs-save-patient",
+      "result": {
+        "thrown": "Invalid id: bad id"
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "환자 삭제(목록을 먼저 고치고 지연 삭제함으로)",
+      "channel": "fs-delete-patient",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "autosave": {
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              },
+              {
+                "id": "p-2",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자2"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ],
+            "activeId": "p-1"
+          },
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1-수정",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-03-01T00:00:00.000Z"
+            },
+            {
+              "id": "p-3",
+              "name": "시험환자3",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-03-01T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1-수정"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-1": {
+            "id": "s-1",
+            "name": "저장본 s-1",
+            "savedAt": "2026-02-01T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "dark"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "patients/p-2.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "없는 환자 삭제",
+      "channel": "fs-delete-patient",
+      "result": {},
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "전체 저장(목록에서 빠진 p-3 파일은 남는다)",
+      "channel": "fs-save-all-patients",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "autosave": {
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              },
+              {
+                "id": "p-2",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자2"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ],
+            "activeId": "p-1"
+          },
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-4",
+              "name": "시험환자4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-1": {
+            "id": "s-1",
+            "name": "저장본 s-1",
+            "savedAt": "2026-02-01T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "dark"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "patients/p-2.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "fs-load-all-patients",
+      "channel": "fs-load-all-patients",
+      "result": {
+        "value": [
+          {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          }
+        ]
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "전체 저장 중 잘못된 id(아무것도 쓰지 않는다)",
+      "channel": "fs-save-all-patients",
+      "result": {
+        "thrown": "Invalid id: bad/id"
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-save-item",
+      "channel": "fs-save-item",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "autosave": {
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              },
+              {
+                "id": "p-2",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자2"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ],
+            "activeId": "p-1"
+          },
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-4",
+              "name": "시험환자4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-1": {
+            "id": "s-1",
+            "name": "저장본 s-1",
+            "savedAt": "2026-02-01T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "dark"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "patients/p-2.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "저장 항목 목록(savedAt 내림차순)",
+      "channel": "fs-load-items",
+      "result": {
+        "value": [
+          {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          {
+            "id": "s-1",
+            "name": "저장본 s-1",
+            "savedAt": "2026-02-01T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "저장 항목 삭제(지연 삭제함으로)",
+      "channel": "fs-delete-item",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "autosave": {
+            "patients": [
+              {
+                "id": "p-1",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자1"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              },
+              {
+                "id": "p-2",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자2"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ],
+            "activeId": "p-1"
+          },
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-4",
+              "name": "시험환자4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "dark"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "BATCH.json",
+          "patients/p-2.json",
+          "saved/s-1.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "없는 저장 항목 삭제",
+      "channel": "fs-delete-item",
+      "result": {},
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-save-autosave",
+      "channel": "fs-save-autosave",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "autosave": {
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ],
+            "activeId": "p-4"
+          },
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-4",
+              "name": "시험환자4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "dark"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "BATCH.json",
+          "patients/p-2.json",
+          "saved/s-1.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "fs-load-autosave",
+      "channel": "fs-load-autosave",
+      "result": {
+        "value": {
+          "patients": [
+            {
+              "id": "p-4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z",
+              "data": {
+                "shared": {
+                  "name": "시험환자4"
+                },
+                "modules": {},
+                "activeModules": []
+              }
+            }
+          ],
+          "activeId": "p-4"
+        }
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "자동저장 지우기(지연 삭제함으로)",
+      "channel": "fs-clear-autosave",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-4",
+              "name": "시험환자4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "dark"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "BATCH.json",
+          "BATCH.json",
+          "autosave.json",
+          "patients/p-2.json",
+          "saved/s-1.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "자동저장이 없을 때 지우기",
+      "channel": "fs-clear-autosave",
+      "result": {},
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-load-autosave",
+      "channel": "fs-load-autosave",
+      "result": {
+        "value": null
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-save-settings",
+      "channel": "fs-save-settings",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-4",
+              "name": "시험환자4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "light",
+            "aiProvider": "gemini"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "BATCH.json",
+          "BATCH.json",
+          "autosave.json",
+          "patients/p-2.json",
+          "saved/s-1.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "fs-load-settings",
+      "channel": "fs-load-settings",
+      "result": {
+        "value": {
+          "theme": "light",
+          "aiProvider": "gemini"
+        }
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "프리셋 저장(배열이 아니면 빈 배열)",
+      "channel": "fs-save-custom-presets",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "presets": [],
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-4",
+              "name": "시험환자4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "light",
+            "aiProvider": "gemini"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "BATCH.json",
+          "BATCH.json",
+          "autosave.json",
+          "patients/p-2.json",
+          "saved/s-1.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "fs-load-custom-presets",
+      "channel": "fs-load-custom-presets",
+      "result": {
+        "value": []
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-save-custom-presets",
+      "channel": "fs-save-custom-presets",
+      "result": {},
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "presets": [
+            {
+              "id": "preset-1",
+              "name": "시험 프리셋"
+            }
+          ],
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-4",
+              "name": "시험환자4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "light",
+            "aiProvider": "gemini"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "BATCH.json",
+          "BATCH.json",
+          "autosave.json",
+          "patients/p-2.json",
+          "saved/s-1.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "fs-load-custom-presets",
+      "channel": "fs-load-custom-presets",
+      "result": {
+        "value": [
+          {
+            "id": "preset-1",
+            "name": "시험 프리셋"
+          }
+        ]
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "파일 깨뜨리기 saved/broken",
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "presets": [
+            {
+              "id": "preset-1",
+              "name": "시험 프리셋"
+            }
+          ],
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-4",
+              "name": "시험환자4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/broken": {
+            "raw": "{ not json"
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "light",
+            "aiProvider": "gemini"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "BATCH.json",
+          "BATCH.json",
+          "autosave.json",
+          "patients/p-2.json",
+          "saved/s-1.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": []
+      }
+    },
+    {
+      "step": "읽지 못한 저장 항목은 빼고 미해결로 올린다",
+      "channel": "fs-load-items",
+      "result": {
+        "value": [
+          {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "presets": [
+            {
+              "id": "preset-1",
+              "name": "시험 프리셋"
+            }
+          ],
+          "index": [
+            {
+              "id": "p-1",
+              "name": "시험환자1",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            },
+            {
+              "id": "p-4",
+              "name": "시험환자4",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-02T00:00:00.000Z"
+            }
+          ],
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/broken": {
+            "raw": "{ not json"
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "light",
+            "aiProvider": "gemini"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "BATCH.json",
+          "BATCH.json",
+          "autosave.json",
+          "patients/p-2.json",
+          "saved/s-1.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": [
+          {
+            "kind": "saved",
+            "id": "broken",
+            "reason": "source_unreadable",
+            "detail": "json"
+          }
+        ]
+      }
+    },
+    {
+      "step": "미해결인 저장 항목은 쓰지 않는다",
+      "channel": "fs-save-item",
+      "result": {
+        "thrown": "STORE_BLOCKED:unresolved"
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "파일 깨뜨리기 index",
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "presets": [
+            {
+              "id": "preset-1",
+              "name": "시험 프리셋"
+            }
+          ],
+          "index": {
+            "raw": "[{ broken"
+          },
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/broken": {
+            "raw": "{ not json"
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "light",
+            "aiProvider": "gemini"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "BATCH.json",
+          "BATCH.json",
+          "autosave.json",
+          "patients/p-2.json",
+          "saved/s-1.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": [
+          {
+            "kind": "saved",
+            "id": "broken",
+            "reason": "source_unreadable",
+            "detail": "json"
+          }
+        ]
+      }
+    },
+    {
+      "step": "읽지 못한 목록 — 빈 목록이 아니라 미해결",
+      "channel": "fs-load-all-patients",
+      "result": {
+        "value": []
+      },
+      "snapshot": {
+        "mode": "plain",
+        "gen": null,
+        "phase": "done",
+        "items": {
+          "presets": [
+            {
+              "id": "preset-1",
+              "name": "시험 프리셋"
+            }
+          ],
+          "index": {
+            "raw": "[{ broken"
+          },
+          "patients/p-1": {
+            "id": "p-1",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자1"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-3": {
+            "id": "p-3",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자3"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "patients/p-4": {
+            "id": "p-4",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-02T00:00:00.000Z",
+            "data": {
+              "shared": {
+                "name": "시험환자4"
+              },
+              "modules": {},
+              "activeModules": []
+            }
+          },
+          "saved/broken": {
+            "raw": "{ not json"
+          },
+          "saved/s-2": {
+            "id": "s-2",
+            "name": "저장본 s-2",
+            "savedAt": "2026-02-05T00:00:00.000Z",
+            "patients": [
+              {
+                "id": "p-4",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z",
+                "data": {
+                  "shared": {
+                    "name": "시험환자4"
+                  },
+                  "modules": {},
+                  "activeModules": []
+                }
+              }
+            ]
+          },
+          "settings": {
+            "theme": "light",
+            "aiProvider": "gemini"
+          }
+        },
+        "pending": [
+          "BATCH.json",
+          "BATCH.json",
+          "BATCH.json",
+          "autosave.json",
+          "patients/p-2.json",
+          "saved/s-1.json"
+        ],
+        "legacy": {},
+        "archive": [],
+        "unresolved": [
+          {
+            "kind": "saved",
+            "id": "broken",
+            "reason": "source_unreadable",
+            "detail": "json"
+          },
+          {
+            "kind": "index",
+            "id": null,
+            "reason": "source_unreadable",
+            "detail": "json"
+          }
+        ]
+      }
+    },
+    {
+      "step": "목록이 미해결이면 환자 저장을 하지 않는다",
+      "channel": "fs-save-patient",
+      "result": {
+        "thrown": "STORE_BLOCKED:unresolved"
+      },
+      "snapshot": "변화 없음"
+    },
+    {
+      "step": "fs-load-all-patients",
+      "channel": "fs-load-all-patients",
+      "result": {
+        "value": []
+      },
+      "snapshot": "변화 없음"
+    }
+  ],
+  "statusPushes": 5
+}

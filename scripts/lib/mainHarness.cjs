@@ -88,6 +88,13 @@ function loadMain(options) {
   const target = options.target;
   const userDataDir = options.userDataDir;
   const appDataDir = options.appDataDir ?? path.join(userDataDir, '..', 'appData');
+  // 독립형: 바탕 프로그램이 이미 열쇠를 디스크(Local State)에 적어 둔 프로필로 시작한다(구간 B — 열쇠 대기 없이). 새 프로필(열쇠가 아직
+  // 디스크에 없음)을 흉내 내려면 options.localStateKey = false. 지어낸 값이다(실제 열쇠 아님).
+  if (target === 'standalone' && options.localStateKey !== false) {
+    fs.mkdirSync(userDataDir, { recursive: true });
+    const localState = path.join(userDataDir, 'Local State');
+    if (!fs.existsSync(localState)) fs.writeFileSync(localState, JSON.stringify({ os_crypt: { encrypted_key: 'aGFybmVzcy1rZXk=' } }));
+  }
   const intranetUrl = options.intranetUrl ?? TEST_INTRANET_URL;
   const normalize = createNormalizer({
     repo: REPO_DIR, userData: userDataDir, appData: appDataDir, tmp: os.tmpdir(), resources: options.resourcesPath,

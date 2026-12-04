@@ -60,6 +60,21 @@ function startStaticServer() {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
 }
 
+/**
+ * 메인 창(첫 창이 아니라 — 독립형의 새 프로필은 열쇠를 디스크에 적기 전까지 고정 문구 안내 창(data: 주소)을 먼저 띄운다, 구간 B P3-24b).
+ */
+async function mainWindowOf(app, timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    for (const w of app.windows()) {
+      const u = w.url();
+      if (u && !u.startsWith('data:') && u !== 'about:blank') return w;
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('메인 창이 뜨지 않았다');
+}
+
 function removeTempDir(dir) {
   for (let i = 0; i < 10; i += 1) {
     try { fs.rmSync(dir, { recursive: true, force: true }); return; } catch { /* 방금 끝난 프로세스가 파일을 잡고 있을 수 있다 — 잠깐 뒤 다시 */ }
@@ -114,7 +129,7 @@ async function smoke(target) {
       throw new Error(`userData가 임시 폴더가 아니다 — 멈춘다 (${actualUserData})`);
     }
 
-    const win = await app.firstWindow({ timeout: 60_000 });
+    const win = await mainWindowOf(app);
     const waitForApp = async () => {
       await win.waitForLoadState('load', { timeout: 60_000 });
       await win.waitForFunction(() => (document.querySelector('#root')?.children.length ?? 0) > 0, null, { timeout: 30_000 });

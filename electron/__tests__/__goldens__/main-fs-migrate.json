@@ -1,100 +1,154 @@
 {
-  "noAutoSave": [
-    {
-      "step": "fs-migrate",
-      "channel": "fs-migrate",
-      "result": {
-        "value": {
-          "migrated": true
+  "noAutoSave": {
+    "rows": [
+      {
+        "step": "시작",
+        "snapshot": {
+          "mode": "encrypted",
+          "gen": 1,
+          "phase": "done",
+          "items": {},
+          "pending": [],
+          "legacy": {},
+          "archive": [],
+          "unresolved": []
         }
       },
-      "disk": {
-        "wr-eval-data/index.json": [],
-        "wr-eval-data/patients": "<dir>",
-        "wr-eval-data/saved": "<dir>",
-        "wr-eval-data/settings.json": {
-          "theme": "dark"
-        }
-      }
-    },
-    {
-      "step": "fs-load-all-patients",
-      "channel": "fs-load-all-patients",
-      "result": {
-        "value": []
-      },
-      "disk": "변화 없음"
-    }
-  ],
-  "empty": [
-    {
-      "step": "fs-migrate",
-      "channel": "fs-migrate",
-      "result": {
-        "value": {
-          "migrated": true
-        }
-      },
-      "disk": {
-        "wr-eval-data/index.json": [],
-        "wr-eval-data/patients": "<dir>",
-        "wr-eval-data/saved": "<dir>"
-      }
-    }
-  ],
-  "badIdStopsMidway": [
-    {
-      "step": "fs-migrate",
-      "channel": "fs-migrate",
-      "result": {
-        "thrown": "Invalid id: bad id"
-      },
-      "disk": {
-        "wr-eval-data/patients/p-1.json": {
-          "id": "p-1",
-          "createdAt": "2026-01-01T00:00:00.000Z",
-          "updatedAt": "2026-01-02T00:00:00.000Z",
-          "data": {
-            "shared": {
-              "name": "시험환자1"
-            },
-            "modules": {},
-            "activeModules": []
+      {
+        "step": "fs-migrate",
+        "channel": "fs-migrate",
+        "result": {
+          "value": {
+            "migrated": true
           }
         },
-        "wr-eval-data/saved/s-1.json": {
-          "id": "s-1",
-          "name": "저장본 s-1",
-          "savedAt": "2026-02-01T00:00:00.000Z",
-          "patients": [
-            {
-              "id": "p-1",
-              "createdAt": "2026-01-01T00:00:00.000Z",
-              "updatedAt": "2026-01-02T00:00:00.000Z",
-              "data": {
-                "shared": {
-                  "name": "시험환자1"
-                },
-                "modules": {},
-                "activeModules": []
-              }
+        "snapshot": {
+          "mode": "encrypted",
+          "gen": 1,
+          "phase": "done",
+          "items": {
+            "index": [],
+            "settings": {
+              "theme": "dark"
             }
-          ]
-        }
-      }
-    },
-    {
-      "step": "멈춘 뒤 다시 이전(index.json이 없으므로 다시 시도한다)",
-      "channel": "fs-migrate",
-      "result": {
-        "value": {
-          "migrated": true
+          },
+          "pending": [],
+          "legacy": {},
+          "archive": [],
+          "unresolved": []
         }
       },
-      "disk": {
-        "wr-eval-data/autosave.json": {
-          "patients": [
-            {
+      {
+        "step": "fs-load-all-patients",
+        "channel": "fs-load-all-patients",
+        "result": {
+          "value": []
+        },
+        "snapshot": "변화 없음"
+      }
+    ],
+    "statusPushes": 1
+  },
+  "empty": {
+    "rows": [
+      {
+        "step": "시작",
+        "snapshot": {
+          "mode": "encrypted",
+          "gen": 1,
+          "phase": "done",
+          "items": {},
+          "pending": [],
+          "legacy": {},
+          "archive": [],
+          "unresolved": []
+        }
+      },
+      {
+        "step": "fs-migrate",
+        "channel": "fs-migrate",
+        "result": {
+          "value": {
+            "migrated": true
+          }
+        },
+        "snapshot": {
+          "mode": "encrypted",
+          "gen": 1,
+          "phase": "done",
+          "items": {
+            "index": []
+          },
+          "pending": [],
+          "legacy": {},
+          "archive": [],
+          "unresolved": []
+        }
+      }
+    ],
+    "statusPushes": 1
+  },
+  "badIdRejectedFirst": {
+    "rows": [
+      {
+        "step": "시작",
+        "snapshot": {
+          "mode": "encrypted",
+          "gen": 1,
+          "phase": "done",
+          "items": {},
+          "pending": [],
+          "legacy": {},
+          "archive": [],
+          "unresolved": []
+        }
+      },
+      {
+        "step": "fs-migrate",
+        "channel": "fs-migrate",
+        "result": {
+          "thrown": "Invalid id: bad id"
+        },
+        "snapshot": "변화 없음"
+      },
+      {
+        "step": "거부된 뒤 다시 이전",
+        "channel": "fs-migrate",
+        "result": {
+          "value": {
+            "migrated": true
+          }
+        },
+        "snapshot": {
+          "mode": "encrypted",
+          "gen": 1,
+          "phase": "done",
+          "items": {
+            "autosave": {
+              "patients": [
+                {
+                  "id": "p-2",
+                  "createdAt": "2026-01-01T00:00:00.000Z",
+                  "updatedAt": "2026-01-02T00:00:00.000Z",
+                  "data": {
+                    "shared": {
+                      "name": "시험환자2"
+                    },
+                    "modules": {},
+                    "activeModules": []
+                  }
+                }
+              ]
+            },
+            "index": [
+              {
+                "id": "p-2",
+                "name": "시험환자2",
+                "createdAt": "2026-01-01T00:00:00.000Z",
+                "updatedAt": "2026-01-02T00:00:00.000Z"
+              }
+            ],
+            "patients/p-2": {
               "id": "p-2",
               "createdAt": "2026-01-01T00:00:00.000Z",
               "updatedAt": "2026-01-02T00:00:00.000Z",
@@ -106,60 +160,14 @@
                 "activeModules": []
               }
             }
-          ]
-        },
-        "wr-eval-data/index.json": [
-          {
-            "id": "p-2",
-            "name": "시험환자2",
-            "createdAt": "2026-01-01T00:00:00.000Z",
-            "updatedAt": "2026-01-02T00:00:00.000Z"
-          }
-        ],
-        "wr-eval-data/patients/p-1.json": {
-          "id": "p-1",
-          "createdAt": "2026-01-01T00:00:00.000Z",
-          "updatedAt": "2026-01-02T00:00:00.000Z",
-          "data": {
-            "shared": {
-              "name": "시험환자1"
-            },
-            "modules": {},
-            "activeModules": []
-          }
-        },
-        "wr-eval-data/patients/p-2.json": {
-          "id": "p-2",
-          "createdAt": "2026-01-01T00:00:00.000Z",
-          "updatedAt": "2026-01-02T00:00:00.000Z",
-          "data": {
-            "shared": {
-              "name": "시험환자2"
-            },
-            "modules": {},
-            "activeModules": []
-          }
-        },
-        "wr-eval-data/saved/s-1.json": {
-          "id": "s-1",
-          "name": "저장본 s-1",
-          "savedAt": "2026-02-01T00:00:00.000Z",
-          "patients": [
-            {
-              "id": "p-1",
-              "createdAt": "2026-01-01T00:00:00.000Z",
-              "updatedAt": "2026-01-02T00:00:00.000Z",
-              "data": {
-                "shared": {
-                  "name": "시험환자1"
-                },
-                "modules": {},
-                "activeModules": []
-              }
-            }
-          ]
+          },
+          "pending": [],
+          "legacy": {},
+          "archive": [],
+          "unresolved": []
         }
       }
-    }
-  ]
+    ],
+    "statusPushes": 2
+  }
 }

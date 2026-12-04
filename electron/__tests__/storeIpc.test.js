@@ -1,6 +1,6 @@
-// 독립형 저장소 상태 채널(REFACTORING_ROADMAP Phase 3 P3-24a — 구간 B 계획 5절 · 10절). 새 저장소는 아직 연결하지 않으므로
-// 상태는 늘 "옛 방식"이고, 이름 붙여 저장은 옛 저장 헬퍼 위에서 계획의 순서(새 항목 → 되읽기 → 전체 환자 → 옛 id → 자동저장)로
-// 한 연산으로 한다. 메인 프로세스를 가짜 electron(scripts/lib/mainHarness.cjs)으로 그대로 실행한다. 픽스처는 지어낸 값이다.
+// 독립형 저장소 상태 채널(REFACTORING_ROADMAP Phase 3 P3-24a · P3-24b 연결 — 구간 B 계획 5절 · 10절 · 원칙 8). 채널은 저장소 파사드
+// (electron/main/fs/storeRuntime.js가 창을 만들기 전에 준비)를 쓴다. 메인 프로세스를 가짜 electron(scripts/lib/mainHarness.cjs)으로
+// 그대로 실행한다. 픽스처는 지어낸 값이다.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,9 +25,10 @@ function asRenderer(raw) {
 async function standalone() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-store-ipc-'));
   tempDirs.push(dir);
-  const h = loadMain({ target: 'standalone', userDataDir: path.join(dir, 'userData') });
+  const userDataDir = path.join(dir, 'userData');
+  const h = loadMain({ target: 'standalone', userDataDir });
   await h.ready();
-  return asRenderer(h);
+  return { ...asRenderer(h), userDataDir };
 }
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
@@ -36,28 +37,74 @@ afterEach(() => {
 const patient = (id) => ({ id, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z', data: { shared: { name: `합성 ${id}` }, modules: {}, activeModules: [] } });
 const savedItem = (id, patients = []) => ({ id, name: `저장본 ${id}`, savedAt: '2026-02-01T00:00:00.000Z', patients });
 
-describe('저장소 상태 채널 — 새 저장소 연결 전(옛 방식)', () => {
-  it('상태·다시 검사는 늘 옛 방식(mode legacy)을 보고한다 — 미해결 없음 · 쓰기 열림', async () => {
+describe('저장소 상태 채널 — 연결된 저장소(P3-24b)', () => {
+  it('새 PC(암호화 가능)는 빈 암호화 저장소로 열린다 — 상태·다시 검사', async () => {
     const h = await standalone();
     const status = await h.invoke('store-status');
-    expect(status).toMatchObject({ mode: 'legacy', lockedReason: null, unresolved: [], writable: { gate: 'open', reloadPending: false }, pendingSettingsResync: false });
+    expect(status).toMatchObject({ mode: 'encrypted', lockedReason: null, unresolved: [], writable: { gate: 'open', reloadPending: false }, pendingSettingsResync: false, discarded: [] });
     expect(await h.invoke('store-rescan')).toEqual(status);
   });
 
-  it('푸는 동작·보관본 바로 지우기는 대상이 없다 — 아무것도 바꾸지 않는다', async () => {
+  it('암호화를 쓸 수 없는 PC는 평문 유지 모드로 연다', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-store-ipc-'));
+    tempDirs.push(dir);
+    const raw = loadMain({ target: 'standalone', userDataDir: path.join(dir, 'userData'), encryptionAvailable: () => false });
+    await raw.ready();
+    expect(await asRenderer(raw).invoke('store-status')).toMatchObject({ mode: 'plain' });
+  });
+
+  it('개발 실행이 기본 userData를 쓰면(원칙 8) 저장소를 열지 않는다 — 읽기·쓰기 모두 거부, 아무 파일도 만들지 않는다', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-store-ipc-'));
+    tempDirs.push(dir);
+    const appData = path.join(dir, 'appData');
+    const userData = path.join(appData, 'WR-Evaluation-Unified'); // 대소문자만 다른 기본 경로
+    const raw = loadMain({ target: 'standalone', userDataDir: userData, appDataDir: appData, isPackaged: false });
+    await raw.ready();
+    const h = asRenderer(raw);
+    expect(await h.invoke('store-status')).toMatchObject({ mode: 'locked', lockedReason: 'dev_default_userdata' });
+    await expect(h.invoke('fs-load-items')).rejects.toThrow('STORE_BLOCKED:locked');
+    await expect(h.invoke('fs-save-item', [savedItem('item-1')])).rejects.toThrow('STORE_BLOCKED:locked');
+    expect(fs.existsSync(path.join(userData, 'wr-eval-data'))).toBe(false);
+  });
+
+  it('패키지된 실행은 기본 userData에서도 연다(개발 실행 보호는 패키지되지 않은 실행만)', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-store-ipc-'));
+    tempDirs.push(dir);
+    const appData = path.join(dir, 'appData');
+    const raw = loadMain({ target: 'standalone', userDataDir: path.join(appData, 'wr-evaluation-unified'), appDataDir: appData, isPackaged: true });
+    await raw.ready();
+    expect(await asRenderer(raw).invoke('store-status')).toMatchObject({ mode: 'encrypted' });
+  });
+
+  it('상태가 바뀌면 메인 창에 밀어 준다(store-status-changed) — 바뀌지 않으면 다시 보내지 않는다', async () => {
+    const h = await standalone();
+    const pushes = () => h.raw.log.filter((e) => e.type === 'webContents.send' && e.channel === 'store-status-changed');
+    await h.invoke('fs-load-items');
+    const n0 = pushes().length;
+    await h.invoke('fs-load-items');
+    expect(pushes()).toHaveLength(n0); // 같은 상태
+    const genDir = path.join(h.userDataDir, 'wr-eval-data', 'secure', 'gen-1', 'saved');
+    fs.mkdirSync(genDir, { recursive: true });
+    fs.writeFileSync(path.join(genDir, 'broken.enc'), '{ not an envelope');
+    await h.invoke('fs-load-items');
+    const last = pushes().at(-1);
+    expect(pushes()).toHaveLength(n0 + 1);
+    expect(last.args[0].unresolved).toEqual([expect.objectContaining({ kind: 'saved', id: 'broken', reason: 'enc_unreadable' })]);
+  });
+
+  it('푸는 동작·보관본 바로 지우기는 아직 연결하지 않았다(P3-24c)', async () => {
     const h = await standalone();
     expect(await h.invoke('store-resolve', [{ kind: 'saved', id: 'x', action: 'discard' }])).toEqual({ ok: false, reason: 'not_available' });
     expect(await h.invoke('store-delete-archive', [{ keys: [] }])).toEqual({ ok: false, reason: 'not_available' });
   });
 
-  it('이관 스냅샷은 옛 방식에서 일부만 내주지 않는다 — 빈 값 + blocked', async () => {
+  it('이관 스냅샷은 한 번에 전부(데이터 전체) — 읽지 못한 항목이 있으면 전체를 막는다', async () => {
     const h = await standalone();
     await h.invoke('fs-save-item', [savedItem('item-1')]);
-    expect(await h.invoke('store-migration-snapshot')).toEqual({
-      savedItems: [], indexedPatients: [], autoSave: null, customPresets: [],
-      summary: { savedItemCount: 0, indexedPatientCount: 0, hasAutosave: false },
-      blocked: true, reason: 'store_legacy', items: [],
-    });
+    expect(await h.invoke('store-migration-snapshot')).toMatchObject({ summary: { savedItemCount: 1, indexedPatientCount: 0, hasAutosave: false } });
+    const genDir = path.join(h.userDataDir, 'wr-eval-data', 'secure', 'gen-1', 'saved');
+    fs.writeFileSync(path.join(genDir, 'item-2.enc'), '{ not an envelope');
+    expect(await h.invoke('store-migration-snapshot')).toMatchObject({ blocked: true, reason: 'store_unresolved', savedItems: [] });
   });
 });
 

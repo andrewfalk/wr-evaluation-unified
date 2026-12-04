@@ -1,0 +1,219 @@
+'use strict';
+// electron/main/fs/storeRuntime.js — 독립형 저장소의 연결부(REFACTORING_ROADMAP Phase 3 P3-24b, 구간 B 계획 2절 · 3절 · 4절 · 원칙 8)
+//
+// 창을 만들기 전에(main.js의 F5 자리) prepareStandaloneStore()가 저장소를 준비하고, IPC(fs 16채널 · store 채널)는 getStoreFacade()로
+// 같은 파사드를 쓴다. 저장소 연산은 모두 동기다(F2 — 핸들러끼리 끼어들지 않는다). 이 파일만 Electron(app·safeStorage·BrowserWindow)과
+// 실제 fs·시계에 닿는다 — 규칙은 storeFacade·storeState·plainMigration에 있다.
+//   - 원칙 8 개발 실행 보호: 패키지되지 않은 실행의 userData가 기본 경로(appData\wr-evaluation-unified — 대소문자 무시)이면 저장소를
+//     열지 않는다(읽기·쓰기·이전 모두 거부 — locked(dev_default_userdata)). 환경변수로 켜지 않는다.
+//   - 재부팅 확인의 두 원천은 createBootClock()만 쓴다(os.uptime·process.hrtime을 여기서 직접 부르지 않는다, process.uptime 금지).
+//   - 열쇠가 디스크(Local State의 os_crypt.encrypted_key)에 적힌 것을 본 뒤에만 정본 전환·빈 암호화 저장소 만들기(3절 — 멈춤 ①):
+//     없으면 고정 문구 안내 창을 띄우고 기다린다(상한 15초). 넘기면 이번 실행은 평문(forcePlainThisRun).
+//   - 평문 합계가 20 MB 이상이면 이전 전에 고정 문구 안내 창(preload·IPC 없음)을 띄우고, 메인 창을 만든 뒤에 닫는다(4절 · F22).
+//   - 준비가 예외로 끝나도 창은 띄우고 locked(prepare_failed)로 연다(3절).
+const fsReal = require('fs');
+const path = require('path');
+const { getDataPaths } = require('../../paths');
+const { createAtomicFile } = require('./atomicFile');
+const { createSecureStore } = require('./secureStore');
+const { createPlainStore } = require('./plainStore');
+const { createStoreState, defaultMeta } = require('./storeState');
+const { createPlainArchive } = require('./plainArchive');
+const { createStoreFacade, openStandaloneStore } = require('./storeFacade');
+const { createBootClock } = require('./bootClock');
+
+/** 기본 userData 폴더 이름(package.json name — 설치본·개발 실행이 함께 쓰는 자리, F6) */
+const DEFAULT_USERDATA_DIRNAME = 'wr-evaluation-unified';
+const KEY_WAIT_LIMIT_MS = 15_000;
+const KEY_WAIT_POLL_MS = 500;
+const BIG_PLAIN_BYTES = 20 * 1024 * 1024;
+
+const GUIDE_TEXT = Object.freeze({
+  key_wait: '처음 실행을 준비하고 있습니다. 잠시만 기다려 주세요.',
+  big_migration: '저장된 데이터를 암호화 저장소로 옮기고 있습니다. 데이터가 많아 시간이 걸릴 수 있습니다. 창을 닫지 마세요.',
+});
+
+let current = null; // { facade, startId } — 이 프로세스의 저장소(한 곳)
+let lastSentStatus = null;
+
+/** 같은 폴더인가(대소문자 무시 · 정규화 — Windows 경로). */
+function samePath(a, b) {
+  return path.resolve(a).replace(/[\\/]+$/, '').toLowerCase() === path.resolve(b).replace(/[\\/]+$/, '').toLowerCase();
+}
+
+/** 개발 실행이 기본 userData를 쓰는가(원칙 8 — --user-data-dir로 그 경로를 줘도 같다). */
+function isDevRunOnDefaultUserData(app) {
+  if (app.isPackaged) return false;
+  return samePath(app.getPath('userData'), path.join(app.getPath('appData'), DEFAULT_USERDATA_DIRNAME));
+}
+
+/** 시작 id — 보관 폴더·기록 이름에 쓰므로 파일 이름에 쓸 수 있는 글자만(영숫자·-). */
+function makeStartId(now, pid) {
+  return `run-${String(now).replace(/[^0-9]/g, '')}-${String(pid).replace(/[^0-9]/g, '')}`;
+}
+
+/** 디스크의 Local State에 열쇠 칸이 있는가(S0 1번 — 새 데이터 폴더는 약 10초 뒤에야 적힌다). 읽지 못하면 없음. */
+function localStateKeyOnDisk(fs, userDataDir) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(userDataDir, 'Local State'), 'utf8'));
+    return typeof j?.os_crypt?.encrypted_key === 'string' && j.os_crypt.encrypted_key.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** safeStorage 왕복 시험(쓸 수 있고, 같은 글자로 돌아오는가). */
+function cryptoRoundTrip(safeStorage) {
+  try {
+    if (!safeStorage.isEncryptionAvailable()) return false;
+    const probe = 'wr-store-roundtrip';
+    return safeStorage.decryptString(safeStorage.encryptString(probe)) === probe;
+  } catch {
+    return false;
+  }
+}
+
+/** 이전이 일어날 수 있는 상태에서 옛 경로 평문의 합계 바이트(안내 창 판단용 — 읽지 못하면 0으로 센다). */
+function legacyPlainBytes(fs, dataDir) {
+  try {
+    const ptr = path.join(dataDir, 'store-pointer.json');
+    if (fs.existsSync(ptr)) {
+      const p = JSON.parse(fs.readFileSync(ptr, 'utf8'));
+      if (p?.everEncrypted) return 0; // 이미 암호화 정본 — 이전 없음
+    }
+    let total = 0;
+    const add = (file) => { try { total += fs.statSync(file).size; } catch { /* 없음 */ } };
+    for (const name of ['index.json', 'autosave.json', 'settings.json', 'custom-presets.json']) add(path.join(dataDir, name));
+    for (const sub of ['saved', 'patients']) {
+      let names = [];
+      try { names = fs.readdirSync(path.join(dataDir, sub)); } catch { /* 없음 */ }
+      for (const n of names) if (n.endsWith('.json')) add(path.join(dataDir, sub, n));
+    }
+    return total;
+  } catch {
+    return 0;
+  }
+}
+
+/** 고정 문구 안내 창(preload·IPC 없음 — 저장소에 닿지 않는다). */
+function openGuideWindow(BrowserWindow, text) {
+  const win = new BrowserWindow({
+    width: 420,
+    height: 160,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    show: true,
+    title: '준비 중',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  const html = `<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;margin:24px;line-height:1.6">${text}</body>`;
+  win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  return win;
+}
+
+/**
+ * 저장소를 준비한다(독립형만, 창을 만들기 전). 결과는 이 모듈의 한 곳(current)에 둔다.
+ * @param {{
+ *   app: object, safeStorage: object, BrowserWindow: Function,
+ *   fs?: typeof import('fs'), bootClock?: { uptimeMs: () => number, hrMs: () => number },
+ *   now?: () => number, sleep?: (ms: number) => Promise<void>, pid?: number,
+ *   isPidAlive?: (pid: number) => boolean,
+ * }} deps
+ * @returns {Promise<{ action: string, closeGuide: () => void }>}
+ */
+async function prepareStandaloneStore(deps) {
+  const { app, safeStorage, BrowserWindow } = deps;
+  const fs = deps.fs ?? fsReal;
+  const clock = deps.bootClock ?? createBootClock();
+  const now = deps.now ?? (() => Date.now());
+  const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const pid = deps.pid ?? process.pid;
+  const isPidAlive = deps.isPidAlive ?? ((p) => { try { process.kill(p, 0); return true; } catch (e) { return e?.code === 'EPERM'; } });
+  const guides = [];
+  const closeGuide = () => { for (const w of guides.splice(0)) { try { if (!w.isDestroyed()) w.close(); } catch { /* 이미 닫힘 */ } } };
+  const { dataDir } = getDataPaths(app);
+  const startId = makeStartId(now(), pid);
+  const atomic = createAtomicFile({ fs });
+  const state = createStoreState({ atomic, dataDir });
+  const locked = (reason) => {
+    current = {
+      startId,
+      facade: createStoreFacade({
+        mode: 'locked', lockedReason: reason, pointer: null, meta: defaultMeta(), state, atomic, fs,
+        now, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs, startId,
+      }),
+    };
+    lastSentStatus = null;
+    return { action: 'locked', closeGuide };
+  };
+
+  if (isDevRunOnDefaultUserData(app)) return locked('dev_default_userdata'); // 원칙 8 — 아무 파일도 읽지 않는다
+
+  try {
+    const encryptString = (text) => safeStorage.encryptString(text);
+    const decryptString = (buf) => safeStorage.decryptString(buf);
+    const openGen = (n) => createSecureStore({ atomic, genDir: state.paths.genDir(n), encryptString, decryptString });
+    const ctx = {
+      atomic, fs, state,
+      plain: createPlainStore({ atomic, dataDir }),
+      archive: createPlainArchive({ atomic, fs, dataDir }),
+      openGen, encryptString, decryptString,
+      cryptoRoundTrip: () => cryptoRoundTrip(safeStorage),
+      localStateKeyOnDisk: () => localStateKeyOnDisk(fs, app.getPath('userData')),
+      isPidAlive, pid, startId, now, uptimeMs: clock.uptimeMs, hrMs: clock.hrMs,
+    };
+    if (legacyPlainBytes(fs, dataDir) >= BIG_PLAIN_BYTES && cryptoRoundTrip(safeStorage)) guides.push(openGuideWindow(BrowserWindow, GUIDE_TEXT.big_migration));
+    let r = openStandaloneStore(ctx);
+    if (r.status === 'await_key') {
+      guides.push(openGuideWindow(BrowserWindow, GUIDE_TEXT.key_wait));
+      const until = now() + KEY_WAIT_LIMIT_MS;
+      while (r.status === 'await_key' && now() < until) {
+        await sleep(KEY_WAIT_POLL_MS);
+        r = openStandaloneStore(ctx);
+      }
+      if (r.status === 'await_key') r = openStandaloneStore({ ...ctx, forcePlainThisRun: true });
+    }
+    current = { startId, facade: r.facade };
+    lastSentStatus = null;
+    return { action: r.action, closeGuide };
+  } catch (err) {
+    console.error('[store] prepare failed:', err?.code || err?.message || 'error');
+    return locked('prepare_failed');
+  }
+}
+
+/** 지금 저장소 파사드. 준비 전이면 잠긴 것으로 거부한다(읽기도 하지 않는다). */
+function getStoreFacade() {
+  if (!current) {
+    const err = new Error('STORE_BLOCKED:locked');
+    err.code = 'STORE_BLOCKED';
+    throw err;
+  }
+  return current.facade;
+}
+
+/** 화면에 내주는 상태 값(storeFacade.status() + 아직 없는 칸). */
+function storeStatus() {
+  return { ...getStoreFacade().status(), discarded: [] };
+}
+
+/** 상태가 바뀌었으면 메인 창에 밀어 준다(store-status-changed). */
+function notifyStatusIfChanged(getMainWindow) {
+  if (!current) return;
+  const status = storeStatus();
+  const text = JSON.stringify(status);
+  if (text === lastSentStatus) return;
+  lastSentStatus = text;
+  const win = getMainWindow?.();
+  if (win && !win.isDestroyed()) win.webContents.send('store-status-changed', status);
+}
+
+/** 시험용 — 모듈의 한 곳을 비운다. */
+function resetStoreRuntimeForTests() { current = null; lastSentStatus = null; }
+
+module.exports = {
+  prepareStandaloneStore, getStoreFacade, storeStatus, notifyStatusIfChanged, resetStoreRuntimeForTests,
+  isDevRunOnDefaultUserData, makeStartId, localStateKeyOnDisk, cryptoRoundTrip, legacyPlainBytes,
+  KEY_WAIT_LIMIT_MS, BIG_PLAIN_BYTES, GUIDE_TEXT, DEFAULT_USERDATA_DIRNAME,
+};

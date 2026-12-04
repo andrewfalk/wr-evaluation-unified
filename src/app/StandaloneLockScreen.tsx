@@ -25,6 +25,10 @@ export function lockReasonText(reason: string | null): string {
       return '데이터를 암호화 저장소로 옮기다 멈췄고, 옮기던 사본을 정리하지 못했습니다.';
     case 'switch_incomplete':
       return '데이터를 바꾸는 도중 문제가 생겼습니다. 프로그램을 다시 시작해 주세요.';
+    case 'prepare_failed':
+      return '저장소를 준비하지 못했습니다. 프로그램을 다시 시작해 주세요.';
+    case 'dev_default_userdata':
+      return '개발 실행이 설치본의 데이터 폴더를 쓰고 있어 저장소를 열지 않았습니다. 다른 데이터 폴더(--user-data-dir)로 실행해 주세요.';
     default:
       return '저장소를 열지 못했습니다.';
   }
