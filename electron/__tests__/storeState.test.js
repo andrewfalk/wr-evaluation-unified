@@ -8,7 +8,7 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 const {
-  createStoreState, decideStart, classifyGens, observeReboot, durabilityRecord, defaultPointer, defaultMeta, validatePointer, REBOOT_MARGIN_MS,
+  createStoreState, decideStart, classifyGens, observeReboot, durabilityRecord, defaultPointer, defaultMeta, validatePointer,
 } = require('../main/fs/storeState.js');
 const { createAtomicFile } = require('../main/fs/atomicFile.js');
 const { createFaultFs } = require('../../scripts/lib/faultFs.cjs');
@@ -145,45 +145,45 @@ describe('세대 분류(1절)', () => {
   });
 });
 
-describe('재부팅 확인(원칙 4 — 멈춤 ① 사용자 결정)', () => {
+describe('재부팅 확인(원칙 4 — 멈춤 ① 사용자 결정 · 2026-12-04 "시계에 기대지 않게 강화")', () => {
   const H = 3_600_000;
   const W = Date.UTC(2026, 11, 3, 9, 0, 0);
   const rec0 = durabilityRecord({ now: W, uptimeMs: 10 * H }); // 쓴 순간: 부팅 뒤 10시간
 
-  it('가동 시간이 적어 둔 값보다 작으면 그 시작만으로 확실', () => {
-    expect(observeReboot(rec0, { now: W + H, uptimeMs: 5 * 60_000, startId: 's1' }).confirmed).toBe(true);
+  it('기록은 쓴 시각(하루 조건용)과 기준 가동 시간뿐이다', () => {
+    expect(rec0).toEqual({ wallAt: W, uptimeAt: 10 * H, confirmed: false });
   });
-  it('부팅 시각이 쓴 시각보다 뒤인 것을 서로 다른 두 시작에서 봐야 인정한다', () => {
-    const r1 = observeReboot(rec0, { now: W + 20 * H, uptimeMs: 11 * H, startId: 's1' }); // 부팅 = W+9h > W
-    expect(r1).toMatchObject({ confirmed: false, candidates: ['s1'] });
-    expect(observeReboot(r1, { now: W + 21 * H, uptimeMs: 12 * H, startId: 's1' }).confirmed).toBe(false); // 같은 시작은 한 번
-    expect(observeReboot(r1, { now: W + 21 * H, uptimeMs: 12 * H, startId: 's2' }).confirmed).toBe(true);
+  it('가동 시간이 기준보다 줄면 그 한 번의 시작으로 확인된다', () => {
+    expect(observeReboot(rec0, { now: W + H, uptimeMs: 5 * 60_000 })).toEqual({ wallAt: W, uptimeAt: 10 * H, confirmed: true });
   });
-  it('시계가 뒤로 갔으면 보류(아무것도 바꾸지 않는다)', () => {
-    const r1 = observeReboot(rec0, { now: W + 20 * H, uptimeMs: 11 * H, startId: 's1' });
-    expect(observeReboot(r1, { now: W - H, uptimeMs: 30 * H, startId: 's2' })).toEqual(r1);
-  });
-  it('시계가 앞으로 튄 한 번의 관찰은 이어 붙이지 않는다(그 뒤 재부팅 없음이 보이면 후보를 비운다)', () => {
-    // 재부팅 없이 시계만 +2일 튄 시작 → 후보
-    const r1 = observeReboot(rec0, { now: W + 48 * H + 5 * 60_000, uptimeMs: 10 * H + 5 * 60_000, startId: 's1' });
-    expect(r1.candidates).toEqual(['s1']);
-    // 시계가 바로잡힌 다음 시작(재부팅 없음) → 부팅 시각이 쓴 시각보다 앞 → 후보 비움
-    const r2 = observeReboot(r1, { now: W + 2 * H, uptimeMs: 12 * H, startId: 's2' });
-    expect(r2).toMatchObject({ candidates: [], confirmed: false });
-  });
-  it('빠른 시작·최대 절전(가동 시간이 이어짐)은 재부팅으로 세지 않는다', () => {
+  it('시계를 크게 앞으로 옮긴 뒤 재부팅 없이 여러 번 시작해도 확인되지 않는다', () => {
     let r = rec0;
-    for (let i = 1; i <= 5; i += 1) r = observeReboot(r, { now: W + i * 24 * H, uptimeMs: 10 * H + i * 24 * H, startId: `s${i}` });
+    for (let i = 1; i <= 5; i += 1) r = observeReboot(r, { now: W + 30 * 24 * H + i * 60_000, uptimeMs: 10 * H + i * 60_000, startId: `s${i}` }); // 서로 다른 시작
     expect(r.confirmed).toBe(false);
   });
-  it('여유(5초) 안의 차이는 후보가 아니다', () => {
-    expect(observeReboot(rec0, { now: W + REBOOT_MARGIN_MS, uptimeMs: 0 + 1, startId: 's1' }).confirmed).toBe(true); // 가동 시간 감소는 확실
-    const r = durabilityRecord({ now: W, uptimeMs: 1000 });
-    expect(observeReboot(r, { now: W + 10 * H, uptimeMs: 10 * H - 3000, startId: 's1' }).candidates).toEqual([]);
+  it('가동 시간이 줄지 않으면 기준을 지금 가동 시간으로 올린다(같은 부팅일 수 있다)', () => {
+    expect(observeReboot(rec0, { now: W + 2 * H, uptimeMs: 12 * H })).toEqual({ wallAt: W, uptimeAt: 12 * H, confirmed: false });
+    expect(observeReboot(rec0, { now: W, uptimeMs: 10 * H })).toEqual(rec0); // 같으면 그대로(쓰지 않는다)
   });
-  it('한 번 확인되면 그대로', () => {
-    const c = observeReboot(rec0, { now: W + H, uptimeMs: 1000, startId: 's1' });
-    expect(observeReboot(c, { now: W - 100 * H, uptimeMs: 999 * H, startId: 's2' }).confirmed).toBe(true);
+  it('기준이 올라간 뒤에는 그보다 작은 가동 시간의 시작에서 확인된다', () => {
+    const r1 = observeReboot(rec0, { now: W + 30 * H, uptimeMs: 40 * H }); // 재부팅 없이 오래 켜 둠 → 기준 40시간
+    expect(observeReboot(r1, { now: W + 50 * H, uptimeMs: 30 * H }).confirmed).toBe(true); // 그 뒤 재부팅(30시간째 켬)
+    expect(observeReboot(r1, { now: W + 50 * H, uptimeMs: 41 * H }).confirmed).toBe(false);
+  });
+  it('가동 시간이 이어지는 시작(빠른 시작·최대 절전 포함)은 확인되지 않는다', () => {
+    let r = rec0;
+    for (let i = 1; i <= 5; i += 1) r = observeReboot(r, { now: W + i * 24 * H, uptimeMs: 10 * H + i * 24 * H });
+    expect(r.confirmed).toBe(false);
+  });
+  it('시계가 뒤로 가도 가동 시간만 본다', () => {
+    expect(observeReboot(rec0, { now: W - 100 * H, uptimeMs: 1000 }).confirmed).toBe(true);
+    expect(observeReboot(rec0, { now: W - 100 * H, uptimeMs: 11 * H }).confirmed).toBe(false);
+  });
+  it('한 번 확인되면 그대로 · 옛 기록의 후보 칸은 무시한다', () => {
+    const c = observeReboot(rec0, { now: W + H, uptimeMs: 1000 });
+    expect(observeReboot(c, { now: W - 100 * H, uptimeMs: 999 * H }).confirmed).toBe(true);
+    const old = { wallAt: W, uptimeAt: 10 * H, candidates: ['s1'], confirmed: false };
+    expect(observeReboot(old, { now: W + 30 * 24 * H, uptimeMs: 11 * H })).toEqual({ wallAt: W, uptimeAt: 11 * H, confirmed: false });
   });
 });
 
@@ -213,5 +213,25 @@ describe('상태 파일의 남은 임시 파일 복구(시작 때)', () => {
     expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-2', 'ACTIVE'))).toBe(false);
     expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-2', 'saved', 'a.enc.1-5-ee.tmp'))).toBe(true);
     expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-2', 'index.enc.1-6-ff.tmp'))).toBe(true);
+  });
+});
+
+describe('상태 파일의 남은 임시 파일 — 최종 파일이 깨졌을 때(계획 세션 확인 R6)', () => {
+  const { recoverStateTemps } = require('../main/fs/storeState.js');
+  it('최종 파일을 읽지 못하거나 모양이 틀리면 온전한 임시 파일을 지우지 않는다(승격도 하지 않는다)', () => {
+    const dataDir = path.join(tmp, 'd');
+    const atomic = createAtomicFile();
+    const state = createStoreState({ atomic, dataDir });
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'store-meta.json'), '{ broken');
+    fs.writeFileSync(path.join(dataDir, 'store-meta.json.1-1-aa.tmp'), '{"v":1,"new":true}');
+    fs.writeFileSync(path.join(dataDir, 'store-pointer.json'), '[1,2]'); // JSON이지만 객체가 아님
+    fs.writeFileSync(path.join(dataDir, 'store-pointer.json.1-2-bb.tmp'), '{"v":1}');
+    const r = recoverStateTemps({ atomic, fs, state });
+    expect(r.discarded).toEqual([]);
+    expect(r.recovered).toEqual([]);
+    expect(fs.readFileSync(path.join(dataDir, 'store-meta.json.1-1-aa.tmp'), 'utf8')).toBe('{"v":1,"new":true}');
+    expect(fs.readFileSync(path.join(dataDir, 'store-meta.json'), 'utf8')).toBe('{ broken');
+    expect(fs.existsSync(path.join(dataDir, 'store-pointer.json.1-2-bb.tmp'))).toBe(true);
   });
 });

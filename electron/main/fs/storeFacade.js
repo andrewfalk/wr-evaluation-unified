@@ -17,6 +17,8 @@ const { mergeUnresolved, itemKey } = require('./plainMigration');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH_FILE = 'BATCH.json';
+/** 지연 삭제 묶음 기록의 항목 이유 — 이 밖의 값은 손대지 않는다 */
+const KNOWN_WHY = new Set(['replaced', 'user_deleted', 'cleared']);
 const isContainer = (v) => v !== null && typeof v === 'object';
 
 function blocked(code) {
@@ -243,12 +245,17 @@ function createStoreFacade(opts) {
       const recKey = `pending/${scope()}/${name}`;
       let rec = meta.durability[recKey];
       if (!rec) {
-        rec = { wallAt: batch.movedAt, uptimeAt: batch.uptimeAt, candidates: [], confirmed: false };
+        rec = { wallAt: batch.movedAt, uptimeAt: batch.uptimeAt, confirmed: false };
         persistMeta({ ...meta, durability: { ...meta.durability, [recKey]: rec } });
       }
       let remaining = 0;
       for (const it of batch.items) {
-        const fileRel = backend.relPathOf(it.kind, it.id ?? undefined);
+        // 묶음 기록의 이유가 아는 값이 아니면(또는 교체인데 새 사본이 적혀 있지 않으면) 지우지도 되살리지도 않는다
+        if (!it || !KNOWN_WHY.has(it.why) || (it.why === 'replaced' && typeof it.replacedBy !== 'string')) {
+          remaining += 1; out.kept.push({ batch: name, reason: 'batch_unknown_why' }); continue;
+        }
+        let fileRel;
+        try { fileRel = backend.relPathOf(it.kind, it.id ?? undefined); } catch { remaining += 1; out.kept.push({ batch: name, reason: 'batch_unknown_why' }); continue; }
         const pendingFile = path.join(dir, fileRel);
         let exists;
         try { exists = atomic.existsStrict(pendingFile); } catch { remaining += 1; out.kept.push({ batch: name, reason: 'pending_unreadable' }); continue; }
@@ -320,10 +327,15 @@ function createStoreFacade(opts) {
     if (mr.state !== 'ok') { out.kept.push({ key: '*', reason: mr.state === 'absent' ? 'no_archive' : 'manifest_unreadable' }); return out; }
     const t = now();
     const unresolvedKeys = new Set(meta.unresolved.map((u) => itemKey(u.kind, u.id)));
+    // 근거 사본의 조건(6절 3번): 쓴 지 하루 — 자동·바로 지우기 공통. 재부팅 확인은 자동만(바로 지우기는 사용자가 확인한 것).
+    // 기록이 없으면 지금부터 센다(그때는 지우지 않는다)
+    const started = {};
     const durable = (key) => {
-      if (manual) return true;
-      const r = meta.durability[sk(key)];
-      return !!(r && r.confirmed && t >= r.wallAt && t - r.wallAt >= DAY_MS);
+      const k = sk(key);
+      const r = meta.durability[k];
+      if (!r) { started[k] = durabilityRecord({ now: t, uptimeMs: uptimeMs() }); return false; }
+      const dayOk = t >= r.wallAt && t - r.wallAt >= DAY_MS;
+      return manual ? dayOk : !!(r.confirmed && dayOk);
     };
     const evidenceFor = (entry) => {
       const key = itemKey(entry.kind, entry.id);
@@ -345,7 +357,11 @@ function createStoreFacade(opts) {
       manifest: mr.manifest, archive: meta.archive, now: t, locked: false, unresolvedKeys, manual,
       autoDisabled: !manual && !!meta.archive.autoDisabled, evidenceFor,
     });
-    persistMeta({ ...meta, archive: { ...meta.archive, lastSeenAt: d.archive.lastSeenAt, dueObservedAt: d.archive.dueObservedAt } });
+    persistMeta({
+      ...meta,
+      archive: { ...meta.archive, lastSeenAt: d.archive.lastSeenAt, dueObservedAt: d.archive.dueObservedAt },
+      durability: { ...meta.durability, ...started },
+    });
     out.due = d.due;
     out.kept = d.kept;
     if (!d.due) return out;
@@ -773,7 +789,13 @@ function createStoreFacade(opts) {
           continue;
         }
         if (!durable) { out.kept.push({ gen: n, reason: 'current_not_durable' }); continue; }
-        fs.rmSync(state.paths.genDir(n), { recursive: true, force: true });
+        try {
+          fs.rmSync(state.paths.genDir(n), { recursive: true, force: true });
+        } catch (err) {
+          // 지우다 실패해도 시작을 끊지 않는다 — 내려놓은 채 두고 다음 시작에 다시 한다
+          out.kept.push({ gen: n, reason: `delete_failed:${err?.code || 'EIO'}` });
+          continue;
+        }
         next = { ...next, retired: next.retired.filter((x) => x !== n) };
         out.deleted.push(n);
       }
@@ -816,11 +838,12 @@ function createStoreFacade(opts) {
     reloadPending = true;
     const t = now();
     // 가져오기로 바꾼 뒤의 보관본은 자동 삭제에서 뺀다(해석 ④) — 포인터를 쓰기 전에 남긴다(전환 직후 끊겨도 잃지 않게.
-    // 전환이 일어나지 않아도 더 지우지 않는 쪽으로만 틀린다)
+    // 전환이 일어나지 않아도 더 지우지 않는 쪽으로만 틀린다). 그 세대의 재부팅 기록은 포인터가 그 세대를 가리키게 된 때부터 새로
+    // 센다(되돌리기로 옛 세대로 돌아가도 옛 확인을 쓰지 않는다)
     persistMeta({
       ...meta,
       archive: { ...meta.archive, autoDisabled: true },
-      durability: { ...meta.durability, [`gen-${gen}`]: meta.durability[`gen-${gen}`] ?? durabilityRecord({ now: t, uptimeMs: uptimeMs() }) },
+      durability: { ...meta.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) },
     });
     try {
       persistPointer({
@@ -970,6 +993,9 @@ function openStandaloneStore(ctx) {
       // 목록이 있음 등)은 잠근다
       const d0 = decideStart({ pointerRead, gensRead, archiveExists, cryptoOk: true, keyCheck: { state: 'ok' } });
       if (d0.action !== 'migrate') return lockedFacade(d0.action === 'locked' ? d0.reason : 'crypto_unavailable', meta);
+      // 세대 폴더가 하나라도 있으면(만들다 만 gen-1 포함) 평문으로 열지 않는다 — 대조·정리 없이 평문을 바꾸면 다음 시작이 이어 갈 수
+      // 없다. 다음 시작이 열쇠가 디스크에 적힌 뒤 정상 길(4절 1단계의 대조)로 이어 간다
+      if (gensRead.gens.length > 0) return lockedFacade('crypto_unavailable', meta);
       return plainThisRun(pointerRead.state === 'ok' ? pointerRead.pointer : null, meta);
     }
 
@@ -1070,7 +1096,7 @@ function chooseGeneration({ state, gen, now, uptimeMs }) {
     : { ...m0.archive, autoDisabled: true, archivedAt: m0.archive.archivedAt === null ? null : t, dueObservedAt: [], lastSeenAt: null };
   state.writeMeta({
     ...m0, archive,
-    durability: { ...m0.durability, [`gen-${gen}`]: m0.durability[`gen-${gen}`] ?? durabilityRecord({ now: t, uptimeMs: uptimeMs() }) },
+    durability: { ...m0.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs() }) }, // 가리키게 된 때부터 새로
   });
   const base = pointer ?? defaultPointer({ mode: 'encrypted', phase: 'done', everEncrypted: true, gen, fileStoreInitialized: 'unknown', presetsInitialized: 'unknown' });
   const prevGen = others[0] ?? null;

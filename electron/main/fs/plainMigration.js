@@ -191,7 +191,10 @@ function migratePlainToEncrypted(ctx) {
     }
   }
 
-  const meta = { ...ctx.meta, verified: { ...ctx.meta.verified } };
+  // 앞선 시도가 남긴 대조 해시·gen-1 항목 기록은 물려받지 않는다(정본 전환 전에는 그 값에 기대는 것이 없다 — 이번 시도가 모든
+  // 원본을 다시 대조해 채운다. 물려받으면 이번에 읽지 못해 복사하지 않은 원본이 "대조됨"으로 보관될 수 있다)
+  const durability = Object.fromEntries(Object.entries(ctx.meta.durability ?? {}).filter(([k]) => !k.startsWith('gen-1:') && k !== 'gen-1'));
+  const meta = { ...ctx.meta, verified: {}, durability };
   try {
     if (partial) {
       // 정본이 된 적이 없는 gen-1의 끊긴 쓰기 — 통째로 지워도 되는 사본이므로(해석 ①) 남은 임시 파일만 치우고 이어 쓴다
@@ -336,6 +339,14 @@ function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, 
       reread.push(src.rel);
     }
     if (meta.verified[key] !== src.sha256) { strays.push({ kind: src.kind, id: src.id, reason: 'stray_plain' }); continue; }
+    // 보관 직전: 대응하는 암호화본이 지금 세대에 있고 글자가 원본과 같은지 본다(4절 4단계 "대조된 암호화본이 있다") — 대조 해시만
+    // 믿고 옮기지 않는다. 읽지 못하면 다음 시작에 다시 보고, 없거나 다르면 그 자리에 둔 채 미해결
+    const enc = gen ? gen.read(src.kind, src.id ?? undefined) : { state: 'absent' };
+    if (enc.state === 'unreadable') { retry.push({ kind: src.kind, id: src.id, reason: 'source_unreadable', detail: 'archive_check' }); continue; }
+    if (enc.state !== 'ok' || enc.text !== src.text) {
+      strays.push({ kind: src.kind, id: src.id, reason: 'stray_plain', detail: enc.state === 'ok' ? 'encrypted_differs' : 'no_encrypted_copy' });
+      continue;
+    }
     const r = tryArchive({ srcRel: src.rel, kind: src.kind, id: src.id, expectedSha: src.sha256 });
     if (!r) continue;
     manifest = r.manifest;

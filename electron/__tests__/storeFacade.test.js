@@ -421,9 +421,13 @@ describe('보관한 평문 원본의 삭제', () => {
     expect(r.kept).toEqual(expect.arrayContaining([{ key: `plain-archive/run-${T0}/settings.json`, reason: 'archive_changed' }]));
   });
 
-  it('바로 지우기(사용자 확인)는 14일·재부팅 확인을 보지 않지만 항목별 근거는 본다', () => {
+  it('바로 지우기(사용자 확인)는 14일·재부팅 확인을 보지 않지만 근거 사본의 "쓴 지 하루"와 항목별 근거는 본다(6절 3번)', () => {
     const { env } = openStore('encrypted');
     fs.unlinkSync(env.openGen(1).pathOf('settings'));
+    const r0 = open().archiveMaintenance({ archive: env.archive, manual: true });
+    expect(r0.deleted).toEqual([]);
+    expect(new Set(r0.kept.map((k) => k.reason))).toEqual(new Set(['not_durable_yet', 'no_evidence']));
+    advance(DAY); // 재부팅 없음
     const r = open().archiveMaintenance({ archive: env.archive, manual: true });
     expect(r.deleted).toHaveLength(8);
     expect(r.kept).toEqual([{ key: `plain-archive/run-${T0}/settings.json`, reason: 'no_evidence' }]);
@@ -624,8 +628,10 @@ describe('세대 준비·전환·되돌리기·정리', () => {
     f.gens.settingsResynced(); f.gens.confirmReloaded();
     f.gens.apply(f.gens.prepare(entries), { discardPrevious: true });
     fs.writeFileSync(env.openGen(3).pathOf('settings'), 'garbage');
-    boot(envOf());
+    advance(H, { reboot: true }); // 재부팅은 확인된다 — 남는 이유는 온전하지 않음뿐이다
+    const g = boot(envOf()).facade;
     expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(true);
+    expect(g.meta.durability['gen-3'].confirmed).toBe(true);
   });
 
   it('포인터가 옛 값으로 돌아간 상태(ACTIVE가 있는데 가리키지 않는 세대)는 두 세대를 모두 남기고 잠근다', () => {
@@ -974,6 +980,7 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
   it('보관본 삭제: 그 종류 전체가 미해결이면 그 종류의 보관본을 지우지 않는다', () => {
     const { env, f } = openStore('encrypted');
     f._addUnresolved([{ kind: 'saved', id: null, reason: 'enc_unreadable', detail: 'list:EIO' }]);
+    advance(DAY); // 바로 지우기도 근거 사본의 하루는 본다
     const r = f.archiveMaintenance({ archive: env.archive, manual: true });
     expect(r.deleted.filter((k) => k.includes('/saved/'))).toEqual([]);
     expect(r.deleted).toHaveLength(7);
@@ -1013,6 +1020,7 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
 
   it('보관: 보관본을 지운 뒤 같은 경로에 평문이 다시 생겨도 지움 기록을 덮지 않고 미해결', () => {
     const { env, f } = openStore('encrypted');
+    advance(DAY);
     f.archiveMaintenance({ archive: env.archive, manual: true });
     const key = `plain-archive/run-${T0}/settings.json`;
     expect(env.archive.readManifest().manifest.items[key].deletedAt).toBeTruthy();
@@ -1116,6 +1124,8 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
     fs.writeFileSync(env.state.paths.pointer, old); // 포인터가 옛 값으로
     expect(boot(envOf()).facade.status().lockedReason).toBe('store_ambiguous');
     const e = envOf();
+    const m = e.state.readMeta().meta; // 고를 세대에 옛 "확인됨" 기록이 있어도 물려받지 않는다(가리키게 된 때부터 새로)
+    e.state.writeMeta({ ...m, durability: { ...m.durability, 'gen-2': { wallAt: T0, uptimeAt: 1, confirmed: true } } });
     expect(() => chooseGeneration({ atomic: e.atomic, state: e.state, gen: 3, now: e.now, uptimeMs: e.uptimeMs })).toThrow('STORE_BLOCKED:not_candidate');
     expect(chooseGeneration({ atomic: e.atomic, state: e.state, gen: 2, now: e.now, uptimeMs: e.uptimeMs })).toEqual({ gen: 2, prevGen: 1 });
     const g = boot(envOf()).facade;
@@ -1123,6 +1133,7 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
     expect(g.pointer).toMatchObject({ gen: 2, prevGen: 1, retired: [], pendingSettingsResync: true });
     expect(g.gate).toBe('closed');
     expect(g.meta.archive.autoDisabled).toBe(true);
+    expect(g.meta.durability['gen-2'].confirmed).toBe(false);
     expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1')) && fs.existsSync(path.join(dataDir, 'secure', 'gen-2'))).toBe(true);
   });
 
@@ -1195,6 +1206,78 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
       for (const t of Object.keys(tree(dataDir)).filter((k) => k.endsWith('.tmp'))) expect(reported.has(t.replace(/^secure\/gen-1\//, '')), `${label} ${t}`).toBe(true);
     }
   }, 120_000);
+});
+
+// ── 계획 세션 확인(R3 · R4 · R6) ───────────────────────────────────────────
+describe('계획 세션 확인 — 세대 기록 · 하루 조건 · 작은 방어', () => {
+  const entries = [{ kind: 'saved', id: 'imp-1', text: JSON.stringify(item('imp-1')) }, { kind: 'settings', text: '{"theme":"imported"}' }];
+  const ready = (f) => { f.gens.settingsResynced(); f.gens.confirmReloaded(); };
+
+  it('세대를 바꿀 때마다 그 세대의 재부팅 기록을 새로 시작한다 — 되돌린 직후(재부팅 전)에는 내려놓은 세대를 지우지 않는다', () => {
+    let { f } = openStore('encrypted');
+    f.gens.apply(f.gens.prepare(entries)); ready(f); // gen 2 · 직전 1
+    f.gens.revert(); ready(f); // gen 1 · 직전 2
+    advance(H, { reboot: true });
+    f = boot(envOf()).facade; // gen-1 기록 확인됨
+    expect(f.meta.durability['gen-1'].confirmed).toBe(true);
+    f.gens.apply(f.gens.prepare(entries), { discardPrevious: true }); ready(f); // gen 3 · 직전 1 · 내려놓음 [2]
+    f.gens.revert(); ready(f); // gen 1 · 직전 3 · 내려놓음 [2]
+    expect(f.meta.durability['gen-1'].confirmed).toBe(false); // 가리키게 된 때부터 새로 센다
+    advance(60_000); // 재부팅 없음
+    const g = boot(envOf()).facade;
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-2'))).toBe(true);
+    expect(g.pointer.retired).toEqual([2]);
+  });
+
+  it('지연 삭제함: 사용자 지움·자동저장 비우기 묶음도 옮긴 지 하루가 지나야 비운다(재부팅이 확인돼도)', () => {
+    const { f } = openStore('encrypted');
+    f.deleteItem('item-1');
+    f.clearAutosave();
+    advance(2 * H, { reboot: true });
+    const r = boot(envOf()).facade.maintainPending();
+    expect(r.purged).toEqual([]);
+    expect(new Set(r.kept.map((k) => k.reason))).toEqual(new Set(['too_recent']));
+    advance(DAY);
+    expect(boot(envOf()).facade.maintainPending().purged.sort()).toEqual(['autosave', 'saved/item-1']);
+  });
+
+  it('내려놓은 세대를 지우다 실패하면 그 세대만 남기고(내려놓은 채) 시작은 끝난다', () => {
+    const { f } = openStore('encrypted');
+    f.gens.apply(f.gens.prepare(entries)); ready(f);
+    f.gens.apply(f.gens.prepare(entries), { discardPrevious: true }); ready(f);
+    advance(H, { reboot: true });
+    const ff = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, p) => op === 'rmSync' && p === 'secure/gen-1', code: 'EBUSY' } });
+    const r = boot(envOf({ fs: ff.fs }));
+    expect(r.facade.mode).toBe('encrypted');
+    expect(r.facade.pointer.retired).toEqual([1]);
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(true);
+  });
+
+  it('보관 목록의 키가 보관 폴더 밖을 가리키거나 형식이 틀리면 목록 전체를 읽지 못함으로 다룬다', () => {
+    const { env } = openStore('encrypted');
+    const m = env.archive.readManifest().manifest;
+    const [k0] = Object.keys(m.items);
+    for (const bad of ['plain-archive/../saved/item-1.json', 'saved/item-1.json', 'plain-archive/run-x/../../x.json', 'plain-archive\\run-x\\x.json', '/plain-archive/x.json', 'plain-archive/']) {
+      fs.writeFileSync(env.archive.manifestPath, JSON.stringify({ v: 1, items: { ...m.items, [bad]: m.items[k0] } }));
+      expect(env.archive.readManifest(), bad).toEqual({ state: 'unreadable', reason: 'shape' });
+    }
+  });
+
+  it('묶음 기록의 항목 이유가 아는 값이 아니면 지우지도 되살리지도 않는다', () => {
+    const { f } = openStore('encrypted');
+    f.deleteItem('item-1');
+    const root = path.join(dataDir, 'secure', 'gen-1', 'pending-delete');
+    const [b] = fs.readdirSync(root);
+    const bp = path.join(root, b, 'BATCH.json');
+    const batch = JSON.parse(fs.readFileSync(bp, 'utf8'));
+    batch.items[0].why = 'something_else';
+    fs.writeFileSync(bp, JSON.stringify(batch));
+    advance(2 * DAY, { reboot: true });
+    const r = boot(envOf()).facade.maintainPending();
+    expect(r).toMatchObject({ purged: [], restored: [] });
+    expect(r.kept).toEqual([{ batch: b, reason: 'batch_unknown_why' }]);
+    expect(fs.existsSync(path.join(root, b, 'saved', 'item-1.enc'))).toBe(true);
+  });
 });
 
 describe('이관 스냅샷(10절)', () => {

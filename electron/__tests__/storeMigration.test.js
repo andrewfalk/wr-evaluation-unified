@@ -10,6 +10,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { openStandaloneStore } = require('../main/fs/storeFacade.js');
 const { collectPlainSources } = require('../main/fs/plainMigration.js');
+const { defaultPointer } = require('../main/fs/storeState.js');
 const { makeStoreEnv, writeLegacyFixture, tree, decryptGen, ageLeftoverLocks, yieldToWorker } = require('../../scripts/lib/storeFixture.cjs');
 const { createFaultFs, enumerateFaults } = require('../../scripts/lib/faultFs.cjs');
 
@@ -202,6 +203,65 @@ describe('첫 실행 이전', () => {
     env.openGen(1).writeText('saved', 'item-9', JSON.stringify({ id: 'item-9' }, null, 2)); // 앞선 다시 읽기가 쓰고 끊김
     const r = boot(env, { startId: 'run-B' });
     expect(r.facade.status().unresolved).toEqual([]);
+    expect(legacyRels()).toEqual([]);
+  });
+
+  // ── 계획 세션 확인(R1 · R2 · R4) ──
+  it('새 이전 시도는 앞선 시도가 남긴 대조 해시를 물려받지 않는다 — 그때만 읽지 못한 원본은 다음 시작에 다시 읽어 들인다', () => {
+    writeLegacyFixture(dataDir);
+    // 시도 1: 첫 확인 때는 열쇠가 디스크에 있고, 정본 전환 직전 확인에서는 없다 → 평문으로(대조 해시는 메타에 남는다)
+    let calls = 0;
+    const r1 = boot(makeStoreEnv({ dataDir }), { localStateKeyOnDisk: () => (calls += 1) <= 1 });
+    expect(r1.action).toBe('plain_this_run');
+    expect(fs.existsSync(path.join(dataDir, 'secure', 'gen-1'))).toBe(false);
+    // 시도 2: item-1을 이번에만 읽지 못한다
+    const ff = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, p) => op === 'readFileSync' && p === 'saved/item-1.json', code: 'EIO' } });
+    const r2 = boot(makeStoreEnv({ dataDir, fs: ff.fs }), { startId: 'run-B' });
+    expect(r2.facade.mode).toBe('encrypted');
+    expect(r2.facade.meta.verified['saved/item-1']).toBeUndefined();
+    // 시도 3: 다시 읽힌다 → 다시 읽어 들이고 보관한다
+    const r3 = boot(makeStoreEnv({ dataDir }), { startId: 'run-C' });
+    expect(r3.facade.loadItems().map((i) => i.id).sort()).toEqual(['item-1', 'item-2']);
+    expect(r3.facade.status().unresolved).toEqual([]);
+  });
+
+  it('보관 직전에 대응하는 암호화본이 있고 글자가 같은지 본다 — 없으면 옮기지 않고 미해결', () => {
+    writeLegacyFixture(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    boot(env);
+    // 대조 해시는 있는데 암호화본이 없는 원본(보관되지 않은 것처럼 되돌리고 암호화본을 없앤다)
+    const m = env.archive.readManifest().manifest;
+    const key = Object.keys(m.items).find((k) => k.endsWith('/saved/item-1.json'));
+    fs.renameSync(path.join(dataDir, ...key.split('/')), path.join(dataDir, 'saved', 'item-1.json'));
+    delete m.items[key];
+    env.archive.writeManifest(m);
+    fs.unlinkSync(env.openGen(1).pathOf('saved', 'item-1'));
+    const r = boot(makeStoreEnv({ dataDir }), { startId: 'run-B' });
+    expect(fs.existsSync(path.join(dataDir, 'saved', 'item-1.json'))).toBe(true);
+    expect(r.facade.status().unresolved).toEqual([expect.objectContaining({ kind: 'saved', id: 'item-1', reason: 'stray_plain' })]);
+  });
+
+  it('만들다 만 gen-1(정본 전환 전)이 남아 있으면 이번 실행을 평문으로 열지 않는다', () => {
+    writeLegacyFixture(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    env.state.writePointer(defaultPointer({ mode: 'encrypted', phase: 'migrating' }));
+    env.openGen(1).writeText('saved', 'item-1', fs.readFileSync(path.join(dataDir, 'saved', 'item-1.json'), 'utf8'));
+    expect(boot(env, { forcePlainThisRun: true }).facade.mode).toBe('locked');
+    fs.rmSync(path.join(dataDir, 'secure', 'gen-1'), { recursive: true });
+    fs.mkdirSync(path.join(dataDir, 'secure', 'gen-1'), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'secure', 'gen-1', 'ACTIVE'), '{"gen":1}'); // .enc 없이 ACTIVE만
+    expect(boot(env, { forcePlainThisRun: true }).facade.mode).toBe('locked');
+  });
+
+  it('보관 중 읽기가 아닌 입출력 오류(옮기기 실패)는 그 항목만 그 자리에 두고 미해결 — 시작은 끝나고 다음 시작에 보관한다', () => {
+    writeLegacyFixture(dataDir);
+    const ff = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, p) => op === 'renameSync' && p === 'settings.json', code: 'EIO' } });
+    const r = boot(makeStoreEnv({ dataDir, fs: ff.fs }));
+    expect(r.facade.mode).toBe('encrypted');
+    expect(r.facade.status().unresolved).toEqual([expect.objectContaining({ kind: 'settings', reason: 'source_unreadable', detail: 'archive:EIO' })]);
+    expect(fs.existsSync(path.join(dataDir, 'settings.json'))).toBe(true);
+    const r2 = boot(makeStoreEnv({ dataDir }), { startId: 'run-B' });
+    expect(r2.facade.status().unresolved).toEqual([]);
     expect(legacyRels()).toEqual([]);
   });
 

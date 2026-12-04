@@ -25,8 +25,6 @@ const MODES = Object.freeze(['encrypted', 'plain']);
 const PHASES = Object.freeze(['migrating', 'committed', 'done']);
 const TRI = Object.freeze([true, false, 'unknown']);
 
-/** 재부팅 판정의 여유(가동 시간의 초 단위 반올림·시계 잔떨림) */
-const REBOOT_MARGIN_MS = 5000;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isGenNo = (v) => Number.isInteger(v) && v >= 1;
@@ -202,19 +200,25 @@ function createStoreState({ atomic, dataDir }) {
   return { paths, readPointer, writePointer, readMeta, writeMeta, writeActive, writePrepared, listGens, archiveManifestExists, readJson };
 }
 
+/** 엄격 읽기 결과가 한 덩어리 JSON 객체(상태 파일의 모양 — 봉투 포함)인가. */
+function isStateObject(r) {
+  if (!r || r.state !== 'ok') return false;
+  try { const v = JSON.parse(r.data.toString('utf8')); return v !== null && typeof v === 'object' && !Array.isArray(v); } catch { return false; }
+}
+
 /** 상태 파일(사용자 데이터가 아님)의 이름 — 남은 임시 파일을 데이터와 다르게 다룬다. */
 const STATE_FILE_NAMES = Object.freeze([POINTER_FILE, META_FILE, 'keycheck.enc', 'keybackup', ARCHIVE_MANIFEST, ACTIVE_FILE, PREPARED_FILE, 'BATCH.json']);
 
 /**
  * 상태 파일의 남은 임시 파일 복구(시작 때). 최종 파일이 없고 JSON으로 온전하면 이름 바꾸기를 마저 한다(임시 파일 fsync 포함).
- * 최종 파일이 있거나(끊긴 덮어쓰기 — 옛 최종 파일이 정본이다) 내용이 온전하지 않으면 그 임시 파일을 지운다 — 상태 파일은 사용자 데이터가
- * 아니고 정본은 최종 파일(또는 그것이 없을 때의 시작 판정)이다(해석 — 멈춤 ②에서 확인). 데이터 항목의 임시 파일은 건드리지 않는다
- * (백엔드의 recoverTemps가 지우지 않고 다룬다).
- * @returns {{ recovered: string[], discarded: string[], errors: Array<{ dir: string, reason: string }> }}
+ * 최종 파일이 읽히고 모양이 맞거나(끊긴 덮어쓰기 — 옛 최종 파일이 정본이다) 임시 파일의 내용이 온전하지 않으면 그 임시 파일을 지운다 —
+ * 상태 파일은 사용자 데이터가 아니다(해석 1). 최종 파일이 있는데 깨졌으면 임시 파일을 지우지도 승격하지도 않는다(kept). 데이터 항목의
+ * 임시 파일은 건드리지 않는다(백엔드의 recoverTemps가 지우지 않고 다룬다).
+ * @returns {{ recovered: string[], discarded: string[], kept: string[], errors: Array<{ dir: string, reason: string }> }}
  */
 function recoverStateTemps({ atomic, fs, state }) {
   const { TMP_PATTERN } = require('./atomicFile');
-  const out = { recovered: [], discarded: [], errors: [] };
+  const out = { recovered: [], discarded: [], kept: [], errors: [] };
   const dirs = [state.paths.dataDir, state.paths.secureDir, state.paths.archiveDir];
   const gl = atomic.listDir(state.paths.secureDir);
   if (gl.state === 'ok') for (const name of gl.names) if (GEN_PATTERN.test(name)) dirs.push(path.join(state.paths.secureDir, name));
@@ -235,6 +239,9 @@ function recoverStateTemps({ atomic, fs, state }) {
       try {
         const rel = path.relative(state.paths.dataDir, tmpPath).split(path.sep).join('/');
         if (atomic.existsStrict(finalPath)) {
+          // 끊긴 덮어쓰기 — 옛 최종 파일이 정본이다. 다만 최종 파일이 읽히고 모양이 맞을 때만 임시 파일을 버린다(최종 파일이 깨졌으면
+          // 온전한 임시 파일이 남은 유일한 사본일 수 있다 — 지우지도 승격하지도 않고 그 자리에 둔다)
+          if (!isStateObject(atomic.readStrict(finalPath))) { out.kept.push(rel); continue; }
           fs.unlinkSync(tmpPath);
           out.discarded.push(rel);
           continue;
@@ -341,37 +348,31 @@ function decideStart({ pointerRead, gensRead, archiveExists, cryptoOk, keyCheck 
 }
 
 /**
- * 재부팅 확인(원칙 4 — 사용자 결정 2026-12-03). 새 사본을 쓸 때 { wallAt, uptimeAt }를 적어 두고, 뒤의 시작마다 관찰한다.
- *   - 가동 시간이 적어 둔 값보다 작다 → 그 시작만으로 재부팅이 확실(confirmed)
- *   - 시계가 쓴 시각보다 뒤로 갔다 → 보류(아무것도 바꾸지 않는다)
- *   - 부팅 시각(지금 − 가동 시간)이 쓴 시각보다 뒤(여유 5초) → 후보. 서로 다른 두 번의 시작에서 후보일 때만 confirmed
- *   - 그 밖(부팅 시각이 쓴 시각보다 앞 = 재부팅 없음) → 후보를 비운다(시계가 앞으로 튄 한 번의 관찰을 이어 붙이지 않게)
- * 빠른 시작·최대 절전으로 가동 시간이 이어지면 재부팅으로 세지 않는다(더 늦게 지워지는 쪽으로만 틀린다).
- * @param {{ wallAt: number, uptimeAt: number, candidates?: string[], confirmed?: boolean }} record
- * @param {{ now: number, uptimeMs: number, startId: string }} obs
- * @returns {{ wallAt: number, uptimeAt: number, candidates: string[], confirmed: boolean }}
+ * 재부팅 확인(원칙 4 — 사용자 결정 2026-12-03, 강화 2026-12-04 "시계에 기대지 않게"). 새 사본을 쓸 때 { wallAt, uptimeAt }를
+ * 적어 두고, 뒤의 시작(과 주기 작업)마다 관찰한다. 벽시계는 쓰지 않는다 — wallAt은 "쓴 지 하루" 조건에만 쓴다.
+ *   - 이미 확인됨 → 그대로
+ *   - 지금 가동 시간 < 기준 가동 시간(uptimeAt) → 확인됨. 한 부팅 안에서 가동 시간은 줄지 않으므로 그 사이에 부팅이 있었다
+ *   - 그 밖 → 기준을 지금 가동 시간으로 올린다(같은 부팅일 수 있다 — 그 사이의 재부팅은 놓칠 뿐 틀리게 확인하지 않는다)
+ * 빠른 시작·최대 절전으로 가동 시간이 이어지면 재부팅으로 세지 않는다(더 늦게 지워지는 쪽으로만 틀린다). 옛 기록의 후보 칸은 무시한다.
+ * @param {{ wallAt: number, uptimeAt: number, confirmed?: boolean }} record
+ * @param {{ uptimeMs: number }} obs
+ * @returns {{ wallAt: number, uptimeAt: number, confirmed: boolean }}
  */
-function observeReboot(record, { now, uptimeMs, startId }) {
-  const rec = { wallAt: record.wallAt, uptimeAt: record.uptimeAt, candidates: [...(record.candidates ?? [])], confirmed: !!record.confirmed };
+function observeReboot(record, { uptimeMs }) {
+  const rec = { wallAt: record.wallAt, uptimeAt: record.uptimeAt, confirmed: !!record.confirmed };
   if (rec.confirmed) return rec;
-  if (uptimeMs < rec.uptimeAt) return { ...rec, candidates: [], confirmed: true };
-  if (now < rec.wallAt) return rec;
-  if (now - uptimeMs > rec.wallAt + REBOOT_MARGIN_MS) {
-    if (!rec.candidates.includes(startId)) rec.candidates.push(startId);
-    if (rec.candidates.length >= 2) rec.confirmed = true;
-    return rec;
-  }
-  return { ...rec, candidates: [] };
+  if (uptimeMs < rec.uptimeAt) return { ...rec, confirmed: true };
+  if (uptimeMs > rec.uptimeAt) return { ...rec, uptimeAt: uptimeMs };
+  return rec;
 }
 
 /** 새 사본을 쓴 순간의 기록(재부팅 확인의 출발점). */
 function durabilityRecord({ now, uptimeMs }) {
-  return { wallAt: now, uptimeAt: uptimeMs, candidates: [], confirmed: false };
+  return { wallAt: now, uptimeAt: uptimeMs, confirmed: false };
 }
 
 module.exports = {
   POINTER_FILE, META_FILE, LOCK_FILE, SECURE_DIR, ARCHIVE_DIR, ARCHIVE_MANIFEST, ACTIVE_FILE, PREPARED_FILE, GEN_PATTERN,
-  REBOOT_MARGIN_MS,
   STATE_FILE_NAMES, recoverStateTemps,
   createStoreState, validatePointer, defaultPointer, defaultMeta, normalizeMeta,
   hasEncryptionHistory, classifyGens, decideStart, observeReboot, durabilityRecord,

@@ -16,6 +16,13 @@ const ARCHIVE_KEEP_MS = 14 * DAY_MS;
 
 const sha256Buf = (buf) => crypto.createHash('sha256').update(buf.toString('utf8'), 'utf8').digest('hex');
 
+/** 보관 목록의 키: `plain-archive/<조각>/…`, 조각마다 비지 않고 '.'·'..'·'\'·':'가 아니다(드라이브 문자 포함). */
+function isArchiveKey(k) {
+  if (typeof k !== 'string' || k.includes('\\') || k.includes(':')) return false;
+  const parts = k.split('/');
+  return parts.length >= 3 && parts[0] === ARCHIVE_DIR && parts.every((p) => p !== '' && p !== '.' && p !== '..');
+}
+
 function emptyManifest() {
   return { v: MANIFEST_VERSION, items: {} };
 }
@@ -36,6 +43,8 @@ function createPlainArchive({ atomic, fs = require('fs'), dataDir }) {
       if (!m || m.v !== MANIFEST_VERSION || m.items === null || typeof m.items !== 'object' || Array.isArray(m.items)) return { state: 'unreadable', reason: 'shape' };
       // 항목 하나라도 객체가 아니면 목록 전체를 읽지 못함으로(옮기지도 지우지도 않는다)
       if (Object.values(m.items).some((e) => e === null || typeof e !== 'object' || Array.isArray(e))) return { state: 'unreadable', reason: 'shape' };
+      // 키는 보관 폴더 아래의 상대 경로만('/' 구분, 빈 조각·'.'·'..'·'\' 없음) — 그 밖은 데이터 폴더 밖을 가리킬 수 있다
+      if (Object.keys(m.items).some((k) => !isArchiveKey(k))) return { state: 'unreadable', reason: 'shape' };
       return { state: 'ok', manifest: m };
     } catch {
       return { state: 'unreadable', reason: 'json' };
