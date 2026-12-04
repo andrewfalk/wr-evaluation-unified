@@ -9,7 +9,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { openStandaloneStore, createStoreFacade, chooseGeneration } = require('../main/fs/storeFacade.js');
 const { defaultPointer } = require('../main/fs/storeState.js');
-const { makeStoreEnv, writeLegacyFixture, synthPatient, tree, decryptGen, ageLeftoverLocks } = require('../../scripts/lib/storeFixture.cjs');
+const { makeStoreEnv, writeLegacyFixture, synthPatient, tree, decryptGen, ageLeftoverLocks, yieldToWorker } = require('../../scripts/lib/storeFixture.cjs');
 const { createFaultFs, enumerateFaults } = require('../../scripts/lib/faultFs.cjs');
 
 const DAY = 24 * 3600_000;
@@ -260,7 +260,7 @@ describe('이름 붙여 저장(store-save-named)', () => {
     expect(decryptGen(env, 1)).toEqual(before);
   });
 
-  it('전수 실패 주입 — 어디서 끊겨도 옛 항목이 남고, "바뀜" 기록이 있으면 새 항목이 읽힌다', () => {
+  it('전수 실패 주입 — 어디서 끊겨도 옛 항목이 남고, "바뀜" 기록이 있으면 새 항목이 읽힌다', async () => {
     const { env: env0 } = openStore('encrypted');
     void env0;
     const base = tree(dataDir);
@@ -277,6 +277,7 @@ describe('이름 붙여 저장(store-save-named)', () => {
       for (const [rel, text] of Object.entries(base)) { const p = path.join(dataDir, ...rel.split('/')); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); }
     };
     for (const fault of enumerateFaults(total)) {
+      await yieldToWorker(); // 긴 동기 반복 사이에 작업자의 통신을 들여보낸다(시간 초과 방지)
       restore();
       try { run(createFaultFs({ rootDir: dataDir, fault }).fs); } catch { /* 끊김 */ }
       const label = JSON.stringify(fault);
@@ -451,7 +452,7 @@ describe('전수 실패 주입 — 삭제(보관본 · 지연 삭제함)', () =>
     fs.rmSync(dataDir, { recursive: true, force: true });
     for (const [rel, text] of Object.entries(base)) { const p = path.join(dataDir, ...rel.split('/')); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); }
   };
-  it('보관본 삭제: 어디서 끊겨도 지울 대상만 사라지고, 목록·메타가 해석되며, 다시 하면 같은 끝 상태', () => {
+  it('보관본 삭제: 어디서 끊겨도 지울 대상만 사라지고, 목록·메타가 해석되며, 다시 하면 같은 끝 상태', async () => {
     openStore('encrypted');
     advance(15 * DAY, { reboot: true });
     boot(envOf()).facade.archiveMaintenance({ archive: envOf().archive }); // 첫 번째 검사
@@ -463,6 +464,7 @@ describe('전수 실패 주입 — 삭제(보관본 · 지연 삭제함)', () =>
     const expected = tree(dataDir);
     const plainOriginals = Object.keys(base).filter((k) => k.startsWith('plain-archive/run-'));
     for (const fault of enumerateFaults(counter.count())) {
+      await yieldToWorker(); // 긴 동기 반복 사이에 작업자의 통신을 들여보낸다(시간 초과 방지)
       restoreFrom(base);
       try { run(createFaultFs({ rootDir: dataDir, fault }).fs); } catch { /* 끊김 */ }
       const label = JSON.stringify(fault);
@@ -488,7 +490,7 @@ describe('전수 실패 주입 — 삭제(보관본 · 지연 삭제함)', () =>
     }
   }, 120_000);
 
-  it('지연 삭제함 비우기·되살리기: 어디서 끊겨도 옛 사본이 지연 삭제함이나 원래 자리에 있거나, 대신한 새 사본이 읽힌다', () => {
+  it('지연 삭제함 비우기·되살리기: 어디서 끊겨도 옛 사본이 지연 삭제함이나 원래 자리에 있거나, 대신한 새 사본이 읽힌다', async () => {
     const { f, env: env0 } = openStore('encrypted');
     f.saveNamed({ item: item('item-new'), patients: [], replacesId: 'item-1' });
     f.saveNamed({ item: item('item-other'), patients: [], replacesId: 'item-2' });
@@ -500,6 +502,7 @@ describe('전수 실패 주입 — 삭제(보관본 · 지연 삭제함)', () =>
     const counter = createFaultFs({ rootDir: dataDir });
     run(counter.fs);
     for (const fault of enumerateFaults(counter.count())) {
+      await yieldToWorker(); // 긴 동기 반복 사이에 작업자의 통신을 들여보낸다(시간 초과 방지)
       restoreFrom(base);
       try { run(createFaultFs({ rootDir: dataDir, fault }).fs); } catch { /* 끊김 */ }
       const label = JSON.stringify(fault);
@@ -680,7 +683,7 @@ describe('세대 준비·전환·되돌리기·정리', () => {
       run: () => {}, // 다음 시작(boot)이 정리한다
     },
   };
-  it.each(Object.keys(SCEN))('전수 실패 주입 — %s: 포인터가 해석되고, 가리키는 세대가 온전하고, 가리키지 않는 세대는 자동으로 지워지지 않는다', (name) => {
+  it.each(Object.keys(SCEN))('전수 실패 주입 — %s: 포인터가 해석되고, 가리키는 세대가 온전하고, 가리키지 않는 세대는 자동으로 지워지지 않는다', async (name) => {
     const s = SCEN[name];
     const { f: f0 } = openStore('encrypted');
     const n = s.pre(f0);
@@ -695,6 +698,7 @@ describe('세대 준비·전환·되돌리기·정리', () => {
     runOnce(counter.fs);
     const genDirsBefore = Object.keys(base).filter((k) => /^secure\/gen-\d+\/ACTIVE$/.test(k) || /^secure\/gen-\d+\/PREPARED$/.test(k)).map((k) => k.split('/')[1]);
     for (const fault of enumerateFaults(counter.count())) {
+      await yieldToWorker(); // 긴 동기 반복 사이에 작업자의 통신을 들여보낸다(시간 초과 방지)
       restore();
       try { runOnce(createFaultFs({ rootDir: dataDir, fault }).fs); } catch { /* 끊김 */ }
       const label = `${name} ${JSON.stringify(fault)}`;
@@ -978,6 +982,9 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
 
   it('보관 목록의 items가 객체가 아니면(null 등) 읽지 못하는 목록으로 다룬다 — 시작·삭제가 예외로 끊기지 않는다', () => {
     const { env } = openStore('encrypted');
+    fs.writeFileSync(env.archive.manifestPath, '{"v":1,"items":{"plain-archive/run-A/settings.json":null}}\n');
+    expect(env.archive.readManifest()).toEqual({ state: 'unreadable', reason: 'shape' }); // 항목 하나가 객체가 아님
+    expect(boot(envOf()).facade.mode).toBe('encrypted');
     fs.writeFileSync(env.archive.manifestPath, '{"v":1,"items":null}\n');
     expect(env.archive.readManifest()).toEqual({ state: 'unreadable', reason: 'shape' });
     const g = boot(envOf()).facade;
@@ -1158,7 +1165,7 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
     }
   });
 
-  it.each(['deletePatient', 'deleteItem', 'clearAutosave'])('전수 실패 주입 — %s: 옛 사본은 원래 자리나 지연 삭제함에 있고, 목록이 없는 환자를 가리키지 않으며, "지움" 기록은 옮긴 것에만', (op) => {
+  it.each(['deletePatient', 'deleteItem', 'clearAutosave'])('전수 실패 주입 — %s: 옛 사본은 원래 자리나 지연 삭제함에 있고, 목록이 없는 환자를 가리키지 않으며, "지움" 기록은 옮긴 것에만', async (op) => {
     openStore('encrypted');
     const base = tree(dataDir);
     const [kind, id] = op === 'deletePatient' ? ['patients', 'p-2'] : op === 'deleteItem' ? ['saved', 'item-1'] : ['autosave', undefined];
@@ -1169,6 +1176,7 @@ describe('전수 점검 — 지우거나 옮기는 길 × 범위 × 재부팅 �
     run(counter.fs);
     const rel = envOf().openGen(1).relPathOf(kind, id).split(path.sep).join('/');
     for (const fault of enumerateFaults(counter.count())) {
+      await yieldToWorker(); // 긴 동기 반복 사이에 작업자의 통신을 들여보낸다(시간 초과 방지)
       restoreFrom(base);
       try { run(createFaultFs({ rootDir: dataDir, fault }).fs); } catch { /* 끊김 */ }
       const label = `${op} ${JSON.stringify(fault)}`;

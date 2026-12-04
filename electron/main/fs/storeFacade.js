@@ -965,10 +965,12 @@ function openStandaloneStore(ctx) {
     };
 
     if (ctx.forcePlainThisRun) {
-      // 열쇠를 기다리다 상한을 넘겼다 — 이번 실행은 평문(암호화본을 만들지 않았다 · 해석 ①과 같은 길)
-      const p = pointerRead.state === 'ok' ? pointerRead.pointer : null;
-      if (p?.everEncrypted) return lockedFacade('crypto_unavailable', meta);
-      return plainThisRun(p, meta);
+      // 열쇠를 기다리다 상한을 넘겼다 — 이번 실행은 평문(암호화본을 만들지 않았다 · 해석 ①과 같은 길). 같은 시작 판정을 먼저 거친다:
+      // 이전할 차례(이력 없음 · 정본이 된 적 없는 만들다 만 gen-1)일 때만 평문으로 열고, 그 밖(포인터를 읽지 못함 · 암호화 세대·보관
+      // 목록이 있음 등)은 잠근다
+      const d0 = decideStart({ pointerRead, gensRead, archiveExists, cryptoOk: true, keyCheck: { state: 'ok' } });
+      if (d0.action !== 'migrate') return lockedFacade(d0.action === 'locked' ? d0.reason : 'crypto_unavailable', meta);
+      return plainThisRun(pointerRead.state === 'ok' ? pointerRead.pointer : null, meta);
     }
 
     const cryptoOk = !!ctx.cryptoRoundTrip();

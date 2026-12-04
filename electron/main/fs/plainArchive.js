@@ -34,6 +34,8 @@ function createPlainArchive({ atomic, fs = require('fs'), dataDir }) {
     try {
       const m = JSON.parse(r.data.toString('utf8'));
       if (!m || m.v !== MANIFEST_VERSION || m.items === null || typeof m.items !== 'object' || Array.isArray(m.items)) return { state: 'unreadable', reason: 'shape' };
+      // 항목 하나라도 객체가 아니면 목록 전체를 읽지 못함으로(옮기지도 지우지도 않는다)
+      if (Object.values(m.items).some((e) => e === null || typeof e !== 'object' || Array.isArray(e))) return { state: 'unreadable', reason: 'shape' };
       return { state: 'ok', manifest: m };
     } catch {
       return { state: 'unreadable', reason: 'json' };

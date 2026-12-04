@@ -302,6 +302,16 @@ function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, 
   const otherUnresolvedKeys = new Set(meta.unresolved.filter((u) => u.reason !== 'source_unreadable').map((u) => itemKey(u.kind, u.id)));
 
   const strays = [];
+  const failed = []; // 보관 중 입출력 오류 — 그 항목은 그 자리에 두고 다음 시작에 다시(source_unreadable은 시작마다 다시 계산된다)
+  /** 보관 하나. 입출력 오류는 시작을 끊지 않고 그 항목만 미해결로 남긴다. */
+  const tryArchive = ({ srcRel, kind, id, expectedSha }) => {
+    try {
+      return archive.archiveOriginal({ manifest, srcRel, kind, id, expectedSha, runId, now: now() });
+    } catch (err) {
+      failed.push({ kind, id: id ?? null, reason: 'source_unreadable', detail: `archive:${err?.code || 'EIO'}` });
+      return null;
+    }
+  };
   const retry = []; // 다시 읽기를 이번에 끝내지 못한 항목 — 다음 시작에 다시 볼 수 있게 표식(source_unreadable)을 남긴다
   const retryMark = (src) => retry.push({ kind: src.kind, id: src.id, reason: 'source_unreadable', detail: 'reread_pending' });
   for (const src of sources.items) {
@@ -326,18 +336,23 @@ function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, 
       reread.push(src.rel);
     }
     if (meta.verified[key] !== src.sha256) { strays.push({ kind: src.kind, id: src.id, reason: 'stray_plain' }); continue; }
-    const r = archive.archiveOriginal({ manifest, srcRel: src.rel, kind: src.kind, id: src.id, expectedSha: src.sha256, runId, now: now() });
+    const r = tryArchive({ srcRel: src.rel, kind: src.kind, id: src.id, expectedSha: src.sha256 });
+    if (!r) continue;
     manifest = r.manifest;
     archive.writeManifest(manifest);
     if (r.status === 'archived') archived.push(src.rel);
     else if (r.status === 'changed' || r.status === 'changed_after_move' || r.status === 'duplicate') strays.push({ kind: src.kind, id: src.id, reason: 'stray_plain', detail: r.status });
   }
   // 앞선 실행이 옮기고 목록을 쓰기 전에 끊긴 보관 파일(원본은 이미 없다) — archiveOriginal이 목록만 채운다
+  // 지금 읽지 못한 원본(그 항목 · 그 폴더의 목록)은 "없음"이 아니다 — 이 복구에서 빼고 위의 미해결 계산에 맡긴다
+  const unreadableNow = new Set(sources.unresolved.filter((u) => u.reason === 'source_unreadable').map((u) => itemKey(u.kind, u.id)));
   for (const [key, sha] of Object.entries(meta.verified)) {
     const [kind, id] = key.includes('/') ? key.split('/') : [key, null];
     const rel = plain.relPathOf(kind, id ?? undefined).split(path.sep).join('/');
     if (sources.items.some((s) => s.rel === rel)) continue;
-    const r = archive.archiveOriginal({ manifest, srcRel: rel, kind, id, expectedSha: sha, runId, now: now() });
+    if (unreadableNow.has(key) || (id !== null && unreadableNow.has(kind))) continue;
+    const r = tryArchive({ srcRel: rel, kind, id, expectedSha: sha });
+    if (!r) continue;
     if (r.status === 'archived') { manifest = r.manifest; archive.writeManifest(manifest); archived.push(rel); }
     // 바뀐 원본을 옮긴 직후 끊겼다 — 보관 파일을 stray로 목록에 되살리고 미해결로 올린다(변경이 숨지 않게)
     if (r.status === 'changed_after_move') { manifest = r.manifest; archive.writeManifest(manifest); strays.push({ kind, id, reason: 'stray_plain', detail: r.status }); }
@@ -351,7 +366,7 @@ function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, 
   meta.unresolved = meta.unresolved.filter((u) => u.reason !== 'source_unreadable');
   // 전환 뒤에는 대조된 환자 파일이 보관 폴더로 옮겨지는 것이 정상이다 — 옛 index가 가리켜도 "없음"이 아니다(암호화본에 있다)
   const current = sources.unresolved.filter((u) => !(u.reason === 'listed_missing' && meta.verified[itemKey(u.kind, u.id)]));
-  meta.unresolved = mergeUnresolved(meta.unresolved, [...strays, ...current, ...retry]);
+  meta.unresolved = mergeUnresolved(meta.unresolved, [...strays, ...current, ...retry, ...failed]);
   return { meta, archived, reread };
 }
 

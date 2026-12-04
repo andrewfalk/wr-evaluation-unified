@@ -96,4 +96,10 @@ function ageLeftoverLocks(dataDir) {
   }
 }
 
-module.exports = { makeStoreEnv, writeLegacyFixture, synthPatient, tree, decryptGen, ageLeftoverLocks };
+/**
+ * 전수 실패 주입처럼 긴 동기 반복에서 반복마다 한 번 이벤트 루프에 양보한다 — 시험 작업자와 실행기의 통신이 시간 초과로 끊기지
+ * 않게(저장소 코드는 그대로 동기다).
+ */
+const yieldToWorker = () => new Promise((resolve) => setImmediate(resolve));
+
+module.exports = { makeStoreEnv, writeLegacyFixture, synthPatient, tree, decryptGen, ageLeftoverLocks, yieldToWorker };

@@ -10,7 +10,7 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const { openStandaloneStore } = require('../main/fs/storeFacade.js');
 const { collectPlainSources } = require('../main/fs/plainMigration.js');
-const { makeStoreEnv, writeLegacyFixture, tree, decryptGen, ageLeftoverLocks } = require('../../scripts/lib/storeFixture.cjs');
+const { makeStoreEnv, writeLegacyFixture, tree, decryptGen, ageLeftoverLocks, yieldToWorker } = require('../../scripts/lib/storeFixture.cjs');
 const { createFaultFs, enumerateFaults } = require('../../scripts/lib/faultFs.cjs');
 
 let tmp;
@@ -221,6 +221,36 @@ describe('첫 실행 이전', () => {
     expect(r2.facade.meta.durability['gen-1:saved/item-9']).toMatchObject({ confirmed: false });
   });
 
+  it('이번 실행 평문(열쇠 대기 상한)도 시작 판정을 거친다 — 포인터가 없거나 읽지 못해도 암호화 세대가 있으면 평문으로 열지 않는다', () => {
+    writeLegacyFixture(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    boot(env); // 이전 완료(암호화 정본)
+    fs.unlinkSync(env.state.paths.pointer);
+    expect(boot(env, { forcePlainThisRun: true }).facade.mode).toBe('locked');
+    fs.writeFileSync(env.state.paths.pointer, '{ broken');
+    expect(boot(env, { forcePlainThisRun: true }).facade.status()).toMatchObject({ mode: 'locked', lockedReason: 'state_unreadable' });
+  });
+
+  it('정본 전환 뒤 보관 전에 끊기고 남은 원본을 지금 읽지 못해도 시작은 끝난다 — 그 원본은 그 자리에 두고 미해결', () => {
+    writeLegacyFixture(dataDir);
+    const env = makeStoreEnv({ dataDir });
+    boot(env);
+    // 보관되지 않은 것처럼: 보관한 settings.json을 옛 자리로 되돌리고 보관 목록에서 뺀다
+    const m = env.archive.readManifest().manifest;
+    const key = Object.keys(m.items).find((k) => k.endsWith('/settings.json'));
+    fs.renameSync(path.join(dataDir, ...key.split('/')), path.join(dataDir, 'settings.json'));
+    delete m.items[key];
+    env.archive.writeManifest(m);
+    const ff = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, p) => op === 'readFileSync' && p === 'settings.json', code: 'EACCES' } });
+    const r = boot(makeStoreEnv({ dataDir, fs: ff.fs }), { startId: 'run-B' });
+    expect(r.facade.mode).toBe('encrypted');
+    expect(r.facade.status().unresolved).toEqual([expect.objectContaining({ kind: 'settings', reason: 'source_unreadable' })]);
+    expect(fs.existsSync(path.join(dataDir, 'settings.json'))).toBe(true);
+    const r2 = boot(makeStoreEnv({ dataDir }), { startId: 'run-C' }); // 다시 읽히면 보관하고 미해결을 내린다
+    expect(r2.facade.status().unresolved).toEqual([]);
+    expect(legacyRels()).toEqual([]);
+  });
+
   it('다시 읽기 때 암호화본을 한 번 읽지 못해도 다음 시작에 다시 본다(새로 생긴 평문으로 굳지 않는다)', () => {
     writeLegacyFixture(dataDir, { extra: (d) => fs.writeFileSync(path.join(d, 'saved', 'item-9.json'), '{ broken') });
     boot(makeStoreEnv({ dataDir }));
@@ -407,7 +437,7 @@ describe('저장소 잠금(4절 0단계)', () => {
 // ── 전수 실패 주입(검증 절) ─────────────────────────────────────────────────
 // 실패 없이 돌린 시작의 fs 호출 수 T. N = 1..T마다 "N번째부터 종료"·"N번째만 오류"를 넣어 시작한 뒤, 실패 없이 다시 시작해 단언한다.
 describe('전수 실패 주입 — 첫 실행 이전과 보관', () => {
-  it('어느 지점에서 끊겨도 잃지 않고, 다시 시작하면 중단 없는 실행과 같은 끝 상태가 된다', () => {
+  it('어느 지점에서 끊겨도 잃지 않고, 다시 시작하면 중단 없는 실행과 같은 끝 상태가 된다', async () => {
     writeLegacyFixture(dataDir, { patients: 2, items: 1 });
     const original = tree(dataDir);
     const expectedEnd = (() => {
@@ -433,6 +463,7 @@ describe('전수 실패 주입 — 첫 실행 이전과 보관', () => {
     expect(expectedEnd.total).toBeGreaterThan(50);
 
     for (const fault of enumerateFaults(expectedEnd.total)) {
+      await yieldToWorker(); // 긴 동기 반복 사이에 작업자의 통신을 들여보낸다(시간 초과 방지)
       reset();
       const ff = createFaultFs({ rootDir: dataDir, fault });
       try { boot(makeStoreEnv({ dataDir, fs: ff.fs })); } catch { /* 종료 흉내 — 프로세스가 끝났다 */ }
@@ -467,5 +498,5 @@ describe('전수 실패 주입 — 첫 실행 이전과 보관', () => {
       expect(Object.keys(end).filter((k) => k.endsWith('.tmp')), label).toEqual([]);
       expect(strip(end), label).toEqual(strip(expectedEnd.end));
     }
-  });
+  }, 240_000);
 });
