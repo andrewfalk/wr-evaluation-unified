@@ -11,6 +11,7 @@ const require = createRequire(import.meta.url);
 const runtime = require('../main/fs/storeRuntime.js');
 const { createFakeSafeStorage } = require('../../scripts/lib/fakeElectron.cjs');
 const { writeLegacyFixture } = require('../../scripts/lib/storeFixture.cjs');
+const { fakeDpapiBlob, fakeLocalStateKey } = require('../../scripts/lib/fakeDpapiKey.cjs');
 
 let tmp;
 beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-runtime-')); runtime.resetStoreRuntimeForTests(); });
@@ -29,8 +30,8 @@ function fakeWindows() {
   }
   return { BrowserWindow: Win, opened };
 }
-/** DPAPI 형식(base64를 풀면 'DPAPI'로 시작)의 지어낸 열쇠 칸 값 — 실제 열쇠 아님 */
-const FAKE_DPAPI_KEY = Buffer.from(`DPAPI${'x'.repeat(40)}`).toString('base64');
+/** DPAPI 형식(구조가 온전한 보호 자료)의 지어낸 열쇠 칸 값 — 실제 열쇠 아님 */
+const FAKE_DPAPI_KEY = fakeLocalStateKey();
 const writeLocalState = (userData) => {
   fs.mkdirSync(userData, { recursive: true });
   fs.writeFileSync(path.join(userData, 'Local State'), JSON.stringify({ os_crypt: { encrypted_key: FAKE_DPAPI_KEY } }));
@@ -89,6 +90,31 @@ describe('열쇠가 디스크에 적힌 뒤에만(3절 — 멈춤 ①)', () => {
       fs.writeFileSync(path.join(ud, 'Local State'), JSON.stringify({ os_crypt: { encrypted_key: bad } }));
       expect(runtime.localStateKeyOnDisk(fs, ud), bad).toBe(false);
     }
+  });
+
+  it('DPAPI 접두는 있지만 보호 자료가 잘렸거나 구조가 맞지 않으면 적힌 것으로 보지 않는다(P3-24b 검토 2회차)', () => {
+    const ud = path.join(tmp, 'ud3');
+    fs.mkdirSync(ud);
+    const keyOf = (blob) => Buffer.concat([Buffer.from('DPAPI', 'latin1'), blob]).toString('base64');
+    const put = (v) => fs.writeFileSync(path.join(ud, 'Local State'), JSON.stringify({ os_crypt: { encrypted_key: v } }));
+    const blob = fakeDpapiBlob();
+    put(keyOf(blob));
+    expect(runtime.localStateKeyOnDisk(fs, ud)).toBe(true);
+    // 검토가 든 값: 접두 뒤 17바이트
+    put(Buffer.from(`DPAPI${'x'.repeat(17)}`).toString('base64'));
+    expect(runtime.localStateKeyOnDisk(fs, ud)).toBe(false);
+    // 온전한 자료를 어디서 잘라도 거짓
+    for (let n = 0; n < blob.length; n += 1) expect(runtime.isDpapiBlob(blob.subarray(0, n)), `잘린 길이 ${n}`).toBe(false);
+    // 온전한 자료라도 앞 다섯 글자가 'DPAPI'가 아니면 거짓
+    put(Buffer.concat([Buffer.from('XPAPI', 'latin1'), blob]).toString('base64'));
+    expect(runtime.localStateKeyOnDisk(fs, ud)).toBe(false);
+    // 덧붙은 바이트 · 다른 버전 · 다른 공급자
+    expect(runtime.isDpapiBlob(Buffer.concat([blob, Buffer.from([0])]))).toBe(false);
+    const v2 = Buffer.from(blob); v2.writeUInt32LE(2, 0);
+    expect(runtime.isDpapiBlob(v2)).toBe(false);
+    const other = Buffer.from(blob); other[4] ^= 0xff;
+    expect(runtime.isDpapiBlob(other)).toBe(false);
+    expect(fakeLocalStateKey()).toBe(keyOf(blob));
   });
 
   it('대기 상한은 단조 시간으로 잰다 — 기다리는 사이 벽시계가 뒤로 가도 15초 안에 끝난다', async () => {

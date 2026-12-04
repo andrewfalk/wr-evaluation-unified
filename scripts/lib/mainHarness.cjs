@@ -18,6 +18,7 @@ const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
 const { createFakeElectron } = require('./fakeElectron.cjs');
+const { fakeLocalStateKey } = require('./fakeDpapiKey.cjs');
 
 const REPO_DIR = path.resolve(__dirname, '..', '..');
 const ELECTRON_DIR = path.join(REPO_DIR, 'electron');
@@ -93,7 +94,7 @@ function loadMain(options) {
   if (target === 'standalone' && options.localStateKey !== false) {
     fs.mkdirSync(userDataDir, { recursive: true });
     const localState = path.join(userDataDir, 'Local State');
-    if (!fs.existsSync(localState)) fs.writeFileSync(localState, JSON.stringify({ os_crypt: { encrypted_key: Buffer.from(`DPAPI${'x'.repeat(40)}`).toString('base64') } }));
+    if (!fs.existsSync(localState)) fs.writeFileSync(localState, JSON.stringify({ os_crypt: { encrypted_key: fakeLocalStateKey() } }));
   }
   const intranetUrl = options.intranetUrl ?? TEST_INTRANET_URL;
   const normalize = createNormalizer({

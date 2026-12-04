@@ -54,9 +54,46 @@ function makeStartId(now, pid) {
   return `run-${String(now).replace(/[^0-9]/g, '')}-${String(pid).replace(/[^0-9]/g, '')}`;
 }
 
+/** DPAPI 공급자 GUID(df9d8cd0-1501-11d1-8c7a-00c04fc297eb)의 바이트 순서 — 보호된 자료(blob)의 5번째 바이트부터 */
+const DPAPI_PROVIDER = Buffer.from('d08c9ddf0115d1118c7a00c04fc297eb', 'hex');
+
+/**
+ * DPAPI 보호 자료(CryptProtectData 출력)의 구조가 온전한가 — 고정 머리(버전 1 · 공급자 GUID)를 확인하고 길이 칸을 따라가
+ * 끝까지 정확히 맞아떨어지는지 본다(잘리거나 덧붙은 값은 거짓). 풀어 보지는 않는다 — 다른 PC의 온전한 자료는 가려내지 못한다.
+ */
+function isDpapiBlob(b) {
+  let o = 0;
+  const u32 = () => {
+    if (o + 4 > b.length) throw new Error('short');
+    const v = b.readUInt32LE(o);
+    o += 4;
+    return v;
+  };
+  const skip = (n) => {
+    if (n > b.length - o) throw new Error('short');
+    o += n;
+  };
+  try {
+    if (u32() !== 1) return false;
+    if (b.length < o + 16 || !b.subarray(o, o + 16).equals(DPAPI_PROVIDER)) return false;
+    o += 16;
+    u32(); skip(16); u32(); // 마스터 키 버전 · 마스터 키 GUID · 플래그
+    skip(u32()); // 설명
+    u32(); u32(); skip(u32()); skip(u32()); // 암호 알고리즘 · 길이 · 솔트 · HMAC 키
+    u32(); u32(); skip(u32()); // 해시 알고리즘 · 길이 · HMAC2 키
+    const dataLen = u32();
+    skip(dataLen);
+    const signLen = u32();
+    skip(signLen);
+    return dataLen > 0 && signLen > 0 && o === b.length;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 디스크의 Local State에 열쇠 칸이 있는가(S0 1번 — 새 데이터 폴더는 약 10초 뒤에야 적힌다). 읽지 못하면 없음.
- * 값이 DPAPI 형식(base64를 풀면 'DPAPI'로 시작하고 그 뒤에 보호된 열쇠가 있다)일 때만 있다고 본다 — 손상된 값이면 바탕 프로그램이
+ * 값이 DPAPI 형식(base64를 풀면 'DPAPI' 뒤에 구조가 온전한 보호 자료)일 때만 있다고 본다 — 손상·잘린 값이면 바탕 프로그램이
  * 메모리에 새 열쇠를 만들고 나중에야 디스크에 적으므로(S0) 그때까지 기다린다(P3-24b 검토).
  */
 function localStateKeyOnDisk(fs, userDataDir) {
@@ -65,7 +102,8 @@ function localStateKeyOnDisk(fs, userDataDir) {
     const v = j?.os_crypt?.encrypted_key;
     if (typeof v !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(v)) return false;
     const raw = Buffer.from(v, 'base64');
-    return raw.length > DPAPI_PREFIX.length + 16 && raw.subarray(0, DPAPI_PREFIX.length).toString('latin1') === DPAPI_PREFIX;
+    if (raw.subarray(0, DPAPI_PREFIX.length).toString('latin1') !== DPAPI_PREFIX) return false;
+    return isDpapiBlob(raw.subarray(DPAPI_PREFIX.length));
   } catch {
     return false;
   }
@@ -230,6 +268,6 @@ function resetStoreRuntimeForTests() { current = null; lastSentStatus = null; }
 
 module.exports = {
   prepareStandaloneStore, getStoreFacade, storeStatus, notifyStatusIfChanged, resetStoreRuntimeForTests,
-  isDevRunOnDefaultUserData, makeStartId, localStateKeyOnDisk, cryptoRoundTrip, legacyPlainBytes,
+  isDevRunOnDefaultUserData, makeStartId, localStateKeyOnDisk, isDpapiBlob, cryptoRoundTrip, legacyPlainBytes,
   KEY_WAIT_LIMIT_MS, BIG_PLAIN_BYTES, GUIDE_TEXT, DEFAULT_USERDATA_DIRNAME,
 };

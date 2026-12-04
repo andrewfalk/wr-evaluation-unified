@@ -16,6 +16,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { _electron as electron } from 'playwright';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -77,6 +78,29 @@ async function launch(userDataDir, { hookAppData } = {}) {
 const status = (win) => win.evaluate(() => window.electron.storeGetStatus());
 const itemIds = (win) => win.evaluate(async () => (await window.electron.fsLoadItems()).map((i) => i.id).sort());
 const patientIds = (win) => win.evaluate(async () => (await window.electron.fsLoadAllPatients()).map((p) => p.id).sort());
+/** 키를 정렬한 JSON — 저장·불러오기에서 키 순서만 바뀐 것은 같은 값으로 본다(페이지 쪽 storeDigests와 같은 규칙) */
+const canon = (v) => (Array.isArray(v) ? `[${v.map(canon).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}` : JSON.stringify(v));
+const sha = (t) => createHash('sha256').update(t, 'utf8').digest('hex');
+/** 옛 평문 폴더의 원본 — 종류/id → 본문 해시 */
+function legacyDigests(dataDir) {
+  const out = {};
+  for (const [kind, sub] of [['item', 'saved'], ['patient', 'patients']]) {
+    for (const n of fs.readdirSync(path.join(dataDir, sub)).filter((x) => x.endsWith('.json'))) {
+      const v = JSON.parse(fs.readFileSync(path.join(dataDir, sub, n), 'utf8'));
+      out[`${kind}/${v.id}`] = sha(canon(v));
+    }
+  }
+  return out;
+}
+/** 다시 연 앱이 돌려주는 본문 — 같은 규칙의 해시(30 MB를 Playwright로 넘기지 않으려고 페이지에서 계산) */
+const storeDigests = (win) => win.evaluate(async () => {
+  const canonP = (v) => (Array.isArray(v) ? `[${v.map(canonP).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonP(v[k])}`).join(',')}}` : JSON.stringify(v));
+  const hex = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const out = {};
+  for (const it of await window.electron.fsLoadItems()) out[`item/${it.id}`] = await hex(canonP(it));
+  for (const p of await window.electron.fsLoadAllPatients()) out[`patient/${p.id}`] = await hex(canonP(await window.electron.fsLoadPatient(p.id)));
+  return out;
+});
 const legacyLeft = (dataDir) => (fs.existsSync(path.join(dataDir, 'saved')) ? fs.readdirSync(path.join(dataDir, 'saved')).filter((n) => n.endsWith('.json')) : []);
 
 try {
@@ -110,6 +134,7 @@ try {
   writeLegacyFixture(dataC, { patients: 40, items: 30 });
   for (let i = 0; i < 6; i += 1) fs.writeFileSync(path.join(dataC, 'saved', `big-${i}.json`), JSON.stringify({ id: `big-${i}`, name: `큰 합성 ${i}`, savedAt: '2026-01-01T00:00:00.000Z', blob: 'x'.repeat(5 * 1024 * 1024) }));
   const expectedItems = fs.readdirSync(path.join(dataC, 'saved')).map((n) => n.replace(/\.json$/, '')).sort();
+  const expectedDigests = legacyDigests(dataC);
   const killAfterMs = Number(process.env.WR_E2E_KILL_MS ?? 400);
   const hookC = guardHook(udC);
   const launched = electron.launch({ args: ['-r', hookC, '.', `--user-data-dir=${udC}`], cwd: REPO, env: e2eEnv(), timeout: 60_000 }).catch(() => null);
@@ -133,6 +158,13 @@ try {
   const itemsC = await itemIds(win).catch((e) => [`<${e.message}>`]);
   note('C 강제 종료 뒤 다시 실행', { killAfterMs, pointerAtKill, mode: sC.mode, unresolved: sC.unresolved.map((u) => `${u.kind}/${u.id}:${u.reason}`), items: itemsC.length, expected: expectedItems.length });
   check(JSON.stringify(itemsC) === JSON.stringify(expectedItems), 'C: 저장 목록이 원본과 다름(잃음)');
+  check(sC.mode === 'encrypted', `C: 모드 ${sC.mode}`);
+  check(sC.unresolved.length === 0, `C: 미해결 ${sC.unresolved.length}`);
+  const gotDigests = await storeDigests(win).catch((e) => ({ error: e.message }));
+  const keys = [...new Set([...Object.keys(expectedDigests), ...Object.keys(gotDigests)])].sort();
+  const differ = keys.filter((k) => expectedDigests[k] !== gotDigests[k]);
+  note('C 본문 비교', { compared: Object.keys(expectedDigests).length, differ: differ.slice(0, 10), differCount: differ.length });
+  check(differ.length === 0, `C: 본문이 원본과 다름(${differ.length}건)`);
   await app.close();
 
   // ── D 개발 실행 보호 ──────────────────────────────────────────────────────
