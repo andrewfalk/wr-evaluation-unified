@@ -127,6 +127,36 @@ describe('backup-recover-item — 지금 데이터에 새 항목으로(있는 �
   });
 });
 
+describe('backup-recover-item — 쓰기를 막는 상태', () => {
+  /** 세대 2를 복구 원천으로 남긴 폴더 */
+  async function withRecoverySource(openFiles = []) {
+    const dir = newDir();
+    const h0 = await leftPrepared(dir);
+    fs.rmSync(path.join(h0.dataDir, 'secure', 'gen-2', 'PREPARED'));
+    const h = await open(dir, { open: openFiles });
+    return { h, srcBefore: fs.readdirSync(path.join(h.dataDir, 'secure', 'gen-2', 'saved')) };
+  }
+
+  it('미해결이 있으면 들이지 않는다(지금 목록과 원천은 그대로)', async () => {
+    const { h, srcBefore } = await withRecoverySource();
+    require('../main/fs/storeRuntime.js').getStoreFacade()._addUnresolved([{ kind: 'saved', id: 'other', reason: 'orphan_tmp', detail: 'x' }]);
+    expect(await h.call('backup-recover-item', [{ gen: 2, kind: 'saved', id: 'bs-1' }])).toEqual({ ok: false, reason: 'unresolved' });
+    expect(await h.savedIds()).toEqual(['mine-1']);
+    expect(fs.readdirSync(path.join(h.dataDir, 'secure', 'gen-2', 'saved'))).toEqual(srcBefore);
+  });
+
+  it('세대 전환 뒤 쓰기가 열리기 전에는 들이지 않는다', async () => {
+    const { h, srcBefore } = await withRecoverySource([(files) => backupFile(files, 'b.wrbackup')]);
+    const prep = await h.call('backup-import-prepare', [{ password: PW }]);
+    expect(prep).toMatchObject({ ok: true, gen: 3 });
+    expect(await h.call('backup-import-apply', [{ gen: 3 }])).toEqual({ ok: true });
+    const before = await h.savedIds();
+    expect(await h.call('backup-recover-item', [{ gen: 2, kind: 'saved', id: 'bs-1' }])).toEqual({ ok: false, reason: 'write_gate' });
+    expect(await h.savedIds()).toEqual(before);
+    expect(fs.readdirSync(path.join(h.dataDir, 'secure', 'gen-2', 'saved'))).toEqual(srcBefore);
+  });
+});
+
 describe('backup-generation-discard', () => {
   it('셸이 묻는다 — 취소하면 그대로, 지우기를 고르면 그 세대만 지운다 · 가리키는 세대는 아니다', async () => {
     const dir = newDir();
