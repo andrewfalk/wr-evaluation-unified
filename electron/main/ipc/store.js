@@ -164,9 +164,11 @@ async function resolveLocked(req) {
       type: 'warning', buttons, defaultId: 0, cancelId: 0,
       title: '떼어 두고 새로 시작',
       message: '잠긴 데이터를 떼어 두고 저장소를 새로 시작합니다.',
-      detail: status.lockHasArchive
+      detail: (status.lockHasArchive
         ? '잠긴 데이터는 지우지 않고 데이터 폴더의 secure-locked-… 폴더로 옮깁니다. 이전 전 평문 원본이 남아 있어, 그것으로 이전을 다시 할 수 있습니다(그 뒤에 바꾼 내용은 들어가지 않습니다).'
-        : '잠긴 데이터는 지우지 않고 데이터 폴더의 secure-locked-… 폴더로 옮깁니다. 그 데이터는 이 프로그램에서 보이지 않습니다.',
+        : '잠긴 데이터는 지우지 않고 데이터 폴더의 secure-locked-… 폴더로 옮깁니다. 그 데이터는 이 프로그램에서 보이지 않습니다.')
+        // 암호화를 쓸 수 없는 PC에서 새로 시작하면 평문 저장소로 열린다(멈춤 ② T4)
+        + (status.lockedReason === 'crypto_unavailable' ? ' 이 PC에서는 암호화를 쓸 수 없어 새 저장소는 암호화 없이 저장됩니다.' : ''),
     });
     if (response === 0) return { ok: false, reason: 'user_canceled' };
     result = await detachNow({ remigrate: status.lockHasArchive && response === 1 });

@@ -36,9 +36,30 @@ function lockInfo({ reason, state, atomic, fs, currentKey = null }) {
     if (candidates.length >= 1) actions.push('choose_generation');
   }
   if (DETACHABLE.has(reason)) actions.push('detach');
+  // 원본으로 다시 시작은 되살릴 원본이 하나라도 있을 때만(멈춤 ② T4). 보관 목록을 읽지 못하면 있다고 보고 묻는다(떼어 두기가 그 자리에서 거부)
   let hasArchive = false;
-  try { hasArchive = state.archiveManifestExists(); } catch { hasArchive = true; } // 모르면 있다고 보고 묻는다
+  try { hasArchive = countRestorable({ state, atomic }) > 0; } catch { hasArchive = true; }
   return { actions, candidates, hasArchive, keyRestoreFailed };
+}
+
+/** 되살릴 수 있는 보관 원본인가(지우지 않았고 · 바뀐 것으로 판명되지 않았고 · 옛 경로가 데이터 폴더 아래의 상대 경로) */
+function restorableEntry(e) {
+  if (!e || e.deletedAt || e.stray || e.resolvedAt || typeof e.srcRel !== 'string') return false;
+  return e.srcRel.split('/').every((p) => p && p !== '.' && p !== '..' && !/[\\:]/.test(p));
+}
+/** 되살릴 원본의 수 — 목록이 없으면 0, 읽지 못하면 던진다 */
+function countRestorable({ state, atomic }) {
+  const r = atomic.readStrict(state.paths.archiveManifest);
+  if (r.state === 'absent') return 0;
+  if (r.state !== 'ok') throw new Error('manifest unreadable');
+  const m = JSON.parse(r.data.toString('utf8'));
+  if (!m || typeof m.items !== 'object' || m.items === null) throw new Error('manifest shape');
+  let n = 0;
+  for (const [key, e] of Object.entries(m.items)) {
+    if (!restorableEntry(e)) continue;
+    if (atomic.existsStrict(path.join(state.paths.dataDir, ...key.split('/')))) n += 1;
+  }
+  return n;
 }
 
 /** 세대 고르기의 후보 — ACTIVE가 있고 내려놓지 않은 세대, 세대마다 항목 수와 마지막 쓴 때 */
@@ -106,29 +127,30 @@ function detachLocked(env, { remigrate = false } = {}) {
     const name = `secure-locked-${env.now()}`;
     const target = path.join(dataDir, name);
     if (atomic.existsStrict(target)) return { ok: false, reason: 'target_exists' };
+    // 보관 목록을 읽지 못해 거부할 것이면 아무것도 옮기기 전에 거부한다(멈춤 ② T4)
+    let manifest = null;
+    if (remigrate && env.archive) {
+      const mr = env.archive.readManifest();
+      if (mr.state === 'unreadable') return { ok: false, reason: 'archive_unreadable' };
+      if (mr.state === 'ok') manifest = mr.manifest;
+    }
     atomic.ensureDir(target);
     // 옛 경로에 남은 평문 입력(이전 뒤 새로 생긴 평문 · 평문 지연 삭제함)을 먼저 떼어 둔다 — 남기면 다음 준비가 사용자가 들이지 않은
     // 항목을 다시 이전한다(P3-24c-3 검토). 다시 이전하는 것은 아래에서 되살리는 보관 원본뿐이다
     for (const rel of PLAIN_INPUTS) atomic.moveAside(path.join(dataDir, rel), path.join(target, 'plain-inputs', rel));
     let restored = 0;
-    if (remigrate && env.archive) {
-      const mr = env.archive.readManifest();
-      if (mr.state === 'unreadable') return { ok: false, reason: 'archive_unreadable' };
-      if (mr.state === 'ok') {
-        for (const [key, e] of Object.entries(mr.manifest.items)) {
-          if (e.deletedAt || e.stray || e.resolvedAt || typeof e.srcRel !== 'string') continue;
-          const parts = e.srcRel.split('/');
-          if (!parts.every((p) => p && p !== '.' && p !== '..' && !/[\\:]/.test(p))) continue;
-          const dest = path.join(dataDir, ...parts);
-          if (atomic.existsStrict(dest)) continue; // 옛 경로의 지금 파일을 덮지 않는다
-          atomic.ensureDir(path.dirname(dest));
-          fs.copyFileSync(path.join(dataDir, ...key.split('/')), dest, fs.constants.COPYFILE_EXCL);
-          restored += 1;
-        }
-      }
+    for (const [key, e] of Object.entries(manifest?.items ?? {})) {
+      if (!restorableEntry(e)) continue;
+      const dest = path.join(dataDir, ...e.srcRel.split('/'));
+      if (atomic.existsStrict(dest)) continue; // 옛 경로의 지금 파일을 덮지 않는다(같은 경로의 원본은 한 번만)
+      atomic.ensureDir(path.dirname(dest));
+      fs.copyFileSync(path.join(dataDir, ...key.split('/')), dest, fs.constants.COPYFILE_EXCL);
+      restored += 1;
     }
-    // 세대 폴더를 먼저, 상태 파일은 그 뒤에(중간에 끊기면 다음 준비가 store_missing으로 잠근다 — 다시 떼어 둘 수 있다)
-    const moves = [['secure', state.paths.secureDir], ['plain-archive', state.paths.archiveDir], ['store-pointer.json', state.paths.pointer], ['store-meta.json', state.paths.meta]];
+    // 옮기는 순서: 세대 폴더 → 메타 → 포인터 → 보관 폴더(멈춤 ② T4). 어디서 끊겨도 다음 준비가 잠그고(포인터가 남거나 보관 목록이 남아
+    // 이력으로 보인다) 다시 떼어 둘 수 있다 — 보관 폴더는 맨 뒤라 끊겨도 원본으로 다시 시작을 계속 고를 수 있고, 메타가 포인터보다
+    // 먼저라 옛 메타가 새 저장소로 이어지지 않는다
+    const moves = [['secure', state.paths.secureDir], ['store-meta.json', state.paths.meta], ['store-pointer.json', state.paths.pointer], ['plain-archive', state.paths.archiveDir]];
     for (const [rel, src] of moves) atomic.moveAside(src, path.join(target, rel));
     return { ok: true, action: 'detach', movedTo: name, restored };
   });

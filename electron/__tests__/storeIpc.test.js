@@ -365,7 +365,8 @@ describe('푸는 동작 채널(store-resolve — P3-24c-2)', () => {
     const h = await at({ dialogResponses: [() => { fs.rmSync(path.join(data, 'saved', 'item-z.json')); return 1; }] });
     data = h.data;
     const u = await withStray(h);
-    expect(await h.invoke('store-resolve', [req(u, 'discard')])).toEqual({ ok: false, reason: 'source_missing' });
+    // 들이기로 본다(버리기는 원천이 없으면 미해결만 내린다 — 멈춤 ② T2)
+    expect(await h.invoke('store-resolve', [req(u, 'import')])).toEqual({ ok: false, reason: 'source_missing' });
     expect(reloads(h)).toEqual([]);
   });
 

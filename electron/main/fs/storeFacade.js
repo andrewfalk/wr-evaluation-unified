@@ -338,6 +338,8 @@ function createStoreFacade(opts) {
    */
   function archiveMaintenance({ archive, manual = false, keys = null, dryRun = false }) {
     const out = { due: false, deleted: [], kept: [] };
+    // 바로 지우기는 쓰기 관문이 닫혀 있으면(세대 전환 뒤 설정 맞추기 전) 하지 않는다(멈춤 ② T7). 자동은 주기 작업이 이미 막는다
+    if (manual && mode !== 'locked' && gate !== 'open') throw blocked('write_gate');
     if (mode !== 'encrypted') return out;
     const mr = archive.readManifest();
     if (mr.state !== 'ok') { out.kept.push({ key: '*', reason: mr.state === 'absent' ? 'no_archive' : 'manifest_unreadable' }); return out; }
@@ -454,7 +456,7 @@ function createStoreFacade(opts) {
   // 푸는 동작(5절 표 — P3-24c-2). 규칙은 storeResolve.js
   const resolver = createResolver({
     mode: () => mode, gate: () => gate, backend: () => backend, pointer: () => pointer, meta: () => meta,
-    persistMeta, persistPointer, writeValue, loadIndexStrict, sk, pendingRoot, blocked,
+    persistMeta, persistPointer, writeValue, loadIndexStrict, sk, pendingRoot, blocked, addUnresolved,
     plain: opts.plain, archive: opts.archive, state, atomic, fs, now, uptimeMs, hrMs, randomHex,
   });
   /** 미해결 하나를 푼다(셸 확인 창이 닫힌 뒤 — 항목은 지금 목록에서 다시 찾는다) */
@@ -482,6 +484,7 @@ function createStoreFacade(opts) {
   }
   /** 확인 창에 보인 묶음만 지운다(창이 닫힌 뒤 다시 본다 — 그사이 사라진 것은 건너뛴다). */
   function deletePlainPending(names) {
+    if (mode !== 'locked' && gate !== 'open') throw blocked('write_gate'); // 멈춤 ② T7
     const shown = new Set(names);
     const now0 = plainPendingBatches();
     const deleted = [];
