@@ -8,6 +8,7 @@ import { runBackupExportFlow, runBackupImportFlow, runBackupRevertFlow, runDisca
 import { backupCountsText, backupReasonText } from '../backupText';
 
 afterEach(() => { localStorage.clear(); });
+const TEST_PW = 'backup-test-pw'; // 시험용
 
 function fakeBridge(over: Partial<BackupBridge> = {}): BackupBridge {
   return {
@@ -30,8 +31,8 @@ describe('가져오기', () => {
     localStorage.setItem('wrEvalUnifiedSettings', JSON.stringify({ geminiApiKey: 'x-local-test' }));
     const bridge = fakeBridge();
     const d = dialogs(true);
-    expect(await runBackupImportFlow({ bridge, password: 'pw-0123456789', blockIfDraftDirty: () => false, ...d })).toBe('switched');
-    expect(bridge.importPrepare).toHaveBeenCalledWith('pw-0123456789', { gemini: 'x-local-test' });
+    expect(await runBackupImportFlow({ bridge, password: TEST_PW, blockIfDraftDirty: () => false, ...d })).toBe('switched');
+    expect(bridge.importPrepare).toHaveBeenCalledWith(TEST_PW, { gemini: 'x-local-test' });
     expect(d.confirmAlive.mock.calls[0][0]).toContain('환자 3명');
     expect(bridge.importApply).toHaveBeenCalledWith(2, { gemini: 'x-local-test' });
     expect(bridge.importDiscard).not.toHaveBeenCalled();
