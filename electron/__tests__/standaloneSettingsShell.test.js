@@ -12,7 +12,7 @@ const { encodeBackup } = require('../main/backup/backupFormat.js');
 const { writeLegacyFixture } = require('../../scripts/lib/storeFixture.cjs');
 
 const PW = 'backup-test-pw'; // 시험용
-const TEST_KEY = 'AIza-test-0000000000000000000000000000'; // 시험용 글자
+const TEST_KEY = 'test-key-gemini'; // 시험용 글자
 const tempDirs = [];
 afterEach(() => { for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -104,7 +104,7 @@ describe('ai-key-reset — 읽지 못하는 키 저장소 비우기', () => {
     expect(fs.existsSync(path.join(h.dataDir, 'secure', 'secrets.enc'))).toBe(false);
     const r = await h.call('ai-key-reset');
     expect(r).toMatchObject({ ok: true, status: { available: true, keys: { gemini: { state: 'unset' }, claude: { state: 'unset' } } } });
-    expect(await h.call('ai-key-set', [{ provider: 'claude', key: 'sk-ant-test-000000000000000000000000' }])).toMatchObject({ ok: true });
+    expect(await h.call('ai-key-set', [{ provider: 'claude', key: 'test-key-claude' }])).toMatchObject({ ok: true });
   });
 
   it('풀리지 않는 저장소(secrets_unreadable)는 지우지 않고 옆으로 옮긴 뒤 비운다', async () => {
