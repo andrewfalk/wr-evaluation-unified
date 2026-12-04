@@ -256,9 +256,9 @@ function getStoreFacade() {
   return current.facade;
 }
 
-/** 화면에 내주는 상태 값(storeFacade.status() + 아직 없는 칸). */
+/** 화면에 내주는 상태 값(storeFacade.status()). */
 function storeStatus() {
-  return { ...getStoreFacade().status(), discarded: [] };
+  return getStoreFacade().status();
 }
 
 /** 상태가 바뀌었으면 메인 창에 밀어 준다(store-status-changed). */

@@ -3,7 +3,7 @@
 //
 // 독립형 전용 6채널: store-status · store-rescan · store-resolve · store-delete-archive · store-save-named · store-migration-snapshot.
 // 밀어 주기 store-status-changed는 상태가 바뀔 때 셸이 보낸다(storeRuntime.notifyStatusIfChanged). 모든 채널은 저장소 파사드를 쓴다
-// (fs 채널과 같은 한 곳 — storeRuntime). 푸는 동작은 P3-24c-2에서 연결한다.
+// (fs 채널과 같은 한 곳 — storeRuntime). 잠김 단위의 푸는 동작은 P3-24c-3에서 연결한다.
 const { dialog } = require('electron');
 const state = require('../state');
 const { storeStatus, getStoreFacade, reopenStandaloneStore, notifyStatusIfChanged } = require('../fs/storeRuntime');
@@ -77,6 +77,54 @@ async function deletePlainPendingNow() {
   }
 }
 
+const KIND_LABEL = { saved: '저장 항목', patients: '환자', index: '환자 목록', autosave: '자동저장', settings: '설정', presets: '프리셋' };
+/** 확인 창에 보일 항목 이름 */
+function itemLabel(u) {
+  if (u.reason === 'legacy_pending' || u.reason === 'legacy_conflict') return '이 PC 브라우저 저장소에 남은 옛 데이터';
+  if (u.reason === 'bad_name' || u.reason === 'orphan_tmp') return `파일 ${u.detail}`;
+  const base = KIND_LABEL[u.kind] ?? u.kind;
+  return u.id ? `${base} ${u.id}` : base;
+}
+const RESOLVE_TEXT = {
+  import: { title: '새로 생긴 데이터 들이기', message: (l) => `${l}을(를) 지금 데이터에 들입니다.`, detail: '같은 항목이 지금 데이터에 없을 때만 들입니다. 원래 파일은 보관 폴더로 옮깁니다.' },
+  import_as_copy: { title: '복구본으로 들이기', message: (l) => `${l}을(를) 새 저장 항목(복구본)으로 더합니다.`, detail: '지금 데이터는 바뀌지 않습니다. 원래 파일은 보관 폴더로 옮깁니다.' },
+  discard: { title: '확인하고 버리기', message: (l) => `${l}을(를) 버립니다.`, detail: '지우지 않고 보관 폴더의 버린 항목으로 옮깁니다.' },
+};
+const ACTIONS = new Set(['reread', 'import', 'import_as_copy', 'discard']);
+
+/**
+ * 푸는 동작(5절 표 — 항목 단위). 지금 미해결 목록에서 그 항목을 찾고 → 셸 확인 창(항목을 보여 준다) → 창이 닫힌 뒤 다시 찾아 실행 →
+ * 메인 창을 다시 불러온다. 다시 읽기는 확인 창 없이 store-rescan과 같다.
+ * @param {{ action: string, kind: string, id?: string|null, reason: string, detail?: string|null, payload?: object }} request
+ */
+async function resolveNow(request) {
+  const req = request && typeof request === 'object' ? request : {};
+  if (!ACTIONS.has(req.action) || typeof req.kind !== 'string' || typeof req.reason !== 'string') return { ok: false, reason: 'bad_request' };
+  let found;
+  try {
+    found = withStore((s) => s.findUnresolved(req));
+  } catch (err) {
+    return { ok: false, reason: blockedReason(err) };
+  }
+  if (!found) return { ok: false, reason: 'not_found' };
+  if (!found.actions.includes(req.action)) return { ok: false, reason: 'not_allowed' };
+  if (req.action === 'reread') {
+    return withStore((s) => { s.recheckUnreadable(); s.integrityCheck(); s.refreshSummary(); return { ok: true, action: 'reread', status: storeStatus() }; });
+  }
+  const t = RESOLVE_TEXT[req.action];
+  const label = itemLabel(found);
+  if (!(await confirm({ title: t.title, message: t.message(label), detail: t.detail }))) return { ok: false, reason: 'user_canceled' };
+  let out;
+  try {
+    out = withStore((s) => s.resolveUnresolved(req)); // 창이 닫힌 뒤 지금 목록에서 다시 찾는다
+  } catch (err) {
+    return { ok: false, reason: blockedReason(err) };
+  }
+  const win = state.mainWindow;
+  if (win && !win.isDestroyed()) win.webContents.reload(); // 끝나면 셸이 창을 다시 불러온다(5절)
+  return out;
+}
+
 /** 지금 파사드가 쓰는 보관 폴더(파사드가 가진 것과 같은 객체 — storeRuntime이 만든다) */
 function archiveOf() {
   const a = getStoreFacade().archiveStore;
@@ -109,8 +157,9 @@ function registerStoreIpc(ipc) {
     });
   });
 
-  // 푸는 동작 — P3-24c-2에서 연결
-  ipc.handle('store-resolve', async () => ({ ok: false, reason: 'not_available' }));
+  // 푸는 동작(5절 표 — 항목 단위: 다시 읽기 · 들이기 · 복구본으로 들이기 · 확인하고 버리기). 잠김 단위(세대 고르기 · 복구 원천 ·
+  // 떼어 두고 새로 시작)는 P3-24c-3
+  ipc.handle('store-resolve', async (_e, request) => resolveNow(request));
 
   // 바로 지우기(6절): { target: 'archive', keys? } 이전 전 평문 원본 · { target: 'plain_pending' } 관리 밖 평문 지연 삭제함(위험 15)
   ipc.handle('store-delete-archive', async (_e, request) => {
