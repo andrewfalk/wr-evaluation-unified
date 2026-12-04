@@ -14,7 +14,8 @@ async function lintAs(relPath, code) {
 
 const count = (messages) => messages.filter((m) => m === 'no-restricted-imports').length;
 
-describe('touchPatientRecord import 금지(P2-39)', () => {
+// 사례마다 ESLint를 여러 번 만들어 설정을 읽는다 — 혼자서는 2초 안팎이지만 전체 시험이 함께 돌 때 기본 5초에 걸린다(시간 제한만 늘림)
+describe('touchPatientRecord import 금지(P2-39)', { timeout: 30_000 }, () => {
   const code = "import { touchPatientRecord } from '../services/patientRecords';\nexport const t = touchPatientRecord;\n";
   const deep = "import { touchPatientRecord as t } from '../../services/patientRecords.js';\nexport { t };\n";
   const other = "import { createManagedPatient } from '../services/patientRecords';\nexport { createManagedPatient };\n";
