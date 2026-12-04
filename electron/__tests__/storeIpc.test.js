@@ -384,3 +384,46 @@ describe('푸는 동작 채널(store-resolve — P3-24c-2)', () => {
     expect(boxes(h)).toEqual([]);
   });
 });
+
+describe('잠김 단위의 푸는 동작 채널(store-resolve — P3-24c-3)', () => {
+  const { writeLegacyFixture } = require('../../scripts/lib/storeFixture.cjs');
+  async function lockedAt(o = {}) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-store-ipc-'));
+    tempDirs.push(dir);
+    const userDataDir = path.join(dir, 'userData');
+    const data = path.join(userDataDir, 'wr-eval-data');
+    writeLegacyFixture(data, { patients: 1, items: 1 });
+    const first = loadMain({ target: 'standalone', userDataDir });
+    await first.ready(); // 이전(보관 원본이 생긴다)
+    fs.writeFileSync(path.join(data, 'store-pointer.json'), '{ broken');
+    const h = loadMain({ target: 'standalone', userDataDir, ...o });
+    await h.ready();
+    return { ...asRenderer(h), data };
+  }
+  const boxes = (h) => h.raw.log.filter((e) => e.type === 'dialog.showMessageBox');
+  const reloads = (h) => h.raw.log.filter((e) => e.type === 'webContents.reload');
+
+  it('떼어 두고 새로 시작: 취소하면 그대로 · 보관 원본으로 다시 시작하면 다시 이전하고 창을 다시 불러온다', async () => {
+    const h = await lockedAt({ dialogResponses: [0, 1] });
+    expect(await h.invoke('store-status')).toMatchObject({ mode: 'locked', lockedReason: 'state_unreadable', lockActions: ['retry', 'detach'], lockHasArchive: true });
+    expect(await h.invoke('store-resolve', [{ action: 'detach' }])).toEqual({ ok: false, reason: 'user_canceled' });
+    expect(boxes(h)[0].options).toMatchObject({ title: '떼어 두고 새로 시작', buttons: ['취소', '이전 전 원본으로 다시 시작', '빈 저장소로 시작'], cancelId: 0 });
+    expect(reloads(h)).toEqual([]);
+    const r = await h.invoke('store-resolve', [{ action: 'detach' }]);
+    expect(r).toMatchObject({ ok: true, action: 'detach' });
+    expect(r.restored).toBeGreaterThan(0);
+    expect(reloads(h)).toHaveLength(1);
+    expect(await h.invoke('store-status')).toMatchObject({ mode: 'encrypted' });
+    expect((await h.invoke('fs-load-items')).map((i) => i.id)).toEqual(['item-1']);
+  });
+
+  it('빈 저장소로 시작을 고르면 원본을 되살리지 않는다 · 잠기지 않았으면 · 쓸 수 없는 동작이면 창 없이 거부', async () => {
+    const h = await lockedAt({ dialogResponses: [2] });
+    expect(await h.invoke('store-resolve', [{ action: 'choose_generation', gen: 1 }])).toEqual({ ok: false, reason: 'not_allowed' });
+    const r = await h.invoke('store-resolve', [{ action: 'detach' }]);
+    expect(r).toMatchObject({ ok: true, restored: 0 });
+    expect(await h.invoke('fs-load-items')).toEqual([]);
+    expect(await h.invoke('store-resolve', [{ action: 'detach' }])).toEqual({ ok: false, reason: 'not_locked' });
+    expect(boxes(h)).toHaveLength(1);
+  });
+});

@@ -3,10 +3,10 @@
 //
 // 독립형 전용 6채널: store-status · store-rescan · store-resolve · store-delete-archive · store-save-named · store-migration-snapshot.
 // 밀어 주기 store-status-changed는 상태가 바뀔 때 셸이 보낸다(storeRuntime.notifyStatusIfChanged). 모든 채널은 저장소 파사드를 쓴다
-// (fs 채널과 같은 한 곳 — storeRuntime). 잠김 단위의 푸는 동작은 P3-24c-3에서 연결한다.
+// (fs 채널과 같은 한 곳 — storeRuntime). 복구 원천에서 들이기는 가져오기(P3-27b)와 함께.
 const { dialog } = require('electron');
 const state = require('../state');
-const { storeStatus, getStoreFacade, reopenStandaloneStore, notifyStatusIfChanged } = require('../fs/storeRuntime');
+const { storeStatus, getStoreFacade, reopenStandaloneStore, notifyStatusIfChanged, chooseGenerationNow, detachNow } = require('../fs/storeRuntime');
 const { withStore } = require('./fs');
 const { blocked } = require('../fs/storeFacade');
 
@@ -99,6 +99,7 @@ const ACTIONS = new Set(['reread', 'import', 'import_as_copy', 'discard']);
  */
 async function resolveNow(request) {
   const req = request && typeof request === 'object' ? request : {};
+  if (req.action === 'choose_generation' || req.action === 'detach') return resolveLocked(req);
   if (!ACTIONS.has(req.action) || typeof req.kind !== 'string' || typeof req.reason !== 'string') return { ok: false, reason: 'bad_request' };
   let found;
   try {
@@ -123,6 +124,50 @@ async function resolveNow(request) {
   const win = state.mainWindow;
   if (win && !win.isDestroyed()) win.webContents.reload(); // 끝나면 셸이 창을 다시 불러온다(5절)
   return out;
+}
+
+/** 잠김 화면의 시각 표기(초안) */
+const fmtTime = (ms) => (typeof ms === 'number' ? new Date(ms).toLocaleString('ko-KR', { hour12: false }) : '알 수 없음');
+
+/**
+ * 잠긴 저장소의 푸는 동작(5절 표 — 세대 고르기 · 떼어 두고 새로 시작). 셸 확인 창 → 창이 닫힌 뒤 지금 잠김 정보로 다시 판정해 실행 →
+ * 저장소를 다시 준비하고 메인 창을 다시 불러온다.
+ */
+async function resolveLocked(req) {
+  const status = storeStatus();
+  if (status.mode !== 'locked') return { ok: false, reason: 'not_locked' };
+  if (!(status.lockActions ?? []).includes(req.action)) return { ok: false, reason: 'not_allowed' };
+  const win = state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null;
+  let result;
+  if (req.action === 'choose_generation') {
+    const c = (status.lockCandidates ?? []).find((x) => x.gen === req.gen);
+    if (!c) return { ok: false, reason: 'not_candidate' };
+    const yes = await confirm({
+      title: '열 데이터 고르기',
+      message: `데이터 ${c.gen}번(항목 ${c.items}개, 마지막 저장 ${fmtTime(c.lastWriteAt)})으로 엽니다.`,
+      detail: '고르지 않은 데이터는 지우지 않고 직전 상태로 남깁니다.',
+    });
+    if (!yes) return { ok: false, reason: 'user_canceled' };
+    result = await chooseGenerationNow(c.gen);
+  } else {
+    const buttons = status.lockHasArchive ? ['취소', '이전 전 원본으로 다시 시작', '빈 저장소로 시작'] : ['취소', '새로 시작'];
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning', buttons, defaultId: 0, cancelId: 0,
+      title: '떼어 두고 새로 시작',
+      message: '잠긴 데이터를 떼어 두고 저장소를 새로 시작합니다.',
+      detail: status.lockHasArchive
+        ? '잠긴 데이터는 지우지 않고 데이터 폴더의 secure-locked-… 폴더로 옮깁니다. 이전 전 평문 원본이 남아 있어, 그것으로 이전을 다시 할 수 있습니다(그 뒤에 바꾼 내용은 들어가지 않습니다).'
+        : '잠긴 데이터는 지우지 않고 데이터 폴더의 secure-locked-… 폴더로 옮깁니다. 그 데이터는 이 프로그램에서 보이지 않습니다.',
+    });
+    if (response === 0) return { ok: false, reason: 'user_canceled' };
+    result = await detachNow({ remigrate: status.lockHasArchive && response === 1 });
+  }
+  if (result.ok) {
+    notifyStatusIfChanged(() => state.mainWindow);
+    const w = state.mainWindow;
+    if (w && !w.isDestroyed()) w.webContents.reload(); // 끝나면 셸이 창을 다시 불러온다(5절)
+  }
+  return result;
 }
 
 /** 지금 파사드가 쓰는 보관 폴더(파사드가 가진 것과 같은 객체 — storeRuntime이 만든다) */
@@ -157,8 +202,7 @@ function registerStoreIpc(ipc) {
     });
   });
 
-  // 푸는 동작(5절 표 — 항목 단위: 다시 읽기 · 들이기 · 복구본으로 들이기 · 확인하고 버리기). 잠김 단위(세대 고르기 · 복구 원천 ·
-  // 떼어 두고 새로 시작)는 P3-24c-3
+  // 푸는 동작(5절 표 — 항목 단위: 다시 읽기 · 들이기 · 복구본으로 들이기 · 확인하고 버리기 / 잠김 단위: 세대 고르기 · 떼어 두고 새로 시작)
   ipc.handle('store-resolve', async (_e, request) => resolveNow(request));
 
   // 바로 지우기(6절): { target: 'archive', keys? } 이전 전 평문 원본 · { target: 'plain_pending' } 관리 밖 평문 지연 삭제함(위험 15)
