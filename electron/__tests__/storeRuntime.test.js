@@ -251,7 +251,7 @@ describe('주기 작업 · 다시 준비 · 저장소 잠금 넘겨받기(P3-24c
     expect(cleared).toBe('h1');
   });
 
-  it('주기 작업은 예외로 메인 프로세스를 끊지 않고, 처음에는 상태를 밀지 않고 기준으로만 둔다 — 그 뒤 바뀌면 민다', async () => {
+  it('주기 작업은 예외로 메인 프로세스를 끊지 않고, 화면의 첫 호출 전에는 밀지도 기준을 정하지도 않는다 — 그 뒤 바뀌면 민다', async () => {
     const app = fakeApp();
     writeLocalState(app.getPath('userData'));
     await runtime.prepareStandaloneStore({ app, ...fakeWindows(), ...deps() });
@@ -261,8 +261,16 @@ describe('주기 작업 · 다시 준비 · 저장소 잠금 넘겨받기(P3-24c
     expect(sent).toEqual([]); // 화면은 시작할 때 상태를 직접 읽는다
     fs.mkdirSync(path.join(app.getPath('userData'), 'wr-eval-data', 'pending-delete', 'b1'), { recursive: true });
     runtime.runStoreMaintenance(() => win);
+    expect(sent).toEqual([]); // 화면의 첫 호출 전 — 기준이 없다(주기 작업이 기준을 정하면 첫 호출의 밀어 주기가 빠진다)
+    runtime.notifyStatusIfChanged(() => win); // 화면의 첫 호출(fs·store 채널)
     expect(sent).toHaveLength(1);
     expect(sent[0][1].plainPending).toEqual({ batches: 1 });
+    fs.mkdirSync(path.join(app.getPath('userData'), 'wr-eval-data', 'pending-delete', 'b2'), { recursive: true });
+    runtime.runStoreMaintenance(() => win);
+    expect(sent).toHaveLength(2);
+    expect(sent[1][1].plainPending).toEqual({ batches: 2 });
+    runtime.runStoreMaintenance(() => win);
+    expect(sent).toHaveLength(2); // 바뀌지 않았으면 보내지 않는다
     const facade = runtime.getStoreFacade();
     facade.maintenance = () => { throw new Error('boom'); };
     expect(() => runtime.runStoreMaintenance(() => win)).not.toThrow();

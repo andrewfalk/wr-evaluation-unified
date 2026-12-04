@@ -297,9 +297,10 @@ function runStoreMaintenance(getMainWindow) {
   } catch (err) {
     console.error('[store] maintenance failed:', err?.blockCode || err?.code || 'error');
   }
-  // 아직 아무것도 보내지 않았으면(창이 막 떠서 화면이 상태를 직접 읽는 중) 지금 값을 기준으로만 둔다 — 바뀌지 않은 상태를 보내지 않는다
-  if (lastSentStatus === null) lastSentStatus = JSON.stringify(storeStatus());
-  else notifyStatusIfChanged(getMainWindow);
+  // 아직 아무것도 보내지 않았으면(창이 막 떠서 화면이 상태를 직접 읽는 중) 보내지도, 기준을 정하지도 않는다 — 주기 작업이 언제 도느냐에
+  // 따라 화면의 첫 호출이 보내는 것이 달라지지 않게(P3-24c-1의 경쟁: 기준을 먼저 정하면 첫 호출의 밀어 주기가 빠졌다). 화면의 첫
+  // 호출(fs·store 채널)이 기준을 정한 뒤에는 바뀔 때만 민다
+  if (lastSentStatus !== null) notifyStatusIfChanged(getMainWindow);
   return out;
 }
 
