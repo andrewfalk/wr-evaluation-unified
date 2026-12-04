@@ -3,6 +3,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react
 import { showAlert, showConfirm } from '../../platform/dialogs';
 import { getLegacyImportBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
+import { storeBlockedCode, storeBlockedMessage } from '../storage/storeBlocked';
 import { confirmLocalDataCurrent, isLocalDataStale, isLocalDataStaleError, reloadIfLocalDataStale } from '../storage/localDataGate';
 import { isLocalWorkspaceItem } from '../services/localWorkspaceItems';
 import {
@@ -209,7 +210,8 @@ export function useWorkspacePersistence({
           setLastAutoSave(new Date());
         })
         .catch(error => {
-          if (!isLocalDataStaleError(error)) console.warn('[autosave-save]', error); // 낡은 탭은 조용히 건너뛴다(게이트 D)
+          // 낡은 탭(게이트 D)·독립형 저장소의 쓰기 거부(STORE_BLOCKED — 잠김·미해결·쓰기 관문, P3-24a)는 조용히 건너뛴다
+          if (!isLocalDataStaleError(error) && !storeBlockedCode(error)) console.warn('[autosave-save]', error);
         });
     }, settings.autoSaveInterval * 1000);
     return () => clearTimeout(timer);
@@ -229,6 +231,13 @@ export function useWorkspacePersistence({
   // 이름 붙여 저장·덮어쓰기·저장본 삭제는 하나씩 한다(게이트 D) — 다음 목록을 메모리의 저장 목록으로 만들므로, 앞선 작업이 끝나
   // 저장 목록이 반영되기 전에 다음 작업을 시작하면 앞선 저장본을 덮는다. 겹치면 아무 일도 하지 않는다. 실패·거부여도 푼다.
   const snapshotOpRef = useRef(false);
+  // 실패 문구: 낡은 탭은 그 안내 그대로, 독립형 저장소의 쓰기 거부는 사유별 안내(P3-24a), 그 밖은 지금 문구
+  const snapshotFailureMessage = (err, what) => {
+    if (isLocalDataStaleError(err)) return err.message;
+    const blocked = storeBlockedCode(err);
+    if (blocked) return storeBlockedMessage(blocked);
+    return `${what}에 실패했습니다. ${err?.message || '서버 오류'}`;
+  };
   const runSnapshotOp = async (op) => {
     if (snapshotOpRef.current) return;
     snapshotOpRef.current = true;
@@ -251,7 +260,7 @@ export function useWorkspacePersistence({
       setSaveName('');
       await alertAlive(['저장됨', buildSaveAckMessage(ack)].filter(Boolean).join('\n'));
     } catch (err) {
-      await alertAlive(isLocalDataStaleError(err) ? err.message : `저장에 실패했습니다. ${err?.message || '서버 오류'}`);
+      await alertAlive(snapshotFailureMessage(err, '저장'));
     }
   });
 
@@ -267,7 +276,7 @@ export function useWorkspacePersistence({
       setSaveName('');
       await alertAlive(['저장됨', buildSaveAckMessage(ack)].filter(Boolean).join('\n'));
     } catch (err) {
-      await alertAlive(isLocalDataStaleError(err) ? err.message : `저장에 실패했습니다. ${err?.message || '서버 오류'}`);
+      await alertAlive(snapshotFailureMessage(err, '저장'));
     }
   });
 
@@ -319,7 +328,7 @@ export function useWorkspacePersistence({
         const items = await deleteWorkspaceSnapshot({ id, savedItems, session, settings, serverConfig });
         setSavedItems(items);
       } catch (err) {
-        await alertAlive(isLocalDataStaleError(err) ? err.message : `삭제에 실패했습니다. ${err?.message || '서버 오류'}`);
+        await alertAlive(snapshotFailureMessage(err, '삭제'));
       }
     }
   });

@@ -23,7 +23,13 @@
       "fs-save-settings",
       "load-legacy-data",
       "show-alert",
-      "show-confirm"
+      "show-confirm",
+      "store-delete-archive",
+      "store-migration-snapshot",
+      "store-rescan",
+      "store-resolve",
+      "store-save-named",
+      "store-status"
     ],
     "on": [
       "get-app-version",

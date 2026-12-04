@@ -246,7 +246,8 @@ describe('첫 실행 이전', () => {
     const env = makeStoreEnv({ dataDir });
     env.state.writePointer(defaultPointer({ mode: 'encrypted', phase: 'migrating' }));
     env.openGen(1).writeText('saved', 'item-1', fs.readFileSync(path.join(dataDir, 'saved', 'item-1.json'), 'utf8'));
-    expect(boot(env, { forcePlainThisRun: true }).facade.mode).toBe('locked');
+    // 열쇠가 아직 디스크에 없어 잠근다 — 사유를 갈라 화면이 "잠시 뒤 다시 시작하면 이어집니다"로 안내한다(P3-24a)
+    expect(boot(env, { forcePlainThisRun: true }).facade.status()).toMatchObject({ mode: 'locked', lockedReason: 'key_not_ready' });
     fs.rmSync(path.join(dataDir, 'secure', 'gen-1'), { recursive: true });
     fs.mkdirSync(path.join(dataDir, 'secure', 'gen-1'), { recursive: true });
     fs.writeFileSync(path.join(dataDir, 'secure', 'gen-1', 'ACTIVE'), '{"gen":1}'); // .enc 없이 ACTIVE만
@@ -286,7 +287,7 @@ describe('첫 실행 이전', () => {
     const env = makeStoreEnv({ dataDir });
     boot(env); // 이전 완료(암호화 정본)
     fs.unlinkSync(env.state.paths.pointer);
-    expect(boot(env, { forcePlainThisRun: true }).facade.mode).toBe('locked');
+    expect(boot(env, { forcePlainThisRun: true }).facade.status()).toMatchObject({ mode: 'locked', lockedReason: 'key_not_ready' });
     fs.writeFileSync(env.state.paths.pointer, '{ broken');
     expect(boot(env, { forcePlainThisRun: true }).facade.status()).toMatchObject({ mode: 'locked', lockedReason: 'state_unreadable' });
   });

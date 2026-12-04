@@ -13,6 +13,7 @@ import { canEditPatient } from '../../core/utils/patientOwnership';
 import { getAllModules } from '../../core/modules/registry';
 import { normalizePatientScopeForSession } from '../../core/utils/patientScope';
 import { suggestModules } from '../../core/utils/diagnosisMapping';
+import { standaloneStorageNotices, useStandaloneStorage } from '../StandaloneStorageContext';
 
 export function WorkspaceScreen() {
   // 값은 작업 공간 Context에서(P2-45b) — 옛 App.jsx가 넘기던 props와 이름·참조가 같다.
@@ -40,6 +41,9 @@ export function WorkspaceScreen() {
 
   // 현재 스텝의 모듈에 대한 EvaluationComponent
   const EvaluationComponent = activeModule?.EvaluationComponent;
+
+  // 독립형 저장소의 상시 알림(평문 유지 PC · 미해결 — P3-24a). 브리지가 없거나 옛 방식이면 없음
+  const storageNotices = standaloneStorageNotices(useStandaloneStorage()?.status ?? null);
 
 
   // 헤더 타이틀
@@ -150,6 +154,12 @@ export function WorkspaceScreen() {
             onInjectConsultReply: handleInjectConsultReply,
           }}
         />
+
+        {storageNotices.length > 0 && (
+          <div className="sync-status-banner" role="status">
+            {storageNotices.map((text) => <span key={text}>{text}</span>)}
+          </div>
+        )}
 
         {showOpsBanner && (
           <button

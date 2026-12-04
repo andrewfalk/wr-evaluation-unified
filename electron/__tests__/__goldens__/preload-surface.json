@@ -510,6 +510,25 @@
       ],
       "returnsUnsubscribe": true
     },
+    "onStoreStatusChanged": {
+      "calls": [
+        {
+          "method": "on",
+          "channel": "store-status-changed",
+          "args": [
+            "<function>"
+          ]
+        },
+        {
+          "method": "removeListener",
+          "channel": "store-status-changed",
+          "args": [
+            "<function>"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": true
+    },
     "platform": "win32",
     "setStatsAvailable": {
       "calls": [
@@ -540,6 +559,72 @@
         {
           "method": "invoke",
           "channel": "show-confirm",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "storeDeleteArchive": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "store-delete-archive",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "storeGetStatus": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "store-status",
+          "args": []
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "storeMigrationSnapshot": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "store-migration-snapshot",
+          "args": []
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "storeRescan": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "store-rescan",
+          "args": []
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "storeResolve": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "store-resolve",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "storeSaveNamed": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "store-save-named",
           "args": [
             "arg1"
           ]

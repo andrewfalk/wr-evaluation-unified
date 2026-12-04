@@ -8,6 +8,8 @@
 //  - 401 refresh 처리기가 재마운트 중에도 같은 세션 상태를 본다.
 // 다른 탭이 이 브라우저의 데이터를 삭제했을 때의 반응(useStaleLocalDataReload — 게이트 D P2-98c)도 작업 공간 주인으로 판정하므로
 // 여기서 부른다.
+// 독립형 저장소 상태(useStandaloneStorageStatus — P3-24a)도 재마운트를 넘어 유지하므로 여기서 부른다: 잠겼으면 작업 화면 대신
+// 잠김 화면을 보이고(읽기·쓰기 모두 하지 않는다), 아니면 상태를 컨텍스트로 화면(머리글 아래 띠)에 건넨다. 브리지가 없으면 그대로.
 import type { ComponentType } from 'react';
 import { useAuth } from '../core/auth/AuthContext';
 import { useAuthSync } from '../core/hooks/useAuthSync';
@@ -15,6 +17,9 @@ import { useAppSettings } from '../core/hooks/useAppSettings';
 import type { SessionLike } from '../platform/dataMode';
 import { useStaleLocalDataReload } from './useStaleLocalDataReload';
 import { StaleLocalDataNotice } from './StaleLocalDataNotice';
+import { useStandaloneStorageStatus } from '../core/hooks/useStandaloneStorageStatus';
+import { StandaloneStorageContext } from './StandaloneStorageContext';
+import { StandaloneLockScreen } from './StandaloneLockScreen';
 
 type AppSettings = Record<string, unknown>;
 
@@ -56,8 +61,13 @@ export function WorkspaceBoundary({ App }: { App: ComponentType<WorkspaceAppProp
     session,
     workspaceEpoch: auth.workspaceEpoch,
   });
+  const storage = useStandaloneStorageStatus();
+  if (storage && !storage.ready) return null; // 첫 상태를 받기 전에는 작업 화면을 띄우지 않는다(늦게 온 잠김보다 먼저 뜨지 않게)
+  if (storage?.status?.mode === 'locked') {
+    return <StandaloneLockScreen status={storage.status} onRetry={storage.retry} />;
+  }
   return (
-    <>
+    <StandaloneStorageContext.Provider value={storage}>
       <App
         key={auth.workspaceEpoch}
         settings={settings}
@@ -65,6 +75,6 @@ export function WorkspaceBoundary({ App }: { App: ComponentType<WorkspaceAppProp
         switchToLocalMode={switchToLocalMode}
       />
       {reloadBlocked && <StaleLocalDataNotice />}
-    </>
+    </StandaloneStorageContext.Provider>
   );
 }

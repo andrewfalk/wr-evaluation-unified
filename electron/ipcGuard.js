@@ -38,6 +38,13 @@ const CHANNEL_TARGETS = Object.freeze({
   'fs-load-custom-presets': 'standalone',
   'fs-save-custom-presets': 'standalone',
   'fs-migrate': 'standalone',
+  // 독립형 저장소 상태(REFACTORING_ROADMAP Phase 3 P3-24a)
+  'store-status': 'standalone',
+  'store-rescan': 'standalone',
+  'store-resolve': 'standalone',
+  'store-delete-archive': 'standalone',
+  'store-save-named': 'standalone',
+  'store-migration-snapshot': 'standalone',
   // 인트라넷 전용
   'set-access-token': 'intranet',
   'set-has-unsaved-draft': 'intranet',

@@ -39,6 +39,7 @@ const CASES = [
   ['preload-standalone.js', 'onMenuNew', 'menu-new'],
   ['preload-standalone.js', 'onGotoModule', 'goto-module'],
   ['preload-standalone.js', 'onOpenStatistics', 'open-statistics'],
+  ['preload-standalone.js', 'onStoreStatusChanged', 'store-status-changed'],
 ];
 
 describe('preload 이벤트 구독 (HF3)', () => {

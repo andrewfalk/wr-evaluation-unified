@@ -3,6 +3,7 @@ import { loadAllPresets, normalizeBuiltinPreset, saveCustomPreset, deleteCustomP
 import { getModule } from '../modules/registry';
 import { patientTx } from '../state/patientStore/transitions';
 import { showAlert, showConfirm } from '../../platform/dialogs';
+import { storeBlockedCode, storeBlockedMessage } from '../storage/storeBlocked';
 import { useGuardedDialogs } from '../../app/useWorkspaceLifetime';
 import { FALLBACK_PRESETS } from '../presets/fallbackPresets';
 import { LOCAL_DATA_STALE_MESSAGE, isLocalDataStaleError } from '../storage/localDataGate';
@@ -97,6 +98,8 @@ export function usePresetManagement({ activeId, activeModules, session, setPatie
     try {
       savedPreset = await saveCustomPreset(preset, { replaceModules: feedback.replaceModules }, session);
     } catch (error) {
+      const blocked = storeBlockedCode(error); // 독립형 저장소의 쓰기 거부(P3-24a) — 사유를 알리고 창은 그대로 둔다
+      if (blocked) { await alertAlive(storeBlockedMessage(blocked)); return; }
       if (!isLocalDataStaleError(error)) throw error;
       await alertAlive(LOCAL_DATA_STALE_MESSAGE); // 다른 탭이 이 브라우저의 데이터를 삭제했다(게이트 D)
       return;
@@ -153,6 +156,8 @@ export function usePresetManagement({ activeId, activeModules, session, setPatie
     try {
       await deleteCustomPreset(id, session, revision);
     } catch (error) {
+      const blocked = storeBlockedCode(error);
+      if (blocked) { await alertAlive(storeBlockedMessage(blocked)); return false; }
       if (!isLocalDataStaleError(error)) throw error;
       await alertAlive(LOCAL_DATA_STALE_MESSAGE);
       return false;

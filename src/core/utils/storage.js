@@ -1,7 +1,7 @@
 // 통합 스토리지 (웹: localStorage / Electron: 파일 시스템)
 import { migratePatients } from './data';
 import { isIntranetContext } from '../../platform/dataMode';
-import { getFsBridge } from '../../platform/bridge';
+import { getFsBridge, getStoreBridge } from '../../platform/bridge';
 import { STORAGE_KEYS } from '../storage/keys';
 import { readStoredSettings, writeStoredSettings } from '../storage/settingsStore';
 import { removeBrokenManagedItem, removeManagedItem, removeManagedItemQuietly, runLocalDataWrite, setManagedItem } from '../storage/localDataGate';
@@ -73,7 +73,13 @@ export const savePatientsData = async (saveName, patients, savedItems) => {
   }
 
   const fs = getFsBridge();
-  if (fs) {
+  const store = fs ? getStoreBridge() : null;
+  if (store) {
+    // 저장소 상태 채널이 있는 독립형 셸(P3-24a): 셸의 한 연산 — 새 항목 저장 → 되읽어 확인 → 전체 환자 → 옛 id·자동저장.
+    // 거부 판정은 셸이 맨 앞에서 한 번 하고(STORE_BLOCKED), 중간에 끊겨도 옛 항목이 남는다(구간 B 계획 5절)
+    const replacesId = existingIndex >= 0 && savedItems[existingIndex].id !== item.id ? savedItems[existingIndex].id : null;
+    await store.saveNamed({ item, patients, replacesId });
+  } else if (fs) {
     if (existingIndex >= 0 && savedItems[existingIndex].id !== item.id) {
       await fs.fsDeleteItem(savedItems[existingIndex].id);
     }
