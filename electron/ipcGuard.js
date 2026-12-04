@@ -50,6 +50,9 @@ const CHANNEL_TARGETS = Object.freeze({
   'ai-key-set': 'standalone',
   'ai-key-clear': 'standalone',
   'ai-key-adopt-legacy': 'standalone',
+  // 독립형 백업(REFACTORING_ROADMAP Phase 3 P3-27b)
+  'backup-export': 'standalone',
+  'backup-prompt-dismiss': 'standalone',
   // 인트라넷 전용
   'set-access-token': 'intranet',
   'set-has-unsaved-draft': 'intranet',

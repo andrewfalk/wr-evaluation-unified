@@ -274,6 +274,28 @@
       ],
       "returnsUnsubscribe": false
     },
+    "backupExport": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "backup-export",
+          "args": [
+            "arg1"
+          ]
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
+    "backupPromptDismiss": {
+      "calls": [
+        {
+          "method": "invoke",
+          "channel": "backup-prompt-dismiss",
+          "args": []
+        }
+      ],
+      "returnsUnsubscribe": false
+    },
     "buildTarget": "standalone",
     "extractConsultation": {
       "calls": [

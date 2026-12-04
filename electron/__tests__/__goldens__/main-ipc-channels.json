@@ -6,6 +6,8 @@
       "ai-key-set",
       "ai-key-status",
       "analyze-ai",
+      "backup-export",
+      "backup-prompt-dismiss",
       "emr-extract-consultation",
       "emr-extract-record",
       "emr-inject",

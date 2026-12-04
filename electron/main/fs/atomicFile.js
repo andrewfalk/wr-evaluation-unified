@@ -92,10 +92,13 @@ function createAtomicFile(options = {}) {
    * 원자적 쓰기. 끝나면 새 내용이 최종 이름에 있고 최종 이름으로 fsync까지 됐다.
    * 이름 바꾸기 전에 실패하면 그 임시 파일을 치우고(이 호출이 만든 미완성 파일이다) 던진다 — 최종 이름의 옛 내용은 그대로다.
    * 이름 바꾼 뒤(최종 fsync) 실패하면 err.renamed = true로 던진다.
+   * verify(선택): 임시 파일을 디스크에 내린 뒤 **다시 읽은 내용**으로 부른다 — 참이 아니거나 던지면 이름을 바꾸지 않고(최종 이름의 옛 내용은
+   * 그대로) 임시 파일을 치운 뒤 던진다(code VERIFY). 백업 내보내기가 쓴다(P3-27b — 다시 읽어 풀어 본 뒤에만 넣는다).
    * @param {string} finalPath
    * @param {string|Buffer} data
+   * @param {{ verify?: (written: Buffer) => boolean }} [opts]
    */
-  function writeAtomic(finalPath, data) {
+  function writeAtomic(finalPath, data, opts = {}) {
     const { tmp, fd } = openNewTmp(finalPath); // 만들지 못하면 여기서 던진다(남의 임시 파일을 건드리지 않는다)
     let renamed = false;
     try {
@@ -106,6 +109,11 @@ function createAtomicFile(options = {}) {
         fs.fsyncSync(fd);
       } finally {
         fs.closeSync(fd);
+      }
+      if (opts.verify) {
+        let ok = false;
+        try { ok = !!opts.verify(fs.readFileSync(tmp)); } catch { ok = false; }
+        if (!ok) throw Object.assign(new Error('atomic: written content failed verification'), { code: 'VERIFY' });
       }
       renameWithRetry(tmp, finalPath);
       renamed = true;
