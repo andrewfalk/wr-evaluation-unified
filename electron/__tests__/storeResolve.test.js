@@ -471,3 +471,53 @@ describe('멈춤 ② 확인(T1 ~ T3)', () => {
     expect(f.status().unresolved).toEqual([]);
   });
 });
+
+describe('#586 검토', () => {
+  it('목록을 다시 만들 때 빠졌던 환자 파일이 다시 읽히면 버리기가 목록에 되돌리고 미해결을 내린다', () => {
+    const { env, f } = migrated();
+    const file = env.openGen(1).pathOf('patients', 'p-2');
+    const good = fs.readFileSync(file);
+    fs.writeFileSync(file, '{ not an envelope');
+    fs.writeFileSync(env.openGen(1).pathOf('index'), '{ not an envelope');
+    f.loadAllPatients();
+    f.resolveUnresolved(req(only(f, (x) => x.kind === 'index'), 'discard'));
+    const u = only(f, (x) => x.id === 'p-2');
+    fs.writeFileSync(file, good);
+    f.resolveUnresolved(req(u, 'discard'));
+    expect(f.loadAllPatients().map((p) => p.id).sort()).toEqual(['p-1', 'p-2']);
+    expect(f.status().unresolved).toEqual([]);
+  });
+
+  it('지금 정본에서 찾은 id 불일치는 그 암호화 파일을 버린다(옛 경로의 평문을 건드리지 않는다)', () => {
+    const { env, f } = migrated();
+    const enc = env.openGen(1).pathOf('patients', 'p-2');
+    env.openGen(1).write('patients', 'p-2', patient('p-9')); // 이름은 p-2인데 내용의 id가 다르다
+    fs.writeFileSync(env.openGen(1).pathOf('index'), '{ not an envelope');
+    fs.mkdirSync(path.join(dataDir, 'patients'), { recursive: true });
+    fs.writeFileSync(path.join(dataDir, 'patients', 'p-2.json'), JSON.stringify(patient('p-2'))); // 옛 경로의 다른 파일
+    f.loadAllPatients();
+    f.resolveUnresolved(req(only(f, (x) => x.kind === 'index'), 'discard'));
+    const u = only(f, (x) => x.reason === 'id_mismatch');
+    expect(u.detail).toBe('current');
+    f.resolveUnresolved(req(u, 'discard'));
+    expect(fs.existsSync(enc)).toBe(false);
+    expect(fs.existsSync(path.join(dataDir, 'patients', 'p-2.json'))).toBe(true);
+  });
+
+  it('존재 확인이 오류로 끝나면(EACCES) 없음으로 보지 않는다 — 목록 행과 미해결을 그대로 둔다', () => {
+    writeLegacyFixture(dataDir, { patients: 2, items: 0 });
+    let deny = false;
+    const target = path.join(dataDir, 'secure', 'gen-1', 'patients', 'p-2.enc');
+    const ffs = { ...fs, lstatSync: (p, ...rest) => { if (deny && path.resolve(String(p)) === path.resolve(target)) throw Object.assign(new Error('denied'), { code: 'EACCES' }); return fs.lstatSync(p, ...rest); } };
+    const env = makeStoreEnv({ dataDir, fs: ffs, clock: { now: () => clk.t, uptimeMs: () => clk.up } });
+    const f = boot(env);
+    fs.writeFileSync(target, '{ not an envelope');
+    f.loadAllPatients();
+    const u = only(f, (x) => x.id === 'p-2');
+    deny = true;
+    expect(() => f.resolveUnresolved(req(u, 'discard'))).toThrow();
+    deny = false;
+    expect(env.openGen(1).read('index').value.map((m) => m.id)).toEqual(['p-1', 'p-2']);
+    expect(f.status().unresolved).toHaveLength(1);
+  });
+});

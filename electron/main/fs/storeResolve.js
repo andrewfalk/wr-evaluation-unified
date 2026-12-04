@@ -121,8 +121,10 @@ function createResolver(ctx) {
     const firstExisting = (cands) => cands.find((c) => exists(c)) ?? null;
     switch (u.reason) {
       case 'source_unreadable':
-      case 'id_mismatch':
         return isRereadOnly(u) ? { where: 'none' } : tag(plainPath(u.kind, u.id));
+      case 'id_mismatch':
+        // 목록을 다시 만들다 찾은 것은 지금 정본의 파일(detail 'current'), 그 밖은 옛 경로의 평문(#586 검토)
+        return tag(u.detail === 'current' ? current(u.kind, u.id) : plainPath(u.kind, u.id));
       case 'enc_unreadable':
         return isRereadOnly(u) ? { where: 'none' } : tag(current(u.kind, u.id));
       case 'stray_plain': {
@@ -216,7 +218,7 @@ function createResolver(ctx) {
       if (r.state === 'ok' && isContainer(r.value) && r.value.id === id) index.push(indexMeta(r.value));
       // 읽히지 않는 환자 파일은 조용히 빼지 않는다 — 미해결로 올린다(T1)
       else if (r.state === 'unreadable') skipped.push({ kind: 'patients', id, reason: ctx.mode() === 'plain' ? 'source_unreadable' : 'enc_unreadable', detail: r.reason });
-      else if (r.state === 'ok') skipped.push({ kind: 'patients', id, reason: 'id_mismatch' });
+      else if (r.state === 'ok') skipped.push({ kind: 'patients', id, reason: 'id_mismatch', detail: 'current' });
     }
     ctx.writeValue('index', undefined, index);
     if (skipped.length) ctx.addUnresolved(skipped);
@@ -356,16 +358,21 @@ function createResolver(ctx) {
       }
       const loc = locate(u);
       // 원천이 없거나 찾을 수 없으면 버릴 것이 없다 — 미해결만 내린다(T2 — 영구히 막히지 않게). 지금 정본의 항목이었다면 목록도 맞춘다
-      if (loc.where === 'none' || !exists(loc.abs)) {
+      // 존재 확인 오류(EACCES · EIO 등)는 "없음"이 아니다 — 그대로 던져 목록·미해결을 바꾸지 않는다(#586 검토)
+      if (loc.where === 'none' || !atomic.existsStrict(loc.abs)) {
         if (loc.where === 'current') afterCurrentRemoved(u);
         removeEntries((x) => sameEntry(x, u));
         return { ok: true, action: 'discard', movedTo: null };
       }
       // 읽지 못함 계열은 버리기 직전에 다시 읽는다 — 지금 읽히면 버리지 않고 미해결만 내린다(T3)
       if (u.reason === 'source_unreadable' || u.reason === 'enc_unreadable') {
-        let readable = false;
-        try { readSource(loc); readable = true; } catch { /* 여전히 읽지 못한다 */ }
-        if (readable) {
+        let src = null;
+        try { src = readSource(loc); } catch { /* 여전히 읽지 못한다 */ }
+        if (src) {
+          // 목록을 다시 만들 때 빠졌던 지금 정본의 환자면 목록에도 되돌린다(#586 검토)
+          if (loc.where === 'current' && u.kind === 'patients' && src.value.id === u.id) {
+            updateIndex((index) => (index.some((m) => m?.id === u.id) ? index : [...index, indexMeta(src.value)]));
+          }
           removeEntries((x) => sameEntry(x, u));
           return { ok: true, action: 'discard', movedTo: null, readableNow: true };
         }
