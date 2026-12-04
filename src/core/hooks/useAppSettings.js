@@ -29,10 +29,10 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
   // 함께 곧바로 갱신한다 — 미뤄진 로컬 모드 전환(게이트 D)이 effect 전에 돌아도 최신 설정을 본다.
   const settingsRef = useRef(settings);
   useEffect(() => { settingsRef.current = settings; }, [settings]);
-  // 마지막으로 저장된 설정(읽어 온 값 또는 저장이 끝난 값) — 독립형 파일 저장이 실패하면 이 값으로 되돌린다. 연달아 저장한 것이
-  // 차례로 실패해도 저장된 적 없는 중간 값으로 가지 않게 한다. 저장 완료는 요청 순서(seq)가 더 늦은 것만 반영한다.
+  // 마지막으로 저장된 설정(읽어 온 값 또는 저장이 끝난 값) — 독립형 파일 저장이 실패하면 이 값으로 되돌린다. 독립형 파일 저장은
+  // 요청 순서대로 하나씩 한다(saveChainRef): 앞 저장의 성패가 정해진 뒤 다음 저장을 하므로, 되돌릴 값이 늘 실제로 저장된 값이다.
   const savedSettingsRef = useRef(settings);
-  const saveSeqRef = useRef({ next: 0, lastSaved: -1 });
+  const saveChainRef = useRef(Promise.resolve());
 
   // 테마/폰트 적용
   useEffect(() => {
@@ -91,13 +91,8 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
     if (authContextChanged(previous, newSettings)) invalidateAuthContext?.();
     settingsRef.current = newSettings;
     setSettings(newSettings);
-    const seq = saveSeqRef.current.next++;
-    saveAppSettings(newSettings).then(() => {
-      if (seq > saveSeqRef.current.lastSaved) {
-        saveSeqRef.current.lastSaved = seq;
-        savedSettingsRef.current = newSettings;
-      }
-    }, (error) => {
+    const onSaved = () => { savedSettingsRef.current = newSettings; };
+    const onFailed = (error) => {
       if (isLocalDataStaleError(error)) {
         void showAlert(LOCAL_DATA_STALE_MESSAGE); // 다른 탭이 이 브라우저의 데이터를 삭제했다(게이트 D)
         return;
@@ -113,7 +108,13 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
       }
       const blocked = storeBlockedCode(error);
       void showAlert(blocked ? `설정을 이전 값으로 되돌렸습니다. ${storeBlockedMessage(blocked)}` : '설정을 저장하지 못해 이전 값으로 되돌렸습니다.');
-    });
+    };
+    if (getFsBridge()) {
+      const run = saveChainRef.current.then(() => saveAppSettings(newSettings)).then(onSaved, onFailed);
+      saveChainRef.current = run.catch(() => {}); // 사슬은 끊지 않는다(실패 처리는 onFailed가 한다)
+    } else {
+      saveAppSettings(newSettings).then(onSaved, onFailed); // 웹·인트라넷은 지금 그대로(실패는 onFailed가 다시 던진다)
+    }
     const nextBaseUrl = normalizeBaseUrl(newSettings.apiBaseUrl);
     const switchingToLocal = !isIntranetContext({ settings: newSettings });
     // Reset intranet session when: switching to local mode, or changing the server URL.

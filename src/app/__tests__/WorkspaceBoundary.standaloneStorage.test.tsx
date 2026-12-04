@@ -104,6 +104,38 @@ describe('WorkspaceBoundary — 검토 회귀(P3-24a)', () => {
     await waitFor(() => expect(harness.props!.settings.fontSize).toBe(s0.fontSize));
   });
 
+  it('독립형 설정 저장은 요청 순서대로 하나씩 — 앞 저장이 끝나기 전 뒤 저장이 실패해도 화면은 실제로 저장된 앞 값이다', async () => {
+    const alerts: string[] = [];
+    const saved: unknown[] = [];
+    let finishFirst: () => void = () => {};
+    let calls = 0;
+    win.electron = makeBridgeStub('standalone', {
+      surface: 'current',
+      overrides: {
+        storeGetStatus: () => Promise.resolve(status('encrypted')),
+        fsSaveSettings: (s: unknown) => {
+          calls += 1;
+          if (calls === 1) return new Promise<void>((r) => { finishFirst = () => { saved.push(s); r(); }; });
+          return Promise.reject(new Error('STORE_BLOCKED:write_gate'));
+        },
+        showAlert: (msg: string) => { alerts.push(msg); return Promise.resolve(); },
+      },
+    });
+    mount();
+    await screen.findByText(/작업 화면/);
+    const s0 = harness.props!.settings;
+    act(() => {
+      harness.props!.handleSaveSettings({ ...s0, fontSize: 'large' }); // S1 — 저장이 늦게 끝난다
+      harness.props!.handleSaveSettings({ ...s0, fontSize: 'xlarge' }); // S2 — 실패한다
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(calls).toBe(1); // S2는 S1이 끝나기 전에 시작하지 않는다
+    await act(async () => { finishFirst(); await new Promise((r) => setTimeout(r, 20)); });
+    await waitFor(() => expect(alerts).toHaveLength(1));
+    expect(calls).toBe(2);
+    expect(harness.props!.settings.fontSize).toBe('large');
+  });
+
   it('첫 상태를 받기 전에는 작업 화면을 띄우지 않는다 — 늦게 온 잠김이면 작업 화면이 한 번도 뜨지 않는다', async () => {
     let answer: (v: unknown) => void = () => {};
     win.electron = makeBridgeStub('standalone', { surface: 'current', overrides: { storeGetStatus: () => new Promise((r) => { answer = r; }) } });

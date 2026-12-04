@@ -46,6 +46,22 @@ describe('useStandaloneStorageStatus', () => {
     expect(result.current?.status?.mode).toBe('plain');
   });
 
+  it('다시 검사를 기다리는 사이 셸이 밀어 준 값이 있으면 늦게 온 다시 검사 답으로 덮지 않는다', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const stub = makeBridgeStub('standalone', {
+      surface: 'current',
+      overrides: { storeGetStatus: () => Promise.resolve(status('locked', { lockedReason: 'store_busy' })), storeRescan: () => new Promise((r) => { answer = r; }) },
+    });
+    win.electron = stub;
+    const { result } = renderHook(() => useStandaloneStorageStatus());
+    await waitFor(() => expect(result.current?.status?.mode).toBe('locked'));
+    let pending: Promise<void> = Promise.resolve();
+    act(() => { pending = result.current!.retry(); });
+    act(() => { stub.__emit('onStoreStatusChanged', status('locked', { lockedReason: 'key_changed' })); });
+    await act(async () => { answer(status('encrypted')); await pending; });
+    expect(result.current?.status).toMatchObject({ mode: 'locked', lockedReason: 'key_changed' });
+  });
+
   it('다시 시도는 다시 검사(store-rescan)한 결과로 바꾼다', async () => {
     const rescan = vi.fn(() => Promise.resolve(status('encrypted')));
     win.electron = makeBridgeStub('standalone', { surface: 'current', overrides: { storeGetStatus: () => Promise.resolve(status('locked', { lockedReason: 'store_busy' })), storeRescan: rescan } });
