@@ -38,12 +38,12 @@ shared/contracts/         # @wr/contracts — 클라이언트·서버 공유 zod
 server/src/routes/        # 인트라넷 서버 라우터 (통계는 server/src/stats/)
 server/migrations/        # DB 마이그레이션
 services/stats-engine/    # 통계 Python 엔진
-electron/                 # main.js(시작부) + main/**(창·메뉴·IPC 묶음·업데이터) + preload 2종 + emr-helper/
+electron/                 # main.js(시작부) + main/**(창·메뉴·IPC 묶음·업데이터·독립형 저장소 fs/·백업 backup/·키 secrets/) + preload 2종 + emr-helper/
 api/analyze.js            # Vercel 서버리스(AI 프록시)
 ```
 
 자세한 내용은 문서를 본다: 구조도 `docs/ARCHITECTURE_DIAGRAM.md`, 리팩터링 현황·결정(D1~D9) `docs/REFACTORING_ROADMAP.md`,
-모듈 저장 규칙 `docs/MODULE_STORAGE_CONVENTIONS.md`, 설계 결정 `docs/adr/`, 운영 `docs/OPERATIONS_RUNBOOK.md`·`docs/INTRANET_DEPLOYMENT.md`.
+모듈 저장 규칙 `docs/MODULE_STORAGE_CONVENTIONS.md`, 독립형 저장소(암호화·백업) `docs/STANDALONE_STORAGE.md`, 설계 결정 `docs/adr/`, 운영 `docs/OPERATIONS_RUNBOOK.md`·`docs/INTRANET_DEPLOYMENT.md`.
 
 ## 모듈 추가 방법
 
