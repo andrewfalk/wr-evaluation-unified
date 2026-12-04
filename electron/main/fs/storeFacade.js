@@ -245,9 +245,19 @@ function createStoreFacade(opts) {
       const recKey = `pending/${scope()}/${name}`;
       let rec = meta.durability[recKey];
       if (!rec) {
-        // 잃은 기록은 묶음 기록의 두 기준으로 되살리고, 지금 두 값으로 곧바로 한 번 관찰해 적는다(직전 관찰값이 묶음의 값으로 남아
-        // 다음 시작의 한쪽 감소가 재부팅으로 합쳐지지 않게). hrAt이 없는 옛 묶음은 관찰이 채운다
-        rec = observeReboot({ wallAt: batch.movedAt, uptimeAt: batch.uptimeAt, hrAt: batch.hrAt, confirmed: false }, { uptimeMs: uptimeMs(), hrMs: hrMs() });
+        // 잃은 기록은 묶음 기록의 두 기준을 지키되(지금 값보다 작으면 올린다) 직전 관찰값을 지금 두 값으로 두고 확인되지 않은 채로
+        // 다시 시작한다 — 되살린 시작에서는 확인하지 않는다. 묶음의 처음 값을 직전 관찰로 쓰면 기록을 잃기 전·뒤의 서로 다른 감소가
+        // 재부팅으로 합쳐진다. hrAt이 없는 옛 묶음은 지금 값으로 채운다
+        const u = uptimeMs();
+        const h = hrMs();
+        rec = {
+          wallAt: batch.movedAt,
+          uptimeAt: typeof batch.uptimeAt === 'number' ? Math.max(batch.uptimeAt, u) : u,
+          hrAt: typeof batch.hrAt === 'number' ? Math.max(batch.hrAt, h) : h,
+          lastUptime: u,
+          lastHr: h,
+          confirmed: false,
+        };
         persistMeta({ ...meta, durability: { ...meta.durability, [recKey]: rec } });
       }
       let remaining = 0;
