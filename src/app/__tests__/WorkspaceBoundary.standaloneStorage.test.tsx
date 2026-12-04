@@ -85,6 +85,19 @@ describe('WorkspaceBoundary — 독립형 저장소 상태', () => {
     expect(screen.getByText(lockReasonText('switch_incomplete'))).toBeTruthy();
   });
 
+  it('세대가 바뀌어 설정 맞추기가 남았으면 작업 화면을 띄우지 않는다 — 셸이 맞춤을 알려 오면 작업 화면(P3-27b)', async () => {
+    const stub = makeBridgeStub('standalone', { surface: 'current', overrides: {
+      storeGetStatus: () => Promise.resolve(status('encrypted', { pendingSettingsResync: true })),
+      storeSettingsResynced: () => Promise.resolve({ ok: false, reason: 'locked' }), // 다시 불러오지 않게
+    } });
+    win.electron = stub;
+    mount();
+    expect(await screen.findByText(/설정을 맞추는 중/)).toBeTruthy();
+    expect(screen.queryByText(/작업 화면/)).toBeNull();
+    act(() => { stub.__emit('onStoreStatusChanged', status('encrypted', { pendingSettingsResync: false })); });
+    expect(await screen.findByText(/작업 화면/)).toBeTruthy();
+  });
+
   it('옛 셸(상태 키 없음)·웹(브리지 없음)이면 그대로 작업 화면', async () => {
     win.electron = makeBridgeStub('standalone');
     mount();

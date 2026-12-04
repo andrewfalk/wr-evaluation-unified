@@ -6,7 +6,7 @@
 // (fs 채널과 같은 한 곳 — storeRuntime). 복구 원천에서 들이기는 가져오기(P3-27b)와 함께.
 const { dialog } = require('electron');
 const state = require('../state');
-const { storeStatus, getStoreFacade, reopenStandaloneStore, notifyStatusIfChanged, chooseGenerationNow, detachNow, restoreKeyNow } = require('../fs/storeRuntime');
+const { storeStatus, getStoreFacade, reopenStandaloneStore, notifyStatusIfChanged, chooseGenerationNow, detachNow, restoreKeyNow, markSettingsResynced } = require('../fs/storeRuntime');
 const { withStore } = require('./fs');
 const { blocked } = require('../fs/storeFacade');
 
@@ -230,6 +230,15 @@ function registerStoreIpc(ipc) {
   ipc.handle('store-migration-snapshot', async () => withStore((s) => s.migrationSnapshot()));
 
   // 이름 붙여 저장(5절) — 새 항목 → 되읽기 → 전체 환자 → 옛 id·자동저장을 지연 삭제함으로("새 id로 바뀜" 기록)
+  // 세대 전환 뒤 화면이 복원된 설정으로 localStorage 사본을 맞췄다(8절 2단계) — 이어서 화면이 다시 불러오면 셸이 쓰기를 연다
+  ipc.handle('store-settings-resynced', async () => {
+    try {
+      withStore(() => markSettingsResynced());
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: blockedReason(err) };
+    }
+  });
   ipc.handle('store-save-named', async (_e, payload) => withStore((s) => { s.saveNamed(payload ?? {}); return { ok: true }; }));
 }
 

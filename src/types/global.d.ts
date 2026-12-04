@@ -60,9 +60,15 @@ interface ElectronBridge {
   storeDeleteArchive?: IpcInvoke;
   storeSaveNamed?: IpcInvoke;
   storeMigrationSnapshot?: IpcInvoke;
+  /** 세대 전환 뒤 화면이 설정을 맞췄다(P3-27b) */
+  storeSettingsResynced?: IpcInvoke;
   /** 독립형 백업(P3-27b) */
   backupExport?: IpcInvoke;
   backupPromptDismiss?: IpcInvoke;
+  backupImportPrepare?: IpcInvoke;
+  backupImportApply?: IpcInvoke;
+  backupImportDiscard?: IpcInvoke;
+  backupRevert?: IpcInvoke;
   onStoreStatusChanged?: IpcSubscribe;
   // 독립형 preload — AI API 키 저장소(P3-25a — 값은 내주지 않는다, 상태만). 화면 연결은 P3-25b
   aiKeyStatus?: IpcInvoke;

@@ -4,8 +4,9 @@
 // 아무것도 하지 않는다 — 웹 안전 근거. 상태는 처음 한 번 묻고, 그 뒤에는 셸이 밀어 주는 store-status-changed로 바꾼다
 // (밀어 준 값이 처음 물은 값보다 먼저 오면 물은 값으로 덮지 않는다).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getStoreBridge } from '../../platform/bridge';
+import { getFsBridge, getStoreBridge } from '../../platform/bridge';
 import type { StoreBridge, StoreStatus } from '../../platform/bridge';
+import { resyncSettingsAndReload } from '../services/standaloneSettingsResync';
 
 export interface StandaloneStorage {
   /** 셸이 알려 준 지금 상태(아직 모르면 null) */
@@ -48,6 +49,23 @@ export function useStandaloneStorageStatus(): StandaloneStorage | null {
   }, [bridge]);
 
   const resolve = useCallback(async (request: Record<string, unknown>) => (bridge ? bridge.resolve(request) : null), [bridge]);
+
+  // 세대 전환 뒤(가져오기 · 되돌리기 · 세대 고르기 — P3-27b): 셸의 설정으로 localStorage 사본을 맞추고 알린 뒤 다시 불러온다. 한 번만
+  // 시도한다(실패하면 쓰기는 닫힌 채 — 다음 시작이 다시 한다)
+  const resyncStartedRef = useRef(false);
+  useEffect(() => {
+    if (!bridge?.settingsResynced || resyncStartedRef.current) return;
+    if (status?.mode !== 'encrypted' || !status.pendingSettingsResync) return;
+    const fsBridge = getFsBridge();
+    if (!fsBridge) return;
+    resyncStartedRef.current = true;
+    const notify = bridge.settingsResynced;
+    resyncSettingsAndReload({
+      loadShellSettings: () => fsBridge.fsLoadSettings(),
+      notifyResynced: () => notify(),
+      reload: () => window.location.reload(),
+    }).catch((err) => console.warn('[store] settings resync failed:', err));
+  }, [bridge, status]);
 
   return useMemo(() => (bridge ? { status, ready, retry, resolve } : null), [bridge, status, ready, retry, resolve]);
 }

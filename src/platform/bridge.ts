@@ -150,6 +150,8 @@ export interface StoreBridge {
   saveNamed(payload: SaveNamedPayload): Promise<unknown>;
   migrationSnapshot(): Promise<unknown>;
   onStatusChanged(listener: (status: StoreStatus) => void): Unsubscribe;
+  /** 세대 전환 뒤 설정을 맞췄다고 알린다(P3-27b — 이 키가 없는 셸이면 null) */
+  settingsResynced: (() => Promise<unknown>) | null;
 }
 
 /** 독립형 셸의 저장소 상태 채널. 일곱 키가 모두 있을 때만(옛 셸·인트라넷·웹이면 null — 화면은 아무것도 하지 않는다). */
@@ -168,6 +170,7 @@ export function getStoreBridge(): StoreBridge | null {
     saveNamed: (payload) => storeSaveNamed(payload),
     migrationSnapshot: () => storeMigrationSnapshot(),
     onStatusChanged: (listener) => onStoreStatusChanged(listener),
+    settingsResynced: typeof b.storeSettingsResynced === 'function' ? () => b.storeSettingsResynced!() : null,
   };
 }
 

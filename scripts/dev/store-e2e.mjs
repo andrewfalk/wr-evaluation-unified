@@ -10,6 +10,9 @@
 //   B 같은 프로필 다시 실행 → 암호화 저장소로 이전 · 목록이 열림 · 보관 폴더
 //   C 열쇠가 있는 프로필 + 큰 평문 → 이전 도중 강제 종료 → 다시 실행 → 잃은 것 없음
 //   D 개발 실행이 기본 userData 자리(appData\wr-evaluation-unified)를 쓰면 저장소를 열지 않음(잠김 화면 · 데이터 폴더를 만들지 않음)
+//   E 세대 전환 뒤 쓰기 관문 열기(P3-27b): 백업 가져오기 적용 → 화면이 설정을 맞추고 스스로 다시 불러옴 → 쓰기 열림 /
+//     포인터를 지워 세대가 모호해진 잠김 → 세대 고르기 → 같은 맞추기 · 다시 불러오기 뒤 쓰기 열림
+// WR_E2E_ONLY=E처럼 주면 그 장면만 돌린다.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,6 +25,9 @@ import { _electron as electron } from 'playwright';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const require = createRequire(import.meta.url);
 const { writeLegacyFixture } = require('../lib/storeFixture.cjs');
+const { encodeBackup } = require('../../electron/main/backup/backupFormat.js');
+const ONLY = process.env.WR_E2E_ONLY ? new Set(process.env.WR_E2E_ONLY.split(',')) : null;
+const run = (name) => !ONLY || ONLY.has(name);
 if (!fs.existsSync(path.join(REPO, 'dist', 'electron', 'index.html'))) {
   console.error('dist/electron/index.html이 없다 — `npm run build:electron`을 먼저 돌린다.');
   process.exit(2);
@@ -105,6 +111,7 @@ const legacyLeft = (dataDir) => (fs.existsSync(path.join(dataDir, 'saved')) ? fs
 
 try {
   // ── A · B ────────────────────────────────────────────────────────────────
+  if (run('A') || run('C')) {
   const udA = path.join(root, 'A', 'userData');
   const dataA = path.join(udA, 'wr-eval-data');
   writeLegacyFixture(dataA, { patients: 3, items: 2 });
@@ -125,6 +132,7 @@ try {
   check(legacyLeft(dataA).length === 0, 'B: 옛 경로의 저장 항목이 남음');
   check(fs.existsSync(path.join(dataA, 'plain-archive', 'manifest.json')), 'B: 보관 목록 없음');
   await app.close();
+  if (run('C')) {
 
   // ── C 이전 도중 강제 종료 ─────────────────────────────────────────────────
   const udC = path.join(root, 'C', 'userData');
@@ -166,8 +174,13 @@ try {
   note('C 본문 비교', { compared: Object.keys(expectedDigests).length, differ: differ.slice(0, 10), differCount: differ.length });
   check(differ.length === 0, `C: 본문이 원본과 다름(${differ.length}건)`);
   await app.close();
+  }
+  }
 
   // ── D 개발 실행 보호 ──────────────────────────────────────────────────────
+  if (run('D')) {
+  let app;
+  let win;
   const appDataD = path.join(root, 'D', 'appData');
   const udD = path.join(appDataD, 'wr-evaluation-unified');
   app = await launch(udD, { hookAppData: appDataD });
@@ -180,6 +193,72 @@ try {
   check(lockText, 'D: 잠김 화면 문구가 없음');
   check(!fs.existsSync(path.join(udD, 'wr-eval-data')), 'D: 데이터 폴더를 만듦');
   await app.close();
+  }
+
+  // ── E 세대 전환 뒤 쓰기 관문 열기 ─────────────────────────────────────────
+  if (run('E')) {
+    const udE = path.join(root, 'E', 'userData');
+    const dataE = path.join(udE, 'wr-eval-data');
+    const PW = 'e2e-backup-pw'; // 시험용
+    /** 창이 스스로 다시 불러오는 동안 evaluate가 끊길 수 있다 — 쓰기가 열릴 때까지 다시 묻는다 */
+    const waitWritable = async (app0, ms = 30_000) => {
+      const deadline = Date.now() + ms;
+      let last = null;
+      while (Date.now() < deadline) {
+        try {
+          const w = await mainWindowOf(app0, 5_000);
+          last = await status(w);
+          if (last.mode === 'encrypted' && last.writable.gate === 'open' && !last.pendingSettingsResync) return { win: w, st: last };
+        } catch { /* 다시 불러오는 중 */ }
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      throw new Error(`쓰기가 열리지 않았다: ${JSON.stringify(last && { mode: last.mode, writable: last.writable, pending: last.pendingSettingsResync })}`);
+    };
+    let app = await launch(udE);
+    await mainWindowOf(app);
+    await app.close(); // 첫 실행 — 열쇠를 디스크에 적게 한다
+    app = await launch(udE);
+    let win = await mainWindowOf(app);
+    let st = await status(win);
+    check(st.mode === 'encrypted', `E: 모드 ${st.mode}`);
+    await win.evaluate(async () => {
+      await window.electron.fsSaveAllPatients([{ id: 'p-local', data: { shared: { name: '합성 지금' }, modules: {}, activeModules: [] } }]);
+      await window.electron.fsSaveSettings({ theme: 'local-theme' });
+    });
+    const backupPath = path.join(root, 'E', 'b.wrbackup');
+    const pb = { id: 'p-backup', data: { shared: { name: '합성 백업' }, modules: {}, activeModules: [] } };
+    fs.writeFileSync(backupPath, encodeBackup({ password: PW, entries: [{ kind: 'patients', id: pb.id, value: pb }, { kind: 'index', value: [{ id: pb.id }] }, { kind: 'settings', value: { theme: 'backup-theme' } }] }));
+    await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, backupPath);
+    const prep = await win.evaluate((pw) => window.electron.backupImportPrepare({ password: pw }), PW);
+    const applied = await win.evaluate((gen) => window.electron.backupImportApply({ gen }), prep.gen);
+    const afterImport = await waitWritable(app);
+    win = afterImport.win;
+    const themeE = await win.evaluate(() => JSON.parse(localStorage.getItem('wrEvalUnifiedSettings') || 'null')?.theme ?? null);
+    const writeOk = await win.evaluate(async () => { try { await window.electron.fsSavePatient({ id: 'p-after', data: { shared: {}, modules: {}, activeModules: [] } }); return true; } catch { return false; } });
+    note('E1 가져오기 적용 → 스스로 맞추고 다시 불러옴', { prep: { ok: prep.ok, gen: prep.gen }, applied, patients: await patientIds(win), localTheme: themeE, writeOk, previous: afterImport.st.previous });
+    check(prep.ok && applied.ok, 'E1: 준비·적용 실패');
+    check(JSON.stringify(await patientIds(win)) === JSON.stringify(['p-after', 'p-backup']), 'E1: 환자 목록');
+    check(themeE === 'backup-theme', 'E1: 화면의 설정 사본이 맞춰지지 않음');
+    check(writeOk, 'E1: 다시 불러온 뒤에도 쓰기가 막힘');
+    await app.close();
+
+    // 포인터를 지운다 — ACTIVE가 있는 세대가 둘 → 모호(잠김) → 세대 고르기
+    fs.rmSync(path.join(dataE, 'store-pointer.json'));
+    app = await launch(udE);
+    win = await mainWindowOf(app);
+    st = await status(win);
+    note('E2 포인터 없음 → 잠김', { mode: st.mode, lockedReason: st.lockedReason, candidates: (st.lockCandidates ?? []).map((c) => c.gen) });
+    check(st.mode === 'locked' && st.lockedReason === 'store_ambiguous', 'E2: 모호 잠김이 아님');
+    await app.evaluate(({ dialog }) => { dialog.showMessageBox = async () => ({ response: 1 }); });
+    const chose = await win.evaluate(() => window.electron.storeResolve({ action: 'choose_generation', gen: 1 })).catch((e) => ({ thrown: String(e.message) }));
+    const afterChoose = await waitWritable(app);
+    win = afterChoose.win;
+    const themeChoose = await win.evaluate(() => JSON.parse(localStorage.getItem('wrEvalUnifiedSettings') || 'null')?.theme ?? null);
+    note('E3 세대 1을 고름 → 맞추고 다시 불러옴', { chose, patients: await patientIds(win), localTheme: themeChoose, gate: afterChoose.st.writable });
+    check(JSON.stringify(await patientIds(win)) === JSON.stringify(['p-local']), 'E3: 고른 세대의 데이터가 아님');
+    check(themeChoose === 'local-theme', 'E3: 화면의 설정 사본이 고른 세대로 맞춰지지 않음');
+    await app.close();
+  }
 } catch (err) {
   problems.push(String(err?.stack || err));
   console.error(err);

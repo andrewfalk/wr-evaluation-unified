@@ -52,6 +52,22 @@ const sameContent = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  *   randomHex?: () => string,
  * }} opts
  */
+/**
+ * 세대를 바꿀 때 미해결 목록을 세대별로 나눈다(멈춤 ② 넘김 — "미해결이 세대를 가리지 않음"): 떠나는 세대(oldGen)의 미해결은
+ * unresolvedStash['gen-<old>']에 넣어 두고, 들어가는 세대(newGen)에 맡겨 둔 것이 있으면 꺼낸다. 고른 세대에서 다른 세대의 항목을
+ * 푸는 동작(버리기 등)이 일어나지 않게 한다. 떠나는 세대를 모르면(포인터 없음) 나누지 않는다(지금 목록을 그대로 둔다 — 막는 쪽).
+ * @returns {{ unresolved: Array<object>, unresolvedStash: Record<string, Array<object>> }}
+ */
+function stashUnresolvedForSwitch(meta, oldGen, newGen) {
+  const stash = meta.unresolvedStash && typeof meta.unresolvedStash === 'object' && !Array.isArray(meta.unresolvedStash) ? { ...meta.unresolvedStash } : {};
+  if (oldGen === null || oldGen === undefined || oldGen === newGen) return { unresolved: meta.unresolved, unresolvedStash: stash };
+  if (meta.unresolved.length) stash[`gen-${oldGen}`] = meta.unresolved;
+  else delete stash[`gen-${oldGen}`];
+  const back = Array.isArray(stash[`gen-${newGen}`]) ? stash[`gen-${newGen}`] : [];
+  delete stash[`gen-${newGen}`];
+  return { unresolved: back, unresolvedStash: stash };
+}
+
 function createStoreFacade(opts) {
   const { state, atomic, fs, openGen, now, uptimeMs, hrMs, startId } = opts;
   const randomHex = opts.randomHex ?? (() => crypto.randomBytes(4).toString('hex'));
@@ -1185,6 +1201,7 @@ function createStoreFacade(opts) {
     // 센다(되돌리기로 옛 세대로 돌아가도 옛 확인을 쓰지 않는다)
     persistMeta({
       ...meta,
+      ...stashUnresolvedForSwitch(meta, pointer.gen, gen),
       archive: { ...meta.archive, autoDisabled: true },
       durability: { ...meta.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }) },
     });
@@ -1472,6 +1489,7 @@ function chooseGeneration({ state, gen, now, uptimeMs, hrMs }) {
     : { ...m0.archive, autoDisabled: true, archivedAt: m0.archive.archivedAt === null ? null : t, dueObservedAt: [], lastSeenAt: null };
   state.writeMeta({
     ...m0, archive,
+    ...stashUnresolvedForSwitch(m0, pointer ? pointer.gen : null, gen),
     durability: { ...m0.durability, [`gen-${gen}`]: durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() }) }, // 가리키게 된 때부터 새로
   });
   const base = pointer ?? defaultPointer({ mode: 'encrypted', phase: 'done', everEncrypted: true, gen, fileStoreInitialized: 'unknown', presetsInitialized: 'unknown' });
@@ -1486,4 +1504,4 @@ function chooseGeneration({ state, gen, now, uptimeMs, hrMs }) {
   return { gen, prevGen };
 }
 
-module.exports = { createStoreFacade, openStandaloneStore, chooseGeneration, blocked, BATCH_FILE, sortItems, tmpNameToItem };
+module.exports = { createStoreFacade, openStandaloneStore, chooseGeneration, blocked, BATCH_FILE, sortItems, tmpNameToItem, stashUnresolvedForSwitch };

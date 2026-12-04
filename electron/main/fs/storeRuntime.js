@@ -372,6 +372,34 @@ function detachNow({ remigrate = false } = {}) {
   return runLockedAction('detach', (env) => detachLocked(env, { remigrate }));
 }
 
+// ── 세대 전환 뒤 쓰기 관문 열기(8절 2단계 · 멈춤 ② 넘김) ─────────────────────────────────────────────
+// 화면이 복원된 설정으로 localStorage 사본을 맞추고 알리면(settingsResynced) 관찰을 켠다. 그 뒤에 **메인 프레임의 새 탐색이 시작되고**
+// 그 불러오기가 끝난 것을 셸이 직접 봤을 때만 confirmReloaded()로 쓰기를 연다 — 알리기 전에 시작된 탐색의 끝으로 열지 않는다.
+let resyncArmed = false;
+/** 화면이 설정을 맞췄다(store-settings-resynced) */
+function markSettingsResynced() {
+  getStoreFacade().gens.settingsResynced();
+  resyncArmed = true;
+}
+/**
+ * 메인 창의 webContents에 다시 불러오기 관찰을 붙인다(독립형 창을 만들 때 한 번).
+ * @param {{ on: Function }} webContents
+ * @param {() => object|null} getMainWindow
+ */
+function attachReloadWatcher(webContents, getMainWindow) {
+  let reloading = false;
+  webContents.on('did-start-navigation', (_e, _url, isInPlace, isMainFrame) => {
+    if (resyncArmed && isMainFrame && !isInPlace) reloading = true;
+  });
+  webContents.on('did-finish-load', () => {
+    if (!reloading) return;
+    reloading = false;
+    resyncArmed = false;
+    try { getStoreFacade().gens.confirmReloaded(); } catch (err) { console.warn('[store] confirm reloaded:', err?.code || 'error'); }
+    notifyStatusIfChanged(getMainWindow);
+  });
+}
+
 /** 상태가 바뀌었으면 메인 창에 밀어 준다(store-status-changed). */
 function notifyStatusIfChanged(getMainWindow) {
   if (!current) return;
@@ -429,11 +457,12 @@ function startStoreMaintenance({ getMainWindow, setTimer = setTimeout, setRepeat
 }
 
 /** 시험용 — 모듈의 한 곳을 비운다. */
-function resetStoreRuntimeForTests() { current = null; lastSentStatus = null; lastDeps = null; reopening = null; }
+function resetStoreRuntimeForTests() { current = null; lastSentStatus = null; lastDeps = null; reopening = null; resyncArmed = false; }
 
 module.exports = {
   prepareStandaloneStore, getStoreFacade, storeStatus, notifyStatusIfChanged, resetStoreRuntimeForTests,
   reopenStandaloneStore, runStoreMaintenance, startStoreMaintenance, MAINTENANCE_INTERVAL_MS, chooseGenerationNow, detachNow, restoreKeyNow, getAiKeyStore,
+  markSettingsResynced, attachReloadWatcher,
   isDevRunOnDefaultUserData, makeStartId, localStateKeyOnDisk, localStateKeyValue, isDpapiBlob, cryptoRoundTrip, legacyPlainBytes,
   KEY_WAIT_LIMIT_MS, BIG_PLAIN_BYTES, GUIDE_TEXT, DEFAULT_USERDATA_DIRNAME,
 };
