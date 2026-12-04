@@ -16,6 +16,7 @@ const { registerLegacyImportIpc } = require('./legacyImport');
 const { registerFsIpc } = require('./fs');
 const { registerStoreIpc } = require('./store');
 const { registerAiKeyIpc } = require('./aiKey');
+const { registerBackupIpc } = require('./backup');
 const { registerMigrationIpc } = require('./migration');
 const { registerEmrIpc } = require('./emr');
 
@@ -28,6 +29,7 @@ const IPC_GROUPS = [
   { name: 'fs', register: registerFsIpc, targets: ['standalone'] },
   { name: 'store', register: registerStoreIpc, targets: ['standalone'] },
   { name: 'aiKey', register: registerAiKeyIpc, targets: ['standalone'] },
+  { name: 'backup', register: registerBackupIpc, targets: ['standalone'] },
   { name: 'migration', register: registerMigrationIpc, targets: ['intranet'] },
   { name: 'emr', register: registerEmrIpc, targets: ['standalone', 'intranet'] },
 ];

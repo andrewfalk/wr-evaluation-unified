@@ -939,7 +939,56 @@ function createStoreFacade(opts) {
         summary: { savedItemCount: savedItems.length, indexedPatientCount: indexedPatients.length, hasAutosave: !!autoSave },
       };
     },
+
+    /** 창을 띄우기 전의 확인(사유 또는 null) */
+    backupPreflight() { return backupBlockReason(); },
+
+    /**
+     * 백업에 담을 여섯 가지를 **한 번의 동기 구간에서** 엄격하게 읽는다(그 사이 쓰기가 끼어들 수 없다 — F2). 하나라도 읽지 못하거나
+     * 규칙에 안 맞는 이름이 있으면 일부만 내주지 않고 거부한다(unresolved). 설정은 그대로 돌려준다 — API 키 칸은 백업 형식이 뺀다.
+     * @returns {Array<{ kind: string, id?: string, value: unknown }>}
+     */
+    backupSnapshot() {
+      const why = backupBlockReason();
+      if (why) throw blocked(why);
+      const entries = [];
+      for (const kind of ['saved', 'patients']) {
+        const l = backend.list(kind);
+        if (l.state !== 'ok' || l.badNames.length) throw blocked('unresolved');
+        for (const id of l.ids) {
+          const r = backend.read(kind, id);
+          if (r.state !== 'ok') throw blocked('unresolved');
+          entries.push({ kind, id, value: r.value });
+        }
+      }
+      for (const kind of ['index', 'autosave', 'settings', 'presets']) {
+        const r = backend.read(kind);
+        if (r.state === 'unreadable') throw blocked('unresolved');
+        if (r.state === 'ok') entries.push({ kind, value: r.value });
+      }
+      return entries;
+    },
+
+    /** 내보내기가 끝났다 — 마지막 백업 날짜, 1회 안내는 끝(9절) */
+    recordBackup(at) {
+      persistMeta({ ...meta, lastBackupAt: at, backupPromptPending: false });
+    },
+
+    /** 이전 직후 1회 안내에서 [나중에] — "봤음"은 셸 쪽에 둔다(9절) */
+    dismissBackupPrompt() {
+      if (!meta.backupPromptPending) return;
+      persistMeta({ ...meta, backupPromptPending: false });
+    },
   };
+
+  // ── 백업 내보내기(8절, P3-27b) ───────────────────────────────────────────
+  /** 내보내기를 할 수 있는가 — 잠김 · 쓰기 관문 닫힘(세대 전환 중) · 미해결이면 사유. 평문 유지 PC에서도 된다. */
+  function backupBlockReason() {
+    if (mode === 'locked') return 'locked';
+    if (gate !== 'open' || reloadPending) return 'write_gate';
+    if (meta.unresolved.length) return 'unresolved';
+    return null;
+  }
 
   // ── 세대(8절) ────────────────────────────────────────────────────────────
   function requireEncryptedOpen() {

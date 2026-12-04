@@ -26,6 +26,8 @@
     "aiKeySet": "invoke",
     "aiKeyStatus": "invoke",
     "analyzeAI": "invoke",
+    "backupExport": "invoke",
+    "backupPromptDismiss": "invoke",
     "buildTarget": "value",
     "extractConsultation": "invoke",
     "extractRecord": "invoke",
