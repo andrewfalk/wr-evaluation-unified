@@ -285,7 +285,14 @@ export function useCommandsController({
   const once = async (fn: () => Promise<unknown>) => {
     if (backupInFlightRef.current) return 'busy';
     backupInFlightRef.current = true;
-    try { return await fn(); } finally { backupInFlightRef.current = false; }
+    try {
+      return await fn();
+    } catch (err) {
+      // 셸 호출 자체가 실패했다(IPC 등) — 알리고 끝낸다(화면 이벤트에 처리되지 않은 거부를 남기지 않는다)
+      console.warn('[backup] failed:', err);
+      await alertAlive('백업 작업을 끝내지 못했습니다. 다시 시도해 주세요.');
+      return 'failed';
+    } finally { backupInFlightRef.current = false; }
   };
   const switchArgs = () => ({ bridge: backupBridge!, blockIfDraftDirty, confirmAlive, alertAlive });
   const standaloneBackup: CommandsController['standaloneBackup'] = backupBridge ? {

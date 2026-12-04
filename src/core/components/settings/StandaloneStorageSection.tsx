@@ -43,7 +43,7 @@ export function StandaloneStorageSection({ storage }: { storage: StandaloneStora
   const encrypted = status?.mode === 'encrypted';
 
   const loadGenerations = useCallback(async () => {
-    if (!encrypted) { setPrepared([]); setRecovery([]); return; }
+    if (!encrypted) return; // 평문 유지 PC에는 세대가 없다 — 목록은 아래에서 암호화일 때만 보인다
     try {
       const r = await backup.loadGenerations();
       if (r.ok) { setPrepared(r.prepared.filter((p) => !p.thisRun)); setRecovery(r.recovery); }
@@ -63,6 +63,7 @@ export function StandaloneStorageSection({ storage }: { storage: StandaloneStora
   const archive = status.archive;
   const archiveCount = (archive?.items ?? 0) + (archive?.strays ?? 0);
   const plainPending = status.plainPending && 'batches' in status.plainPending ? status.plainPending.batches : 0;
+  const plainPendingUnreadable = !!(status.plainPending && 'unreadable' in status.plainPending && status.plainPending.unreadable);
 
   return (
     <>
@@ -87,6 +88,9 @@ export function StandaloneStorageSection({ storage }: { storage: StandaloneStora
             <span>암호화 전에 남은 평문 사본 {plainPending}묶음이 있습니다.</span>
             <button type="button" className="btn" disabled={busy} onClick={() => { void run(() => storage.deleteArchive({ target: 'plain_pending' })); }}>지우기</button>
           </div>
+        )}
+        {plainPendingUnreadable && (
+          <div className="settings-help-text">암호화 전에 남은 평문 사본 목록을 읽지 못해 남은 것이 있는지 확인할 수 없습니다(지우지 않고 그대로 둡니다).</div>
         )}
         {(status.discarded?.length ?? 0) > 0 && (
           <div className="settings-help-text">버린 항목 {status.discarded?.length}묶음은 데이터 폴더의 보관 폴더에 남아 있습니다(자동으로 지우지 않습니다).</div>
@@ -131,7 +135,7 @@ export function StandaloneStorageSection({ storage }: { storage: StandaloneStora
         )}
       </div>
 
-      {(prepared.length > 0 || recovery.length > 0) && (
+      {encrypted && (prepared.length > 0 || recovery.length > 0) && (
         <div className="settings-section modal-section pattern-surface">
           <div className="settings-section-title">남은 데이터</div>
           <div className="settings-help-text">가져오기를 준비하다 끝났거나 정본으로 열 수 없는 데이터입니다. 프로그램이 스스로 고르지 않습니다.</div>

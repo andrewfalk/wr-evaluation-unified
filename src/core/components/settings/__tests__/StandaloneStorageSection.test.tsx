@@ -48,6 +48,11 @@ describe('저장 보안', () => {
     await waitFor(() => expect(storage.resolve).toHaveBeenCalledWith({ action: 'discard', kind: 'saved', id: 'item-9', reason: 'enc_unreadable', detail: null }));
   });
 
+  it('남은 평문 사본 목록을 읽지 못하면 그렇다고 알린다(없는 것과 구분)', () => {
+    render(<StandaloneStorageSection storage={makeStorage({ plainPending: { unreadable: true } })} />);
+    expect(screen.getByText(/평문 사본 목록을 읽지 못해/)).toBeTruthy();
+  });
+
   it('평문 유지 PC: 알림, 가져오기 단추 없음(결정 C) · 잠김·옛 방식이면 아무것도 그리지 않음', () => {
     render(<StandaloneStorageSection storage={makeStorage({ mode: 'plain' })} />);
     expect(screen.getByText(/암호화하지 않은 채 저장하고 있습니다/)).toBeTruthy();
