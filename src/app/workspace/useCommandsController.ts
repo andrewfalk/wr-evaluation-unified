@@ -20,6 +20,11 @@ import type { SetActiveId, SetPatients, SetSelectedIds } from '../../core/state/
 import { hasIntranetSession } from '../../platform/dataMode';
 import { getLifecycleBridge } from '../../platform/bridge';
 import { runClearLocalDataFlow } from '../clearLocalDataFlow';
+import {
+  runBackupExportFlow, runBackupImportFlow, runBackupRevertFlow, runDiscardGenerationFlow, runDiscardPreviousFlow, runOpenPreparedFlow, runRecoverItemFlow,
+} from '../backupFlows';
+import { getBackupBridge } from '../../platform/bridge';
+import type { StandaloneBackupActions } from '../../core/components/settings/types';
 import { useLocalWorkBeforeLogin } from '../useLocalWorkBeforeLogin';
 import type { ScreenRouter } from '../useScreenRouter';
 import type { SlotSetter } from '../useModalState';
@@ -90,6 +95,8 @@ export interface CommandsController extends ConflictResolutionApi {
   handleResetPatients: () => Promise<void>;
   handleLogout: () => Promise<boolean>;
   handleClearLocalData: () => Promise<void>;
+  /** 독립형 백업 동작(P3-28b) — 셸의 백업 채널이 없으면 null(웹·인트라넷·옛 셸) */
+  standaloneBackup: (StandaloneBackupActions & { dismissPrompt: () => Promise<unknown> }) | null;
   handleShowHome: () => void;
   handleOpenStatistics: () => void;
   handleCloseStatistics: () => void;
@@ -272,6 +279,27 @@ export function useCommandsController({
     }
   };
 
+  // 독립형 백업(P3-28b) — 흐름은 backupFlows(초안 확인 · 확인 창 · 셸). 한 번에 하나만.
+  const [backupBridge] = useState(() => getBackupBridge());
+  const backupInFlightRef = useRef(false);
+  const once = async (fn: () => Promise<unknown>) => {
+    if (backupInFlightRef.current) return 'busy';
+    backupInFlightRef.current = true;
+    try { return await fn(); } finally { backupInFlightRef.current = false; }
+  };
+  const switchArgs = () => ({ bridge: backupBridge!, blockIfDraftDirty, confirmAlive, alertAlive });
+  const standaloneBackup: CommandsController['standaloneBackup'] = backupBridge ? {
+    exportBackup: (password) => once(() => runBackupExportFlow({ bridge: backupBridge, password, alertAlive })),
+    importBackup: (password) => once(() => runBackupImportFlow({ ...switchArgs(), password })),
+    revert: () => once(() => runBackupRevertFlow(switchArgs())),
+    discardPrevious: () => once(() => runDiscardPreviousFlow({ bridge: backupBridge, alertAlive })),
+    openPrepared: (p) => once(() => runOpenPreparedFlow({ ...switchArgs(), ...p })),
+    discardGeneration: (gen) => once(() => runDiscardGenerationFlow({ bridge: backupBridge, gen, alertAlive })),
+    recoverItem: (gen, kind, id) => once(() => runRecoverItemFlow({ bridge: backupBridge, gen, kind, id, alertAlive })),
+    loadGenerations: () => backupBridge.generations(),
+    dismissPrompt: () => backupBridge.promptDismiss(),
+  } : null;
+
   const handleShowHome = () => {
     if (blockIfDraftDirty()) return;
     setShowHome(true);
@@ -298,6 +326,6 @@ export function useCommandsController({
     handleSwitchPatient, onVideoServerApplied, displayPatients, calc, unifiedPreviewText, onBeforeLogin, loginPending, setLoginPending,
     handleSaveSettingsAndClose, showPatientList, handleResetPatients,
     markRemoteDeleteConflict, handleResolveConflict, handleCorrectServerIdentity,
-    handleLogout, handleClearLocalData, handleShowHome, handleOpenStatistics, handleCloseStatistics,
+    handleLogout, handleClearLocalData, standaloneBackup, handleShowHome, handleOpenStatistics, handleCloseStatistics,
   };
 }

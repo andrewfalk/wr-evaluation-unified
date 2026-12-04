@@ -39,6 +39,17 @@ describe('StandaloneAiKeySection', () => {
     await waitFor(() => expect(screen.getAllByText('저장됨')).toHaveLength(2));
   });
 
+  it('키 저장소를 읽지 못하면 [키 저장소 비우기](셸이 묻는다) — 읽히면 그 단추가 없다(P3-28b)', async () => {
+    const b = fake({ gemini: 'unset', claude: 'unset' });
+    let unreadable = true;
+    b.status.mockImplementation(async () => (unreadable ? { available: true, mode: 'encrypted', unreadable: true, reason: 'secrets_missing' } : { available: true, mode: 'encrypted', keys: { gemini: { state: 'unset' }, claude: { state: 'unset' } } }) as never);
+    const reset = vi.fn(async () => { unreadable = false; return { ok: true }; });
+    render(<StandaloneAiKeySection bridge={{ ...(b as unknown as AiKeyBridge), reset }} />);
+    fireEvent.click(await screen.findByRole('button', { name: '키 저장소 비우기' }));
+    await waitFor(() => expect(reset).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByRole('button', { name: '키 저장소 비우기' })).toBeNull());
+  });
+
   it('지우기는 셸의 키를 지우고 localStorage 사본도 바로 뺀다', async () => {
     localStorage.setItem(KEY, JSON.stringify({ theme: 'dark', geminiApiKey: 'old-g' }));
     const b = fake({ gemini: 'set', claude: 'unset' });

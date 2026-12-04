@@ -21,6 +21,7 @@ function fakeBridge(over: Partial<BackupBridge> = {}): BackupBridge {
     generations: vi.fn(async () => ({ ok: true as const, prepared: [], recovery: [] })),
     generationDiscard: vi.fn(async () => ({ ok: true as const })),
     recoverItem: vi.fn(async () => ({ ok: true as const, added: 'recovered-1' })),
+    previousDiscard: vi.fn(async () => ({ ok: true as const })),
     ...over,
   };
 }

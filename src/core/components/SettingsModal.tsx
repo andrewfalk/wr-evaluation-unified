@@ -13,10 +13,11 @@ import { getAiKeyBridge } from '../../platform/bridge';
 import { ConnectionDiagnosticSection } from './settings/ConnectionDiagnosticSection';
 import { ServerIntegrationSection } from './settings/ServerIntegrationSection';
 import { LocalDataSection } from './settings/LocalDataSection';
+import { StandaloneStorageSection } from './settings/StandaloneStorageSection';
 import { shouldShowLocalDataControls } from './settings/localDataText';
 import type { DiagnosticStatus, SettingsDraft, SettingsModalProps } from './settings/types';
 
-export function SettingsModal({ settings, session, integrationStatus, onSave, onClose, onLogout, onMigrate, onPresetsImported, onClearLocalData }: SettingsModalProps) {
+export function SettingsModal({ settings, session, integrationStatus, onSave, onClose, onLogout, onMigrate, onPresetsImported, onClearLocalData, standaloneStorage }: SettingsModalProps) {
   const [aiKeyBridge] = useState(() => getAiKeyBridge()); // 독립형 셸의 AI 키 저장소(P3-25b) — 없으면 null
   const isIntranetLocked = hasIntranetSession(session);
   // 공개 웹 빌드(P2-97c): 웹은 같은 주소로만 접속하므로, 저장된 저장 방식이 로컬이면 서버 연동·연결 진단 칸을 감춘다.
@@ -173,6 +174,9 @@ export function SettingsModal({ settings, session, integrationStatus, onSave, on
         {detectRuntime().hasDirectAi && (aiKeyBridge
           ? <StandaloneAiKeySection bridge={aiKeyBridge} />
           : <AiKeySection draft={draft} update={update} />)}
+
+        {/* 독립형 저장 보안 · 백업(P3-28b) — 셸의 저장소·백업 채널이 있을 때만(없으면 그리지 않는다) */}
+        {standaloneStorage && <StandaloneStorageSection storage={standaloneStorage} />}
 
         {isIntranetLocked && onMigrate && (
           <div className="settings-section modal-section pattern-surface">

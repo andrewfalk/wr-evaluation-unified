@@ -14,6 +14,7 @@ import { getAllModules } from '../../core/modules/registry';
 import { normalizePatientScopeForSession } from '../../core/utils/patientScope';
 import { suggestModules } from '../../core/utils/diagnosisMapping';
 import { standaloneStorageNotices, useStandaloneStorage } from '../StandaloneStorageContext';
+import { BackupPromptBanner } from '../BackupPromptBanner';
 
 export function WorkspaceScreen() {
   // 값은 작업 공간 Context에서(P2-45b) — 옛 App.jsx가 넘기던 props와 이름·참조가 같다.
@@ -31,6 +32,7 @@ export function WorkspaceScreen() {
     setAdminConsoleTab, setSelectedIds, setShowAccountProfile, setShowAdminConsole, setShowBatchImport, setShowChangePassword, setShowSaveModal,
     setShowSettings, setShowSidebar, settings, showOpsBanner, showSidebar, statsAvailable, steps, syncState, syncSummary,
     unifiedPreviewText, updateActiveModules, updateDiagnoses, updateModule, updateModuleById, updatePatient, updateShared,
+    standaloneBackup,
   } = useWorkspace();
   // (단언: Context 값은 타입이 있어 `|| {}` 합집합에서 diagnoses를 못 읽는다 — 옛 props(타입 없음)와 같은 값·같은 식.
   //  타입은 뒤의 as가 정하고, 식 안의 옛 JSDoc 주석은 실행 코드 비교(esbuild는 식 안 주석을 남긴다)를 위해 그대로 둔다)
@@ -43,7 +45,8 @@ export function WorkspaceScreen() {
   const EvaluationComponent = activeModule?.EvaluationComponent;
 
   // 독립형 저장소의 상시 알림(평문 유지 PC · 미해결 — P3-24a). 브리지가 없거나 옛 방식이면 없음
-  const storageNotices = standaloneStorageNotices(useStandaloneStorage()?.status ?? null);
+  const storageStatus = useStandaloneStorage()?.status ?? null;
+  const storageNotices = standaloneStorageNotices(storageStatus);
 
 
   // 헤더 타이틀
@@ -160,6 +163,8 @@ export function WorkspaceScreen() {
             {storageNotices.map((text) => <span key={text}>{text}</span>)}
           </div>
         )}
+        {/* 이전 직후 1회 백업 안내(P3-28b) — 셸의 백업 채널이 있을 때만 */}
+        <BackupPromptBanner pending={!!storageStatus?.backupPromptPending} backup={standaloneBackup} />
 
         {showOpsBanner && (
           <button

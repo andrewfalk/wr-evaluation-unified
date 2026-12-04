@@ -199,6 +199,8 @@ export interface AiKeyBridge {
   set(provider: AiKeyProvider, key: string): Promise<{ ok: boolean; reason?: string }>;
   clear(provider: AiKeyProvider): Promise<{ ok: boolean; reason?: string }>;
   adoptLegacy(local: Partial<Record<AiKeyProvider, string>>): Promise<AiKeyAdoptResult>;
+  /** 읽지 못하는 키 저장소를 비운다(셸이 확인 창을 띄운다 — P3-28b). 이 키가 없는 셸이면 null */
+  reset: (() => Promise<{ ok: boolean; reason?: string }>) | null;
 }
 
 /** 독립형 셸의 AI 키 저장소. 네 키가 모두 있을 때만(웹·인트라넷·옛 셸이면 null — 화면은 예전 키 입력란을 쓴다). */
@@ -212,6 +214,7 @@ export function getAiKeyBridge(): AiKeyBridge | null {
     set: (provider, key) => aiKeySet({ provider, key }) as Promise<{ ok: boolean; reason?: string }>,
     clear: (provider) => aiKeyClear({ provider }) as Promise<{ ok: boolean; reason?: string }>,
     adoptLegacy: (local) => aiKeyAdoptLegacy(local) as Promise<AiKeyAdoptResult>,
+    reset: typeof b.aiKeyReset === 'function' ? () => b.aiKeyReset!() as Promise<{ ok: boolean; reason?: string }> : null,
   };
 }
 
@@ -240,14 +243,16 @@ export interface BackupBridge {
   generations(): Promise<BackupGenerationsResult>;
   generationDiscard(gen: number): Promise<BackupOkResult>;
   recoverItem(gen: number, kind: string, id: string | null): Promise<BackupRecoverResult>;
+  /** 직전 상태 바로 지우기(셸이 확인 창을 띄운다 — P3-28b) */
+  previousDiscard(): Promise<BackupOkResult>;
 }
 
-/** 독립형 셸의 백업 채널. 아홉 키가 모두 있을 때만(웹·인트라넷·옛 셸이면 null — 화면은 백업 구역을 그리지 않는다). */
+/** 독립형 셸의 백업 채널. 열 키가 모두 있을 때만(웹·인트라넷·옛 셸이면 null — 화면은 백업 구역을 그리지 않는다). */
 export function getBackupBridge(): BackupBridge | null {
   const b = getBridge();
   if (!b) return null;
-  const { backupExport, backupPromptDismiss, backupImportPrepare, backupImportApply, backupImportDiscard, backupRevert, backupGenerations, backupGenerationDiscard, backupRecoverItem } = b;
-  if (!backupExport || !backupPromptDismiss || !backupImportPrepare || !backupImportApply || !backupImportDiscard || !backupRevert || !backupGenerations || !backupGenerationDiscard || !backupRecoverItem) {
+  const { backupExport, backupPromptDismiss, backupImportPrepare, backupImportApply, backupImportDiscard, backupRevert, backupGenerations, backupGenerationDiscard, backupRecoverItem, backupPreviousDiscard } = b;
+  if (!backupExport || !backupPromptDismiss || !backupImportPrepare || !backupImportApply || !backupImportDiscard || !backupRevert || !backupGenerations || !backupGenerationDiscard || !backupRecoverItem || !backupPreviousDiscard) {
     return null;
   }
   return {
@@ -260,5 +265,6 @@ export function getBackupBridge(): BackupBridge | null {
     generations: () => backupGenerations() as Promise<BackupGenerationsResult>,
     generationDiscard: (gen) => backupGenerationDiscard({ gen }) as Promise<BackupOkResult>,
     recoverItem: (gen, kind, id) => backupRecoverItem({ gen, kind, id }) as Promise<BackupRecoverResult>,
+    previousDiscard: () => backupPreviousDiscard() as Promise<BackupOkResult>,
   };
 }
