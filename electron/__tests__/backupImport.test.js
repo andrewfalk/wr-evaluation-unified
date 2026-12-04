@@ -232,3 +232,13 @@ describe('미해결을 세대별로 나눈다(멈춤 ② 넘김)', () => {
     expect((await h2.call('store-status')).unresolved.map((u) => u.id)).toEqual(['ghost-1']);
   });
 });
+
+describe('구간 B 최종 확인 U6 — 막힘 확인이 예외로 끝나지 않는다', () => {
+  it('키 저장소를 읽지 못하면 가져오기 · 되돌리기는 던지지 않고 사유(key_store_unreadable)로 — 창을 띄우지 않는다', async () => {
+    const h = await standalone({ open: [opened('unused')] });
+    fs.writeFileSync(path.join(h.dataDir, 'secure', 'secrets.enc'), '{ not an envelope');
+    expect(await h.call('backup-import-prepare', [{ password: PW }])).toEqual({ ok: false, reason: 'key_store_unreadable' });
+    expect(await h.call('backup-revert', [{}])).toEqual({ ok: false, reason: 'key_store_unreadable' });
+    expect(h.raw.log.filter((e) => e.type === 'dialog.showOpenDialog')).toHaveLength(0);
+  });
+});

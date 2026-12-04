@@ -1,4 +1,5 @@
 import { PresetsSection } from './PresetsSection';
+import { MigrationBlockedItems } from './MigrationBlockedItems';
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -39,7 +40,9 @@ function formatBlocked(err) {
     return '로컬 저장소의 암호화 전환이 끝나지 않아 읽지 않았습니다. 독립형 프로그램을 한 번 실행해 전환을 마친 뒤 다시 시도해 주세요.';
   }
   const n = Array.isArray(err.items) ? err.items.length : 0;
-  return `확인이 필요한 로컬 항목이${n > 0 ? ` ${n}개` : ''} 있어 서버로 보내지 않았습니다(일부만 보내지 않습니다). 독립형 프로그램의 설정 › 저장 보안에서 확인한 뒤 다시 시도해 주세요.`;
+  // 옛 독립형만 있는 PC에는 설정 › 저장 보안 화면이 없다(U1) — 새 독립형 설치본으로 확인하거나 그 파일을 직접 치우는 길을 함께 알린다
+  return `확인이 필요한 로컬 항목이${n > 0 ? ` ${n}개` : ''} 있어 서버로 보내지 않았습니다(일부만 보내지 않습니다). 독립형 프로그램의 설정 › 저장 보안에서 확인한 뒤 다시 시도해 주세요. `
+    + '예전 독립형만 설치된 PC라면 새 독립형 설치본을 한 번 실행해 확인·정리하거나, 아래 파일을 담당자와 확인해 데이터 폴더 밖으로 옮긴 뒤 다시 시도해 주세요(옮긴 파일은 서버로 보내지 않습니다).';
 }
 
 // Compare by name (not instanceof) to be safe across module/bundle boundaries.
@@ -204,6 +207,9 @@ export function MigrationReportModal({
             <div className="migration-error">
               {formatMigrationError(result?.error)}
             </div>
+            {result?.error?.name === 'MigrationBlockedError' && result.error.reason === 'store_unresolved' && (
+              <MigrationBlockedItems items={result.error.items} />
+            )}
           </div>
         )}
 

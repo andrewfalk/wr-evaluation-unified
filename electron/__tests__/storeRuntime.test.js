@@ -373,3 +373,13 @@ describe('멈춤 ② 확인(T5 · T6)', () => {
     expect(runtime.storeStatus().mode).toBe('encrypted');
   });
 });
+
+describe('구간 B 최종 확인 U6 — 개발 실행 판정에서 실제 경로를 구하지 못할 때', () => {
+  it('어느 쪽이 없으면(ENOENT) 같은 폴더가 아니다 · 그 밖의 이유로 실제 경로를 못 구하면 기본 경로로 보고 잠근다', () => {
+    const app = fakeApp({ isPackaged: false });
+    const fsWith = (code) => ({ ...fs, realpathSync: Object.assign((p) => fs.realpathSync(p), { native: () => { throw Object.assign(new Error('x'), { code }); } }) });
+    expect(runtime.isDevRunOnDefaultUserData(app, fsWith('ENOENT'))).toBe(false);
+    expect(runtime.isDevRunOnDefaultUserData(app, fsWith('EACCES'))).toBe(true);
+    expect(runtime.isDevRunOnDefaultUserData(app, fsWith('EPERM'))).toBe(true);
+  });
+});

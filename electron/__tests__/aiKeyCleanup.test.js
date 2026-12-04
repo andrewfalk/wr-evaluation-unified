@@ -77,6 +77,38 @@ describe('암호화 모드 키 사본 정리', () => {
     expect(keys.runCleanup()).toMatchObject({ done: true, settings: false, archive: [], detached: [] }); // 다시 해도 같다
   });
 
+  it('U5: 떼어 둔 폴더의 키 칸은 그 업체의 키가 지금 저장소에 정해졌거나(set) 사용자가 지운(cleared) 경우에만 지운다', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1 }); // 설정 파일에 키가 없는 새 저장소 — 두 키 모두 unset
+    const { keys } = open();
+    const det = path.join(dataDir, 'secure-locked-1', 'plain-inputs');
+    fs.mkdirSync(det, { recursive: true });
+    fs.writeFileSync(path.join(det, 'settings.json'), JSON.stringify({ theme: 'x', geminiApiKey: 'only-copy-gemini', claudeApiKey: 'only-copy-claude' }));
+    keys.adoptLegacy({});
+    expect(keys.runCleanup()).toMatchObject({ done: true, detached: [] });
+    expect(JSON.parse(fs.readFileSync(path.join(det, 'settings.json'), 'utf8'))).toEqual({ theme: 'x', geminiApiKey: 'only-copy-gemini', claudeApiKey: 'only-copy-claude' });
+    keys.set('claude', 'new-claude-value'); // 한 업체만 정함 → 그 업체의 칸만 지운다
+    expect(keys.runCleanup()).toMatchObject({ done: true, detached: [path.join('secure-locked-1', 'plain-inputs', 'settings.json')] });
+    expect(JSON.parse(fs.readFileSync(path.join(det, 'settings.json'), 'utf8'))).toEqual({ theme: 'x', geminiApiKey: 'only-copy-gemini' });
+    keys.clear('gemini'); // 사용자가 지움 → 그 칸도 지운다
+    keys.runCleanup();
+    expect(JSON.parse(fs.readFileSync(path.join(det, 'settings.json'), 'utf8'))).toEqual({ theme: 'x' });
+  });
+
+  it('U5: 해석되지 않는 떼어 둔 설정은 두 업체가 모두 정리됐을 때만 가린다', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1 });
+    const { keys } = open();
+    const det = path.join(dataDir, 'secure-locked-1', 'plain-inputs');
+    fs.mkdirSync(det, { recursive: true });
+    fs.writeFileSync(path.join(det, 'settings.json'), '{ "geminiApiKey": "half-written');
+    keys.adoptLegacy({});
+    keys.set('claude', 'new-claude-value');
+    keys.runCleanup();
+    expect(fs.readFileSync(path.join(det, 'settings.json'), 'utf8')).toContain('half-written');
+    keys.clear('gemini');
+    keys.runCleanup();
+    expect(fs.readFileSync(path.join(det, 'settings.json'), 'utf8')).not.toContain('half-written');
+  });
+
   it('평문 모드는 파일의 키를 지우지 않는다(정본)', () => {
     writeLegacyFixture(dataDir, { patients: 1, items: 1, extra: legacySettings() });
     const { keys } = open({ cryptoRoundTrip: () => false });
@@ -167,5 +199,21 @@ describe('#589 검토', () => {
     fail = true;
     expect(keys.runCleanup()).toMatchObject({ done: false });
     expect(env.openGen(1).read('settings').value).toMatchObject({ geminiApiKey: 'file-gemini' });
+  });
+});
+
+describe('#600 검토 — 표식 전에 끊긴 첫 쓰기 뒤의 정리', () => {
+  it('secrets.enc는 있는데 표식이 없으면 사본을 지우기 전에 표식을 확정한다 — 그 뒤 secrets.enc가 사라지면 secrets_missing', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1, extra: legacySettings() });
+    const { env, keys } = open();
+    keys.adoptLegacy({}); // secrets.enc를 만든다(표식 포함)
+    const markerPath = path.join(dataDir, 'secure', 'secrets.established');
+    fs.rmSync(markerPath); // 표식 쓰기 직전에 끊긴 상태
+    expect(keys.runCleanup()).toMatchObject({ done: true, settings: true });
+    expect(fs.existsSync(markerPath)).toBe(true);
+    fs.rmSync(path.join(dataDir, 'secure', 'secrets.enc'));
+    expect(keys.status()).toMatchObject({ unreadable: true, reason: 'secrets_missing' });
+    expect(keys.secretsReadable()).toBe(false);
+    void env;
   });
 });

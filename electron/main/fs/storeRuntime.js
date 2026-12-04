@@ -54,8 +54,9 @@ function isDevRunOnDefaultUserData(app, fs = fsReal) {
   const ud = app.getPath('userData');
   const def = path.join(app.getPath('appData'), DEFAULT_USERDATA_DIRNAME);
   if (samePath(ud, def)) return true;
-  // 같은 폴더의 다른 표기(짧은 이름 · 정션 · subst 등) — 둘 다 있으면 실제 경로로도 견준다(멈춤 ② T5 · 원칙 8). 경로만 본다(파일을 읽지 않는다)
-  try { return samePath(fs.realpathSync.native(ud), fs.realpathSync.native(def)); } catch { return false; }
+  // 같은 폴더의 다른 표기(짧은 이름 · 정션 · subst 등) — 둘 다 있으면 실제 경로로도 견준다(멈춤 ② T5 · 원칙 8). 경로만 본다(파일을 읽지 않는다).
+  // 어느 쪽이 없으면(ENOENT) 같은 폴더일 수 없다. 그 밖의 이유로 실제 경로를 구하지 못하면 기본 경로로 본다 — 잠근다(U6)
+  try { return samePath(fs.realpathSync.native(ud), fs.realpathSync.native(def)); } catch (err) { return err?.code !== 'ENOENT'; }
 }
 
 /** 시작 id — 보관 폴더·기록 이름에 쓰므로 파일 이름에 쓸 수 있는 글자만(영숫자·-). */

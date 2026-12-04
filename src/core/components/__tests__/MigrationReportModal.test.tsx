@@ -52,4 +52,29 @@ describe('MigrationReportModal — 이관 리더 형식 2의 결과', () => {
     renderModal('error', { error });
     expect(screen.getByText(text)).toBeTruthy();
   });
+
+  it('U1: 확인이 필요한 항목으로 막히면 어떤 파일 때문인지(종류 · 이름 · 사유)와 옛 독립형 PC 안내가 보인다', () => {
+    const items = [
+      { kind: 'saved', id: null, reason: 'bad_name', detail: 'a b.json' },
+      { kind: 'patients', id: 'p-1', reason: 'source_unreadable', detail: 'EACCES' },
+      { kind: 'patients', id: null, reason: 'orphan_tmp', detail: 'p-1.json.1-2-3.tmp' },
+    ];
+    renderModal('error', { error: new MigrationBlockedError('store_unresolved', items) });
+    expect(screen.getByText('저장 목록 a b.json — 이름 규칙에 맞지 않음')).toBeTruthy();
+    expect(screen.getByText('환자 p-1 — 읽지 못함 (EACCES)')).toBeTruthy();
+    expect(screen.getByText('환자 p-1.json.1-2-3.tmp — 쓰다 끊긴 임시 파일')).toBeTruthy();
+    expect(screen.getByText(/예전 독립형만 설치된 PC라면 새 독립형 설치본을 한 번 실행해/)).toBeTruthy();
+  });
+
+  it('U1: 항목이 많으면 20줄까지 보이고 나머지는 개수만', () => {
+    const items = Array.from({ length: 23 }, (_, i) => ({ kind: 'saved', id: `item-${i}`, reason: 'source_unreadable' }));
+    renderModal('error', { error: new MigrationBlockedError('store_unresolved', items) });
+    expect(screen.getByText('외 3개')).toBeTruthy();
+    expect(screen.queryByText('저장 목록 item-20 — 읽지 못함')).toBeNull();
+  });
+
+  it('잠김 · 이전 중 막힘에는 항목 목록이 없다', () => {
+    renderModal('error', { error: new MigrationBlockedError('store_locked', [{ kind: 'store', reason: 'x' }], 'key_changed') });
+    expect(screen.queryByRole('list')).toBeNull();
+  });
 });

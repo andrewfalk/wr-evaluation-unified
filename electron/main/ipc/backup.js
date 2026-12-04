@@ -172,7 +172,14 @@ function switchBlockReason(local) {
   const st = s.status();
   if (st.unresolved.length) return 'unresolved';
   if (st.writable.gate !== 'open' || st.writable.reloadPending) return 'write_gate';
-  if (!getAiKeyStore().cleanupDone(isObj(local) ? local : {})) return 'key_cleanup_pending';
+  // 키 저장소를 읽지 못하면 예외로 끝내지 않고 사유로(U6 — 설정 › AI의 [키 저장소 비우기]로 풀린다)
+  try {
+    if (!getAiKeyStore().cleanupDone(isObj(local) ? local : {})) return 'key_cleanup_pending';
+  } catch (err) {
+    const r = blockedReason(err);
+    if (r === 'locked') return 'locked';
+    return r === 'secrets_unreadable' || r === 'secrets_missing' ? 'key_store_unreadable' : 'key_cleanup_pending';
+  }
   return null;
 }
 const DECODE_REASONS = new Set(['too_large', 'not_backup', 'unsupported_version', 'kdf_params', 'auth', 'invalid']);

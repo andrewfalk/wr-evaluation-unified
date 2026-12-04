@@ -8,7 +8,7 @@
 //     보관 원본이 있으면 사용자가 고르면 그것을 옛 경로로 되살려(복사) 4절의 이전을 다시 한다
 // 복구 원천(정본이 될 수 없는 세대)에서 들이기는 그런 세대를 만드는 가져오기(P3-27b)와 함께 한다.
 const path = require('path');
-const { chooseGeneration } = require('./storeFacade');
+const { chooseGeneration, keptPreviousGen } = require('./storeFacade');
 const { acquireStoreLock } = require('./plainMigration');
 
 /** 옛 경로의 평문 입력(4절의 이전이 읽는 것 · 평문 모드의 지연 삭제함) */
@@ -67,10 +67,12 @@ function listCandidates({ state, atomic, fs }) {
   const lg = state.listGens();
   if (lg.state !== 'ok') return [];
   const pr = state.readPointer();
-  const retired = new Set(pr.state === 'ok' ? pr.pointer.retired : []);
+  const pointer = pr.state === 'ok' ? pr.pointer : null;
+  const retired = new Set(pointer ? pointer.retired : []);
+  const keptPrev = keptPreviousGen(pointer, lg.gens); // 직전 상태가 있으면 그것은 후보가 아니다(U4 — chooseGeneration과 같은 판정)
   const out = [];
   for (const g of lg.gens) {
-    if (!g.active || retired.has(g.n)) continue;
+    if (!g.active || retired.has(g.n) || g.n === keptPrev) continue;
     const dir = state.paths.genDir(g.n);
     let items = 0;
     let last = null;
@@ -81,7 +83,8 @@ function listCandidates({ state, atomic, fs }) {
       for (const n of l.names) if (n.endsWith('.enc')) { items += 1; see(path.join(dir, sub, n)); }
     }
     for (const n of ['index.enc', 'autosave.enc', 'settings.enc', 'custom-presets.enc']) see(path.join(dir, n));
-    out.push({ gen: g.n, items, lastWriteAt: last === null ? null : Math.round(last) });
+    // 직전 상태가 있을 때만(U4): current = 포인터가 가리키는 지금 세대인가 · keptPrevGen = 그대로 둘 직전 상태(확인 창 문구가 다르다)
+    out.push({ gen: g.n, items, lastWriteAt: last === null ? null : Math.round(last), ...(keptPrev !== null ? { current: pointer.gen === g.n, keptPrevGen: keptPrev } : {}) });
   }
   return out;
 }
@@ -134,13 +137,14 @@ function detachLocked(env, { remigrate = false } = {}) {
       if (mr.state === 'unreadable') return { ok: false, reason: 'archive_unreadable' };
       if (mr.state === 'ok') manifest = mr.manifest;
     }
+    // 되살릴 보관 원본은 옮기기 전에 고른다 — 보관 파일이 없는 항목은 건너뛴다(U6 — 옮긴 뒤에 던지지 않게). 존재 확인 오류는 여기서 던진다
+    const restores = Object.entries(manifest?.items ?? {}).filter(([key, e]) => restorableEntry(e) && atomic.existsStrict(path.join(dataDir, ...key.split('/'))));
     atomic.ensureDir(target);
     // 옛 경로에 남은 평문 입력(이전 뒤 새로 생긴 평문 · 평문 지연 삭제함)을 먼저 떼어 둔다 — 남기면 다음 준비가 사용자가 들이지 않은
     // 항목을 다시 이전한다(P3-24c-3 검토). 다시 이전하는 것은 아래에서 되살리는 보관 원본뿐이다
     for (const rel of PLAIN_INPUTS) atomic.moveAside(path.join(dataDir, rel), path.join(target, 'plain-inputs', rel));
     let restored = 0;
-    for (const [key, e] of Object.entries(manifest?.items ?? {})) {
-      if (!restorableEntry(e)) continue;
+    for (const [key, e] of restores) {
       const dest = path.join(dataDir, ...e.srcRel.split('/'));
       if (atomic.existsStrict(dest)) continue; // 옛 경로의 지금 파일을 덮지 않는다(같은 경로의 원본은 한 번만)
       atomic.ensureDir(path.dirname(dest));

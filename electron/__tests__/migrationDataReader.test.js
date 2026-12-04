@@ -88,9 +88,11 @@ describe('평문(암호화 이력이 전혀 없을 때만)', () => {
     ['해석되지 않는 목록', () => w('index.json', '{ broken'), { kind: 'index', id: null, reason: 'source_unreadable' }],
     ['해석되지 않는 자동저장', () => w('autosave.json', '{ broken'), { kind: 'autosave', id: null, reason: 'source_unreadable' }],
     ['해석되지 않는 프리셋', () => w('custom-presets.json', '{ broken'), { kind: 'presets', id: null, reason: 'source_unreadable' }],
-    ['목록에 없는 환자 파일도 해석되지 않으면', () => w('patients/ghost.json', '{ broken'), { kind: 'patients', id: 'ghost', reason: 'source_unreadable' }],
-    ['규칙에 안 맞는 이름', () => w('saved/a b.json', { id: 'a b' }), { kind: 'saved', reason: 'bad_name', detail: 'a b.json' }],
-    ['남은 임시 파일', () => w('saved/item-1.json.1-2-3.tmp', '{}'), { kind: 'saved', reason: 'orphan_tmp' }],
+    ['목록이 가리키는 환자가 해석되지 않으면', () => w('patients/p-1.json', '{ broken'), { kind: 'patients', id: 'p-1', reason: 'source_unreadable' }],
+    ['저장 항목의 규칙에 안 맞는 이름(이름을 보인다)', () => w('saved/a b.json', { id: 'a b' }), { kind: 'saved', reason: 'bad_name', detail: 'a b.json' }],
+    ['저장 항목의 남은 임시 파일', () => w('saved/item-1.json.1-2-3.tmp', '{}'), { kind: 'saved', reason: 'orphan_tmp', detail: 'item-1.json.1-2-3.tmp' }],
+    ['목록의 남은 임시 파일', () => w('index.json.1-2-3.tmp', '[]'), { kind: 'store', reason: 'orphan_tmp', detail: 'index.json.1-2-3.tmp' }],
+    ['목록이 가리키는 환자의 남은 임시 파일', () => w('patients/p-1.json.1-2-3.tmp', '{}'), { kind: 'patients', reason: 'orphan_tmp', detail: 'p-1.json.1-2-3.tmp' }],
   ])('%s → 전체를 막는다(일부만 내주지 않는다)', (_label, damage, item) => {
     writeLegacyFixture(dataDir, { patients: 1, items: 1 });
     damage();
@@ -98,6 +100,21 @@ describe('평문(암호화 이력이 전혀 없을 때만)', () => {
     expect(r).toMatchObject(blockedWith('store_unresolved'));
     expect(r.items).toEqual(expect.arrayContaining([expect.objectContaining(item)]));
     expect(r.storeFormat).toBeUndefined();
+  });
+
+  it('올리지 않는 파일은 깨져 있어도 막지 않는다(U1): 목록 밖 환자 · 설정 · 그 임시 파일 · 환자 폴더의 이름 규칙 밖 파일', () => {
+    const { patients } = writeLegacyFixture(dataDir, { patients: 1, items: 1 });
+    w('patients/ghost.json', '{ broken');
+    w('patients/ghost.json.1-2-3.tmp', '{ broken');
+    w('patients/a b.json', '{ broken');
+    w('settings.json', '{ broken');
+    w('settings.json.1-2-3.tmp', '{}');
+    w('notes.tmp', 'x');
+    const r = read({ fs: readOnlyFs() });
+    expect(r.blocked).toBeUndefined();
+    expect(r.storeFormat).toBe('plain');
+    expect(r.indexedPatients.map((p) => p.id)).toEqual(patients.map((p) => p.id));
+    expect(r.summary).toMatchObject({ savedItemCount: 1, indexedPatientCount: 1 });
   });
 
   it('목록이 가리키는데 없는 환자 · 규칙에 안 맞는 id → 막는다', () => {
@@ -136,6 +153,28 @@ describe('평문(암호화 이력이 전혀 없을 때만)', () => {
     const meta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : defaultMeta();
     fs.writeFileSync(metaPath, JSON.stringify({ ...meta, unresolved: [{ kind: 'saved', id: 'item-1', reason: 'source_unreadable' }] }));
     expect(read()).toMatchObject(blockedWith('store_unresolved'));
+  });
+
+  it('#600 검토: 독립형이 남긴 미해결 기록도 올릴 것에 닿는 것만 막는다 — 설정 · 목록 밖 환자의 기록은 막지 않는다', async () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1 });
+    await prepareStandalone(createFakeSafeStorage({ available: () => false }));
+    const metaPath = path.join(dataDir, 'store-meta.json');
+    const meta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : defaultMeta();
+    const withUnresolved = (unresolved) => fs.writeFileSync(metaPath, JSON.stringify({ ...meta, unresolved }));
+    const noCrypto = { safeStorage: createFakeSafeStorage({ available: () => false }) };
+    withUnresolved([
+      { kind: 'settings', id: null, reason: 'source_unreadable' },
+      { kind: 'patients', id: 'ghost', reason: 'source_unreadable' },
+      { kind: 'patients', id: null, reason: 'bad_name', detail: 'a b.json' },
+      { kind: 'store', id: null, reason: 'orphan_tmp', detail: 'settings.json.1-2-3.tmp' },
+    ]);
+    expect(read(noCrypto)).toMatchObject({ storeFormat: 'plain', summary: { savedItemCount: 1, indexedPatientCount: 1 } });
+    withUnresolved([{ kind: 'patients', id: 'p-1', reason: 'source_unreadable' }]);
+    expect(read(noCrypto)).toMatchObject({ ...blockedWith('store_unresolved'), items: [{ kind: 'patients', id: 'p-1' }] });
+    withUnresolved([{ kind: 'patients', id: null, reason: 'orphan_tmp', detail: 'p-1.json.1-2-3.tmp' }]);
+    expect(read(noCrypto)).toMatchObject(blockedWith('store_unresolved'));
+    withUnresolved([{ kind: 'autosave', id: null, reason: 'source_unreadable' }]);
+    expect(read(noCrypto)).toMatchObject(blockedWith('store_unresolved'));
   });
 });
 

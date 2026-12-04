@@ -521,3 +521,33 @@ describe('#586 검토', () => {
     expect(f.status().unresolved).toHaveLength(1);
   });
 });
+
+describe('구간 B 최종 확인 U6 — 목록은 배열까지 · 빠진 환자의 미해결을 먼저', () => {
+  it('객체로 해석되는 목록: 다시 읽기가 미해결을 내리지 않고, 확인하고 버리기로 목록을 다시 만든다', () => {
+    const { env, f } = migrated();
+    env.openGen(1).write('index', undefined, { not: 'an array' });
+    f.loadAllPatients();
+    const u = only(f, (x) => x.kind === 'index');
+    f.recheckUnreadable();
+    expect(f.status().unresolved).toEqual([expect.objectContaining({ kind: 'index' })]);
+    expect(f.resolveUnresolved(req(u, 'discard'))).toMatchObject({ ok: true, action: 'discard' });
+    expect(f.status().unresolved).toEqual([]);
+    expect(f.loadAllPatients().map((p) => p.id).sort()).toEqual(['p-1', 'p-2']);
+  });
+
+  it('목록을 다시 만들다 목록 쓰기에서 끊겨도 빠진 환자의 미해결은 남는다', () => {
+    writeLegacyFixture(dataDir, { patients: 2, items: 0 });
+    let failIndex = false;
+    const target = path.join(dataDir, 'secure', 'gen-1', 'index.enc');
+    const ffs = { ...fs, renameSync: (a, b) => { if (failIndex && path.resolve(String(b)) === path.resolve(target)) throw Object.assign(new Error('io'), { code: 'EIO' }); return fs.renameSync(a, b); } };
+    const env = makeStoreEnv({ dataDir, fs: ffs, clock: { now: () => clk.t, uptimeMs: () => clk.up } });
+    const f = boot(env);
+    fs.writeFileSync(env.openGen(1).pathOf('patients', 'p-2'), '{ not an envelope');
+    fs.writeFileSync(env.openGen(1).pathOf('index'), '{ not an envelope');
+    f.loadAllPatients();
+    failIndex = true;
+    expect(() => f.resolveUnresolved(req(only(f, (x) => x.kind === 'index'), 'discard'))).toThrow();
+    failIndex = false;
+    expect(f.status().unresolved).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'patients', id: 'p-2', reason: 'enc_unreadable' })]));
+  });
+});
