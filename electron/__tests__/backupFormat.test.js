@@ -117,6 +117,7 @@ describe('인증 전에는 해석하지 않는다 · 인증 실패 사유는 하
     ['r = 0', { logN: 14, r: 0, p: 1 }],
     ['p가 너무 큼', { logN: 14, r: 1, p: 5 }],
     ['필요 메모리가 32 MiB를 넘음', { logN: 17, r: 8, p: 1 }],
+    ['scrypt 제약 N < 2^(16·r) 위반', { logN: 16, r: 1, p: 1 }],
   ])('키 유도 매개변수 범위 밖(%s) → 키를 유도하지 않고 kdf_params', (_l, kdf) => {
     const buf = encode([]);
     const t = Buffer.from(buf);

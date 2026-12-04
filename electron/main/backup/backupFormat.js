@@ -63,7 +63,8 @@ function scryptMemBytes({ logN, r }) { return 128 * (2 ** logN) * r; }
 
 function kdfParamsOk(k) {
   const inRange = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
-  return inRange(k.logN, KDF_RANGE.logN) && inRange(k.r, KDF_RANGE.r) && inRange(k.p, KDF_RANGE.p) && scryptMemBytes(k) <= KDF_RANGE.memBytes;
+  // scrypt 자체의 제약 N < 2^(16·r)도 본다(어기면 키 유도가 던진다 — 범위 밖과 같이 kdf_params로)
+  return inRange(k.logN, KDF_RANGE.logN) && inRange(k.r, KDF_RANGE.r) && inRange(k.p, KDF_RANGE.p) && k.logN < 16 * k.r && scryptMemBytes(k) <= KDF_RANGE.memBytes;
 }
 
 function deriveKey(password, salt, k) {
