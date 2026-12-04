@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const { validId } = require('./secureStore');
 const { classifyGens, durabilityRecord, observeReboot, defaultPointer, ACTIVE_FILE, PREPARED_FILE } = require('./storeState');
 const { mergeUnresolved, itemKey, reconcileLegacy } = require('./plainMigration');
+const { createResolver, actionsFor } = require('./storeResolve');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 직전 세대를 자동으로 내려놓기까지(8절 "직전 세대의 정리" — 확인받는 것 B) */
@@ -429,13 +430,13 @@ function createStoreFacade(opts) {
   }
 
   // 화면에 보일 요약(보관본 · 암호화 뒤 관리 밖 평문 지연 삭제함 — 위험 15). 상태를 부를 때마다 디스크를 읽지 않게 여기 둔다
-  let summary = { archive: null, plainPending: null };
+  let summary = { archive: null, plainPending: null, discarded: null, strays: null };
   function refreshSummary() {
-    const next = { archive: null, plainPending: null };
+    const next = { archive: null, plainPending: null, discarded: null, strays: null };
     if (mode === 'encrypted' && opts.archive) {
       const mr = opts.archive.readManifest();
       if (mr.state === 'ok') {
-        const live = Object.values(mr.manifest.items).filter((e) => !e.deletedAt);
+        const live = Object.values(mr.manifest.items).filter((e) => !e.deletedAt && !e.resolvedAt);
         next.archive = { items: live.filter((e) => !e.stray).length, strays: live.filter((e) => e.stray).length };
       } else if (mr.state === 'unreadable') {
         next.archive = { unreadable: true };
@@ -445,8 +446,27 @@ function createStoreFacade(opts) {
       const l = atomic.listDir(state.paths.plainPendingDir);
       next.plainPending = l.state === 'ok' ? { batches: l.names.length } : { unreadable: true };
     }
+    if (mode !== 'locked') Object.assign(next, resolver.counts()); // 버린 것 · 들인 원천(plain-archivediscarded · strays)
     summary = next;
     return summary;
+  }
+
+  // 푸는 동작(5절 표 — P3-24c-2). 규칙은 storeResolve.js
+  const resolver = createResolver({
+    mode: () => mode, gate: () => gate, backend: () => backend, pointer: () => pointer, meta: () => meta,
+    persistMeta, persistPointer, writeValue, loadIndexStrict, sk, pendingRoot, blocked,
+    plain: opts.plain, archive: opts.archive, state, atomic, fs, now, uptimeMs, hrMs, randomHex,
+  });
+  /** 미해결 하나를 푼다(셸 확인 창이 닫힌 뒤 — 항목은 지금 목록에서 다시 찾는다) */
+  function resolveUnresolved(req) {
+    const out = resolver.resolve(req);
+    refreshSummary();
+    return out;
+  }
+  /** 미해결 하나와 그 푸는 동작(확인 창에 보일 것 — 없으면 null) */
+  function findUnresolved(req) {
+    const u = resolver.find(req);
+    return u ? { ...u, actions: actionsFor(u) } : null;
   }
 
   /**
@@ -995,7 +1015,7 @@ function createStoreFacade(opts) {
     return {
       mode: mode === 'locked' ? 'locked' : mode,
       lockedReason: mode === 'locked' ? lockedReason : null,
-      unresolved: meta.unresolved.map((u) => ({ ...u })),
+      unresolved: meta.unresolved.map((u) => ({ ...u, actions: actionsFor(u) })),
       writable: { gate, reloadPending },
       archive: {
         archivedAt: meta.archive.archivedAt ?? null,
@@ -1005,6 +1025,8 @@ function createStoreFacade(opts) {
         ...(summary.archive ?? {}),
       },
       plainPending: summary.plainPending,
+      discarded: summary.discarded ?? [],
+      strays: summary.strays ?? [],
       previous: pointer?.prevGen ? { gen: pointer.prevGen, at: pointer.prevGenAt } : null,
       migratedAt: meta.migratedAt ?? null,
       lastBackupAt: meta.lastBackupAt ?? null,
@@ -1029,6 +1051,8 @@ function createStoreFacade(opts) {
     maintenance,
     plainPendingBatches,
     deletePlainPending,
+    resolveUnresolved,
+    findUnresolved,
     /** 시작 준비(openStandaloneStore)용 — 복구에서 찾은 미해결을 올린다 */
     _addUnresolved: addUnresolved,
     /** 시작 준비용 — 마무리 단계가 디스크에 쓴 상태로 메모리를 맞춘다 */

@@ -104,7 +104,7 @@ export interface StoreUnresolved {
   id: string | null;
   reason: string;
   detail?: string;
-  /** 푸는 동작(P3-24c에서 채운다) */
+  /** 푸는 동작(P3-24c-2 — store-resolve의 action: reread · import · import_as_copy · discard) */
   actions?: string[];
 }
 /** store-status의 값(셸 electron/main/fs/storeFacade.js status() — 모르는 칸은 무시한다). */
@@ -117,6 +117,9 @@ export interface StoreStatus {
   archive?: { archivedAt: number | null; autoDisabled: boolean; deleteAfter?: number | null; items?: number; strays?: number; unreadable?: boolean };
   /** 암호화로 넘어간 뒤 관리 밖에 남은 평문 지연 삭제함(P3-24c — 암호화 정본에서만, 아니면 null) */
   plainPending?: { batches: number } | { unreadable: true } | null;
+  /** 버린 것(plain-archive\discarded) · 들인 원천(plain-archive\strays)의 묶음 이름(P3-24c-2) */
+  discarded?: string[];
+  strays?: string[];
   previous?: { gen: number; at: string | null } | null;
   migratedAt?: number | null;
   lastBackupAt?: number | null;

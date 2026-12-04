@@ -92,9 +92,9 @@ describe('저장소 상태 채널 — 연결된 저장소(P3-24b)', () => {
     expect(last.args[0].unresolved).toEqual([expect.objectContaining({ kind: 'saved', id: 'broken', reason: 'enc_unreadable' })]);
   });
 
-  it('푸는 동작은 아직 연결하지 않았다(P3-24c-2) — 보관본 바로 지우기는 지울 것이 없으면 확인 창 없이 알린다', async () => {
+  it('푸는 동작은 사유가 없는 요청을 거부한다 — 보관본 바로 지우기는 지울 것이 없으면 확인 창 없이 알린다', async () => {
     const h = await standalone();
-    expect(await h.invoke('store-resolve', [{ kind: 'saved', id: 'x', action: 'discard' }])).toEqual({ ok: false, reason: 'not_available' });
+    expect(await h.invoke('store-resolve', [{ kind: 'saved', id: 'x', action: 'discard' }])).toEqual({ ok: false, reason: 'bad_request' });
     expect(await h.invoke('store-delete-archive', [{ keys: [] }])).toMatchObject({ ok: false, reason: 'nothing_to_delete' });
     expect(await h.invoke('store-delete-archive', [{ target: 'plain_pending' }])).toEqual({ ok: false, reason: 'nothing_to_delete' });
     expect(await h.invoke('store-delete-archive', [{ target: 'other' }])).toEqual({ ok: false, reason: 'bad_request' });
@@ -303,5 +303,75 @@ describe('보관본 바로 지우기 · 다시 시도 · 저장소 잠금 넘겨
     const h2 = await at(ud2, { isPackaged: true });
     expect(await h2.invoke('store-status')).toMatchObject({ mode: 'locked', lockedReason: 'store_busy' });
 
+  });
+});
+
+describe('푸는 동작 채널(store-resolve — P3-24c-2)', () => {
+  async function at(o = {}) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-store-ipc-'));
+    tempDirs.push(dir);
+    const userDataDir = path.join(dir, 'userData');
+    const h = loadMain({ target: 'standalone', userDataDir, ...o });
+    await h.ready();
+    return { ...asRenderer(h), userDataDir, data: path.join(userDataDir, 'wr-eval-data') };
+  }
+  /** 이전 뒤 새로 생긴 평문 하나를 미해결로 올린다 */
+  async function withStray(h) {
+    fs.mkdirSync(path.join(h.data, 'saved'), { recursive: true });
+    fs.writeFileSync(path.join(h.data, 'saved', 'item-z.json'), JSON.stringify(savedItem('item-z')));
+    const [u] = (await h.invoke('store-rescan')).unresolved;
+    expect(u).toMatchObject({ kind: 'saved', id: 'item-z', reason: 'stray_plain', actions: ['import', 'import_as_copy', 'discard'] });
+    return u;
+  }
+  const req = (u, action) => ({ action, kind: u.kind, id: u.id, reason: u.reason, detail: u.detail ?? null });
+  const boxes = (h) => h.raw.log.filter((e) => e.type === 'dialog.showMessageBox');
+  const reloads = (h) => h.raw.log.filter((e) => e.type === 'webContents.reload');
+
+  it('잘못된 요청 · 지금 목록에 없는 항목 · 표에 없는 동작은 확인 창 없이 거부한다', async () => {
+    const h = await at();
+    expect(await h.invoke('store-resolve', [null])).toEqual({ ok: false, reason: 'bad_request' });
+    expect(await h.invoke('store-resolve', [{ action: 'wipe', kind: 'saved', reason: 'stray_plain' }])).toEqual({ ok: false, reason: 'bad_request' });
+    expect(await h.invoke('store-resolve', [{ action: 'discard', kind: 'saved', id: 'nope', reason: 'stray_plain' }])).toEqual({ ok: false, reason: 'not_found' });
+    const u = await withStray(h);
+    expect(await h.invoke('store-resolve', [{ ...req(u, 'discard'), detail: 'x' }])).toEqual({ ok: false, reason: 'not_found' });
+    expect(await h.invoke('store-resolve', [req(u, 'reread')])).toEqual({ ok: false, reason: 'not_allowed' });
+    expect(boxes(h)).toEqual([]);
+  });
+
+  it('확인 창에서 취소하면 그대로, 계속하면 풀고 창을 다시 불러온다', async () => {
+    const h = await at({ dialogResponses: [0, 1] });
+    const u = await withStray(h);
+    expect(await h.invoke('store-resolve', [req(u, 'import')])).toEqual({ ok: false, reason: 'user_canceled' });
+    expect(boxes(h)[0].options).toMatchObject({ title: '새로 생긴 데이터 들이기', message: '저장 항목 item-z을(를) 지금 데이터에 들입니다.', buttons: ['취소', '계속'], cancelId: 0 });
+    expect((await h.invoke('store-status')).unresolved).toHaveLength(1);
+    expect(reloads(h)).toEqual([]);
+    expect(await h.invoke('store-resolve', [req(u, 'import')])).toMatchObject({ ok: true, action: 'import' });
+    expect(reloads(h)).toHaveLength(1);
+    expect((await h.invoke('store-status')).unresolved).toEqual([]);
+    expect((await h.invoke('fs-load-items')).map((i) => i.id)).toEqual(['item-z']);
+  });
+
+  it('확인 창이 떠 있는 사이 원천이 사라지면 계속을 골라도 하지 않는다(창이 닫힌 뒤 다시 검사)', async () => {
+    let data;
+    const h = await at({ dialogResponses: [() => { fs.rmSync(path.join(data, 'saved', 'item-z.json')); return 1; }] });
+    data = h.data;
+    const u = await withStray(h);
+    expect(await h.invoke('store-resolve', [req(u, 'discard')])).toEqual({ ok: false, reason: 'source_missing' });
+    expect(reloads(h)).toEqual([]);
+  });
+
+  it('다시 읽기는 확인 창 없이 읽지 못한 항목을 다시 읽는다', async () => {
+    const h = await at();
+    await h.invoke('fs-save-item', [savedItem('item-1')]);
+    const file = path.join(h.data, 'secure', 'gen-1', 'saved', 'item-1.enc');
+    const good = fs.readFileSync(file);
+    fs.writeFileSync(file, '{ not an envelope');
+    await h.invoke('fs-load-items');
+    const [u] = (await h.invoke('store-status')).unresolved;
+    expect(u).toMatchObject({ reason: 'enc_unreadable', actions: ['reread', 'discard'] });
+    fs.writeFileSync(file, good);
+    const r = await h.invoke('store-resolve', [req(u, 'reread')]);
+    expect(r).toMatchObject({ ok: true, action: 'reread', status: { unresolved: [] } });
+    expect(boxes(h)).toEqual([]);
   });
 });
