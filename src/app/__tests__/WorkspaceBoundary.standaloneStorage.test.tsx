@@ -136,6 +136,30 @@ describe('WorkspaceBoundary — 검토 회귀(P3-24a)', () => {
     expect(harness.props!.settings.fontSize).toBe('large');
   });
 
+  it('같은 설정 객체를 두 번 저장해 첫 저장이 실패하고 두 번째가 성공하면 화면은 그 설정이다(앞 실패가 뒤 요청을 되돌리지 않는다)', async () => {
+    const alerts: string[] = [];
+    let calls = 0;
+    win.electron = makeBridgeStub('standalone', {
+      surface: 'current',
+      overrides: {
+        storeGetStatus: () => Promise.resolve(status('encrypted')),
+        fsSaveSettings: () => { calls += 1; return calls === 1 ? Promise.reject(new Error('STORE_BLOCKED:write_gate')) : Promise.resolve(); },
+        showAlert: (msg: string) => { alerts.push(msg); return Promise.resolve(); },
+      },
+    });
+    mount();
+    await screen.findByText(/작업 화면/);
+    const s1 = { ...harness.props!.settings, fontSize: 'large' };
+    act(() => {
+      harness.props!.handleSaveSettings(s1);
+      harness.props!.handleSaveSettings(s1);
+    });
+    await waitFor(() => expect(calls).toBe(2));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(alerts).toHaveLength(1);
+    expect(harness.props!.settings.fontSize).toBe('large');
+  });
+
   it('첫 상태를 받기 전에는 작업 화면을 띄우지 않는다 — 늦게 온 잠김이면 작업 화면이 한 번도 뜨지 않는다', async () => {
     let answer: (v: unknown) => void = () => {};
     win.electron = makeBridgeStub('standalone', { surface: 'current', overrides: { storeGetStatus: () => new Promise((r) => { answer = r; }) } });

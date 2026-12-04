@@ -33,6 +33,8 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
   // 요청 순서대로 하나씩 한다(saveChainRef): 앞 저장의 성패가 정해진 뒤 다음 저장을 하므로, 되돌릴 값이 늘 실제로 저장된 값이다.
   const savedSettingsRef = useRef(settings);
   const saveChainRef = useRef(Promise.resolve());
+  // 저장 요청 번호 — 화면 되돌리기는 가장 최근 요청의 실패에만 한다(같은 설정 객체를 두 번 저장해도 앞 요청의 실패가 뒤 요청을 되돌리지 않게)
+  const saveRequestRef = useRef(0);
 
   // 테마/폰트 적용
   useEffect(() => {
@@ -91,6 +93,7 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
     if (authContextChanged(previous, newSettings)) invalidateAuthContext?.();
     settingsRef.current = newSettings;
     setSettings(newSettings);
+    const requestNo = ++saveRequestRef.current;
     const onSaved = () => { savedSettingsRef.current = newSettings; };
     const onFailed = (error) => {
       if (isLocalDataStaleError(error)) {
@@ -100,7 +103,7 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
       // 독립형 파일 저장(fs 분기)이 거부·실패하면 저장되지 않았다(파일을 먼저 쓰고 실패하면 localStorage도 쓰지 않는다) — 화면의
       // 설정을 저장된 값으로 되돌리고 알린다(구간 B 계획 5절 · F21의 처리되지 않은 오류를 없앤다). 웹·인트라넷은 지금 그대로.
       if (!getFsBridge()) throw error;
-      if (settingsRef.current === newSettings) {
+      if (saveRequestRef.current === requestNo && settingsRef.current === newSettings) {
         const saved = savedSettingsRef.current;
         if (authContextChanged(newSettings, saved)) invalidateAuthContext?.();
         settingsRef.current = saved;
