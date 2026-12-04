@@ -80,6 +80,10 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
       settingsRef.current = s;
       savedSettingsRef.current = s;
       setSettings(s);
+    }, (error) => {
+      // 독립형 저장소가 잠겼으면(STORE_BLOCKED — 셸이 읽기도 거부한다) 이 화면의 설정(localStorage 사본)으로 둔다. 잠김 화면이
+      // 따로 뜬다(P3-24b). 그 밖의 실패는 지금처럼 던진다
+      if (!storeBlockedCode(error)) throw error;
     });
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- mount-only(invalidateAuthContext는 고정 참조)
@@ -103,14 +107,18 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
       // 독립형 파일 저장(fs 분기)이 거부·실패하면 저장되지 않았다(파일을 먼저 쓰고 실패하면 localStorage도 쓰지 않는다) — 화면의
       // 설정을 저장된 값으로 되돌리고 알린다(구간 B 계획 5절 · F21의 처리되지 않은 오류를 없앤다). 웹·인트라넷은 지금 그대로.
       if (!getFsBridge()) throw error;
+      let reverted = false;
       if (saveRequestRef.current === requestNo && settingsRef.current === newSettings) {
         const saved = savedSettingsRef.current;
         if (authContextChanged(newSettings, saved)) invalidateAuthContext?.();
         settingsRef.current = saved;
         setSettings(saved);
+        reverted = true;
       }
+      // 되돌린 경우와 되돌리지 않은 경우(뒤 요청이 이미 화면을 바꿨다)의 문구를 가른다
       const blocked = storeBlockedCode(error);
-      void showAlert(blocked ? `설정을 이전 값으로 되돌렸습니다. ${storeBlockedMessage(blocked)}` : '설정을 저장하지 못해 이전 값으로 되돌렸습니다.');
+      const head = reverted ? '설정을 이전 값으로 되돌렸습니다.' : '앞서 바꾼 설정 하나를 저장하지 못했습니다.';
+      void showAlert(blocked ? `${head} ${storeBlockedMessage(blocked)}` : (reverted ? '설정을 저장하지 못해 이전 값으로 되돌렸습니다.' : head));
     };
     if (getFsBridge()) {
       const run = saveChainRef.current.then(() => saveAppSettings(newSettings)).then(onSaved, onFailed);

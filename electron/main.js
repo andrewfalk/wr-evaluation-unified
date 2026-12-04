@@ -4,7 +4,7 @@
 //   electron/main/appPaths.js      셸이 쓰는 파일 경로(기준 폴더 electron/ 한 곳)
 //   electron/main/ipc/*.js         IPC 등록 관문(index.js)과 묶음별 채널
 //   electron/main/windows.js · menu.js · lifecycle.js · updater.js   창(종료·설치 흐름) · 메뉴 · 수명주기 · 자동 업데이트
-const { app, dialog, session } = require('electron');
+const { app, dialog, session, safeStorage, BrowserWindow } = require('electron');
 const os = require('os');
 const audit = require('./audit');
 const { isPermissionAllowed } = require('./permissionPolicy');
@@ -14,6 +14,7 @@ const { registerIpc } = require('./main/ipc');
 const { initAutoUpdater } = require('./main/updater');
 const { createWindow } = require('./main/windows');
 const { registerLifecycle, acquireSingleInstance } = require('./main/lifecycle');
+const { prepareStandaloneStore } = require('./main/fs/storeRuntime');
 
 // 단일 실행(패키지된 앱 — electron/main/lifecycle.js): 이미 실행 중인 앱이 있으면 이 프로세스는 기존 창을 앞으로 가져오게 하고 끝난다.
 if (BUILD_TARGET_ERROR) {
@@ -84,8 +85,12 @@ function startMainProcess() {
     });
     session.defaultSession.setPermissionCheckHandler((_webContents, permission) => isPermissionAllowed(permission));
 
+    // 독립형 저장소 준비 — 창을 만들기 전(구간 B 계획 3절 · F5 자리). 준비가 실패해도 창은 띄우고 잠김으로 연다(storeRuntime)
+    const storeGuide = IS_INTRANET_BUILD ? null : await prepareStandaloneStore({ app, safeStorage, BrowserWindow });
+
     await clearLegacyPersistentRefreshCookie();
     createWindow();
+    storeGuide?.closeGuide(); // 이전·열쇠 대기 안내 창은 메인 창을 만든 뒤에 닫는다(F22 — 창이 하나도 없는 순간을 만들지 않는다)
 
     if (IS_INTRANET_BUILD) {
       await audit.initAudit({

@@ -157,7 +157,23 @@ describe('WorkspaceBoundary — 검토 회귀(P3-24a)', () => {
     await waitFor(() => expect(calls).toBe(2));
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(alerts).toHaveLength(1);
+    // 되돌리지 않았다 — "되돌렸습니다"라고 알리지 않는다(P3-24b)
+    expect(alerts[0]).toMatch(/앞서 바꾼 설정 하나를 저장하지 못했습니다/);
+    expect(alerts[0]).not.toMatch(/되돌렸습니다/);
     expect(harness.props!.settings.fontSize).toBe('large');
+  });
+
+  it('저장소가 잠겨 설정 읽기가 거부되면 이 화면의 설정으로 두고 오류를 밖으로 던지지 않는다(설정 읽기 게이트)', async () => {
+    win.electron = makeBridgeStub('standalone', {
+      surface: 'current',
+      overrides: {
+        storeGetStatus: () => Promise.resolve(status('encrypted')),
+        fsLoadSettings: () => Promise.reject(new Error("Error invoking remote method 'fs-load-settings': Error: STORE_BLOCKED:locked")),
+      },
+    });
+    mount();
+    expect(await screen.findByText(/작업 화면/)).toBeTruthy();
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); }); // 처리되지 않은 거부가 있으면 시험이 실패한다
   });
 
   it('첫 상태를 받기 전에는 작업 화면을 띄우지 않는다 — 늦게 온 잠김이면 작업 화면이 한 번도 뜨지 않는다', async () => {
