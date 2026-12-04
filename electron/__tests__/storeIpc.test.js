@@ -76,6 +76,15 @@ describe('저장소 상태 채널 — 연결된 저장소(P3-24b)', () => {
     expect(await asRenderer(raw).invoke('store-status')).toMatchObject({ mode: 'encrypted' });
   });
 
+  it('주기 작업의 첫 실행이 화면의 첫 호출보다 먼저 돌아도 첫 호출의 밀어 주기는 그대로다(P3-24c-1의 경쟁)', async () => {
+    const h = await standalone();
+    await new Promise((r) => setTimeout(r, 50)); // 창을 만든 직후의 주기 작업(다음 차례)이 먼저 끝난다
+    const pushes = () => h.raw.log.filter((e) => e.type === 'webContents.send' && e.channel === 'store-status-changed');
+    expect(pushes()).toEqual([]);
+    await h.invoke('fs-load-items');
+    expect(pushes()).toHaveLength(1);
+  });
+
   it('상태가 바뀌면 메인 창에 밀어 준다(store-status-changed) — 바뀌지 않으면 다시 보내지 않는다', async () => {
     const h = await standalone();
     const pushes = () => h.raw.log.filter((e) => e.type === 'webContents.send' && e.channel === 'store-status-changed');
