@@ -64,12 +64,16 @@ function stripApiKeys(v) {
   for (const [k, x] of Object.entries(v)) if (!/apikey$/i.test(k)) out[k] = stripApiKeys(x);
   return out;
 }
-/** 평문 설정 글자 — 해석되면 칸을 지우고, 해석되지 않으면 "…apikey": "…" 꼴의 값을 비운다 */
+/**
+ * 평문 설정 글자 — 해석되면 키 칸을 지운 값을 쓴다. 해석되지 않으면(끝이 잘림 · 이스케이프된 키 이름 등) 키를 지웠다고 보장할 수 없으므로
+ * 내용은 옮기지 않고 크기·해시만 적은 자리 표시를 쓴다(설정에는 환자 데이터가 없다 — P3-24c-2 검토).
+ */
 function redactSettingsText(text) {
   try {
     return JSON.stringify(stripApiKeys(JSON.parse(text)), null, 2);
   } catch {
-    return text.replace(/("[^"]*apikey"\s*:\s*)"(?:[^"\\]|\\.)*"/gi, '$1""');
+    const sha = require('crypto').createHash('sha256').update(text, 'utf8').digest('hex');
+    return `${JSON.stringify({ redacted: true, reason: 'unparseable_settings', bytes: Buffer.byteLength(text, 'utf8'), sha256: sha }, null, 2)}\n`;
   }
 }
 
@@ -275,17 +279,26 @@ function createResolver(ctx) {
       if (DIR_KINDS.has(u.kind) && src.value.id !== u.id) throw blocked('source_unreadable');
       const be = ctx.backend();
       if (be.read(u.kind, u.id ?? undefined).state !== 'absent') throw blocked('target_exists');
+      // 환자는 목록에도 더해야 한다 — 쓰기 전에 목록을 엄격하게 읽어 둔다(읽지 못하면 아무것도 쓰지 않고 거부)
+      const index0 = u.kind === 'patients' ? ctx.loadIndexStrict() : null;
+      if (u.kind === 'patients' && index0 === null) throw blocked('unresolved');
+      const written = be.pathOf(u.kind, u.id ?? undefined);
+      /** 방금 쓴 사본을 discarded\로 치워 들이기 전으로 되돌린다(평문 원천은 그 자리에, 미해결도 그대로) */
+      const undo = () => atomic.moveAside(written, path.join(archiveDir, 'discarded', stamp(), relFromData(written)));
       be.writeText(u.kind, u.id ?? undefined, src.text);
       const back = be.read(u.kind, u.id ?? undefined);
-      if (back.state !== 'ok' || back.text !== src.text) {
-        // 되읽어 대조하지 못했다 — 방금 쓴 사본을 discarded\로 치워 들이기 전으로 되돌린다(평문 원천은 그 자리에, 미해결도 그대로)
-        const written = be.pathOf(u.kind, u.id ?? undefined);
-        atomic.moveAside(written, path.join(archiveDir, 'discarded', stamp(), relFromData(written)));
-        throw blocked('verify_failed');
+      if (back.state !== 'ok' || back.text !== src.text) { undo(); throw blocked('verify_failed'); }
+      if (u.kind === 'patients' && !index0.some((m) => m?.id === u.id)) {
+        try {
+          ctx.writeValue('index', undefined, [...index0, indexMeta(src.value)]);
+        } catch (err) {
+          undo();
+          throw err;
+        }
       }
+      // 재부팅 확인은 들이기가 끝난 뒤부터 센다
       const key = itemKey(u.kind, u.id ?? null);
       ctx.persistMeta({ ...ctx.meta(), durability: { ...ctx.meta().durability, [ctx.sk(key)]: durabilityRecord({ now: ctx.now(), uptimeMs: ctx.uptimeMs(), hrMs: ctx.hrMs() }) } });
-      if (u.kind === 'patients') updateIndex((index) => (index.some((m) => m?.id === u.id) ? index : [...index, indexMeta(src.value)]));
       const dest = moveOut(loc, u.kind, 'strays');
       removeEntries((x) => sameEntry(x, u));
       return { ok: true, action: 'import', movedTo: relFromData(dest) };
@@ -294,10 +307,17 @@ function createResolver(ctx) {
     if (req.action === 'import_as_copy') {
       // 복구본으로 들이기(5절): 새 id와 "(복구 날짜)" 이름으로 저장 목록에 더한다 — 있는 것을 바꾸지 않는다
       if (legacy) {
+        // 실어 보낸 값을 쓰기 전에 모두 검사한다 — 한쪽이라도 틀리면 거부(일부만 들이고 표식을 켜지 않게)
         const p = req.payload;
-        const items = Array.isArray(p?.savedItems) ? p.savedItems : [];
-        const auto = p?.autoSave && Array.isArray(p.autoSave.patients) ? p.autoSave : null;
-        if (items.some((it) => !isContainer(it)) || (!items.length && !auto)) throw blocked('bad_payload');
+        if (!isContainer(p) || Array.isArray(p)) throw blocked('bad_payload');
+        const hasItems = p.savedItems !== undefined && p.savedItems !== null;
+        const hasAuto = p.autoSave !== undefined && p.autoSave !== null;
+        if (hasItems && !Array.isArray(p.savedItems)) throw blocked('bad_payload');
+        const items = hasItems ? p.savedItems : [];
+        if (items.some((it) => !isContainer(it) || Array.isArray(it) || (it.patients !== undefined && !Array.isArray(it.patients)))) throw blocked('bad_payload');
+        if (hasAuto && !(isContainer(p.autoSave) && Array.isArray(p.autoSave.patients))) throw blocked('bad_payload');
+        const auto = hasAuto ? p.autoSave : null;
+        if (!items.length && !auto) throw blocked('bad_payload');
         const added = items.map((it) => addCopy('saved', it));
         if (auto) added.push(addCopy('autosave', auto));
         finishLegacy();

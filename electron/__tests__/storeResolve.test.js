@@ -83,7 +83,13 @@ describe('푸는 동작 표(상태 값 unresolved[].actions)', () => {
   it('평문 설정의 키 칸(이름이 apikey로 끝남)을 지운다 — 해석되지 않는 글자는 값만 비운다', () => {
     expect(stripApiKeys({ a: 1, aiSettings: { geminiApiKey: 'k1', claudeAPIKEY: 'k2', model: 'm' }, list: [{ apiKey: 'k3' }] }))
       .toEqual({ a: 1, aiSettings: { model: 'm' }, list: [{}] });
-    expect(redactSettingsText('{ "geminiApiKey": "k1", "x": 1')).toBe('{ "geminiApiKey": "", "x": 1');
+    // 해석되지 않으면(끝이 잘림 · 이스케이프된 키 이름) 지웠다고 보장할 수 없으므로 내용을 옮기지 않는다(P3-24c-2 검토)
+    for (const broken of ['{ "geminiApiKey": "k1", "x": 1', '{"geminiApiKey":"FAKE_SECRET', '{"gemini\\u0041piKey":"FAKE_SECRET", ']) {
+      const out = redactSettingsText(broken);
+      expect(out).not.toContain('FAKE_SECRET');
+      expect(out).not.toContain('k1');
+      expect(JSON.parse(out)).toMatchObject({ redacted: true, reason: 'unparseable_settings', bytes: Buffer.byteLength(broken) });
+    }
   });
 });
 
@@ -131,6 +137,36 @@ describe('들이기 · 복구본으로 들이기(이전 뒤 새로 생긴 평문
     const u = only(f, (x) => x.detail === 'changed_after_move');
     env.archive.writeManifest(mr.manifest); // 그사이 목록에서 stray 표시가 사라졌다
     expect(() => f.resolveUnresolved(req(u, 'import'))).toThrow('STORE_BLOCKED:source_missing');
+  });
+
+  it('들이기(환자): 지금 목록을 읽지 못하면 아무것도 쓰지 않고 거부한다', () => {
+    const { env, f } = migrated();
+    fs.writeFileSync(path.join(dataDir, 'patients', 'p-new.json'), JSON.stringify(patient('p-new')));
+    f.integrityCheck();
+    const u = only(f, (x) => x.id === 'p-new');
+    fs.writeFileSync(env.openGen(1).pathOf('index'), '{ not an envelope');
+    expect(() => f.resolveUnresolved(req(u, 'import'))).toThrow('STORE_BLOCKED:unresolved');
+    expect(env.openGen(1).read('patients', 'p-new').state).toBe('absent');
+    expect(fs.existsSync(path.join(dataDir, 'patients', 'p-new.json'))).toBe(true);
+  });
+
+  it('들이기(환자): 쓴 뒤 목록을 고치지 못하면 쓴 사본을 치워 되돌린다(재시도할 수 있다)', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1 });
+    let failIndex = false;
+    const ffs = { ...fs, renameSync: (a, b) => { if (failIndex && String(b).endsWith('index.enc')) throw Object.assign(new Error('io'), { code: 'EIO' }); return fs.renameSync(a, b); } };
+    const env = makeStoreEnv({ dataDir, fs: ffs, clock: { now: () => clk.t, uptimeMs: () => clk.up } });
+    const f = boot(env);
+    fs.writeFileSync(path.join(dataDir, 'patients', 'p-new.json'), JSON.stringify(patient('p-new')));
+    f.integrityCheck();
+    const u = only(f, (x) => x.id === 'p-new');
+    failIndex = true;
+    expect(() => f.resolveUnresolved(req(u, 'import'))).toThrow();
+    failIndex = false;
+    expect(env.openGen(1).read('patients', 'p-new').state).toBe('absent');
+    expect(fs.existsSync(path.join(dataDir, 'patients', 'p-new.json'))).toBe(true);
+    expect(Object.keys(f.meta.durability)).not.toContain('gen-1:patients/p-new');
+    expect(f.resolveUnresolved(req(u, 'import'))).toMatchObject({ ok: true }); // 다시 하면 된다
+    expect(f.loadAllPatients().map((p) => p.id)).toContain('p-new');
   });
 
   it('들이기: 환자면 지금 목록에 더한다', () => {
@@ -307,6 +343,30 @@ describe('평문 모드 · 지연 삭제함 · 브라우저 저장소의 옛 데
       expect(ids).toEqual(action === 'import_as_copy' ? ['자동저장 (복구 2026-12-04)', '합성 ls-1 (복구 2026-12-04)'] : []);
       expect(r.ok).toBe(true);
     }
+  });
+});
+
+describe('옛 데이터 복구 자료 검사(P3-24c-2 검토)', () => {
+  it('실어 보낸 저장 목록·자동저장 가운데 하나라도 형식이 틀리면 아무것도 들이지 않고 표식·미해결을 그대로 둔다', () => {
+    const env = env0();
+    boot(env);
+    fs.rmSync(path.join(dataDir, 'store-pointer.json'));
+    const f = boot(env, { startId: 'run-P' });
+    f.migrateLegacy({ savedItems: [item('ls-1')] });
+    const u = only(f, (x) => x.reason === 'legacy_pending');
+    for (const payload of [
+      { savedItems: [item('ls-1')], autoSave: { patients: '손상' } },
+      { savedItems: 'x', autoSave: { patients: [patient('p-a')] } },
+      { savedItems: [item('ls-1', { patients: 'x' })] },
+      { savedItems: [['배열']] },
+      [item('ls-1')],
+      {},
+    ]) {
+      expect(() => f.resolveUnresolved(req(u, 'import_as_copy', { payload })), JSON.stringify(payload)).toThrow('STORE_BLOCKED:bad_payload');
+    }
+    expect(f.loadItems()).toEqual([]);
+    expect(f.pointer.fileStoreInitialized).toBe('unknown');
+    expect(f.status().unresolved).toHaveLength(1);
   });
 });
 
