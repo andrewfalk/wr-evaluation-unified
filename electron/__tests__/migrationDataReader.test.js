@@ -223,6 +223,20 @@ describe('암호화(정본 전환 committed · done)', () => {
     expect(read()).toMatchObject(blockedWith('store_unresolved'));
   });
 
+  it('미해결은 포인터가 가리키는 세대 것만 본다 — 다른 세대 것이면 막지 않고, 이 세대 것이면 막는다(P3-27b)', async () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1 });
+    await prepareStandalone();
+    const metaPath = path.join(dataDir, 'store-meta.json');
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    const other = { kind: 'saved', id: 'elsewhere', reason: 'enc_unreadable' };
+    fs.writeFileSync(metaPath, JSON.stringify({ ...meta, unresolved: [other], unresolvedGen: 7 }));
+    expect(read()).toMatchObject({ storeFormat: 'encrypted' });
+    fs.writeFileSync(metaPath, JSON.stringify({ ...meta, unresolved: [other], unresolvedGen: 1 }));
+    expect(read()).toMatchObject({ ...blockedWith('store_unresolved'), items: [{ kind: 'saved', id: 'elsewhere' }] });
+    fs.writeFileSync(metaPath, JSON.stringify({ ...meta, unresolved: [], unresolvedGen: 7, unresolvedStash: { 'gen-1': [other] } }));
+    expect(read()).toMatchObject(blockedWith('store_unresolved'));
+  });
+
   it('독립형이 저장소를 쥐고 있음(살아 있는 다른 프로세스의 잠금) → store_locked(store_busy) · 끝난 프로세스의 잠금은 읽는다', async () => {
     writeLegacyFixture(dataDir, { patients: 1, items: 1 });
     await prepareStandalone();

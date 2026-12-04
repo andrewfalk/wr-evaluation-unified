@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getFsBridge, getStoreBridge } from '../../platform/bridge';
 import type { StoreBridge, StoreStatus } from '../../platform/bridge';
-import { resyncSettingsAndReload } from '../services/standaloneSettingsResync';
+import { resyncSettings } from '../services/standaloneSettingsResync';
 
 export interface StandaloneStorage {
   /** 셸이 알려 준 지금 상태(아직 모르면 null) */
@@ -17,6 +17,13 @@ export interface StandaloneStorage {
   retry: () => Promise<void>;
   /** 푸는 동작(store-resolve — 셸이 확인 창을 띄우고, 되면 창을 다시 불러온다). 결과는 셸이 돌려준 값 그대로 */
   resolve: (request: Record<string, unknown>) => Promise<unknown>;
+  /** 세대 전환 뒤 설정 맞추기를 다시 한다(셸이 창을 다시 불러온다 — P3-27b). 셸에 그 통로가 없으면 아무것도 하지 않는다 */
+  resync: () => Promise<boolean>;
+}
+
+/** 세대 전환 뒤 쓰기가 아직 열리지 않았다(설정 맞추기가 남았거나, 맞췄지만 다시 불러오기를 셸이 아직 보지 못함) */
+export function standaloneSwitchPending(status: StoreStatus | null | undefined): boolean {
+  return !!status && status.mode === 'encrypted' && (!!status.pendingSettingsResync || status.writable?.gate === 'closed');
 }
 
 export function useStandaloneStorageStatus(): StandaloneStorage | null {
@@ -50,22 +57,21 @@ export function useStandaloneStorageStatus(): StandaloneStorage | null {
 
   const resolve = useCallback(async (request: Record<string, unknown>) => (bridge ? bridge.resolve(request) : null), [bridge]);
 
-  // 세대 전환 뒤(가져오기 · 되돌리기 · 세대 고르기 — P3-27b): 셸의 설정으로 localStorage 사본을 맞추고 알린 뒤 다시 불러온다. 한 번만
-  // 시도한다(실패하면 쓰기는 닫힌 채 — 다음 시작이 다시 한다)
+  // 세대 전환 뒤(가져오기 · 되돌리기 · 세대 고르기 — P3-27b): 셸의 설정으로 localStorage 사본을 맞추고 알린다(셸이 창을 다시 불러오고
+  // 그 끝을 보고 쓰기를 연다). 맞춘 뒤 다시 불러오기가 끊겨 쓰기만 닫힌 채 남은 문서에서도 같은 길로 다시 한다. 문서마다 한 번만 저절로
+  // (실패하면 화면의 [다시 불러오기] · 다음 시작)
+  const resync = useCallback(async () => {
+    const fsBridge = getFsBridge();
+    if (!bridge?.settingsResynced || !fsBridge) return false;
+    const notify = bridge.settingsResynced;
+    return resyncSettings({ loadShellSettings: () => fsBridge.fsLoadSettings(), notifyResynced: () => notify() });
+  }, [bridge]);
   const resyncStartedRef = useRef(false);
   useEffect(() => {
-    if (!bridge?.settingsResynced || resyncStartedRef.current) return;
-    if (status?.mode !== 'encrypted' || !status.pendingSettingsResync) return;
-    const fsBridge = getFsBridge();
-    if (!fsBridge) return;
+    if (resyncStartedRef.current || !standaloneSwitchPending(status)) return;
     resyncStartedRef.current = true;
-    const notify = bridge.settingsResynced;
-    resyncSettingsAndReload({
-      loadShellSettings: () => fsBridge.fsLoadSettings(),
-      notifyResynced: () => notify(),
-      reload: () => window.location.reload(),
-    }).catch((err) => console.warn('[store] settings resync failed:', err));
-  }, [bridge, status]);
+    resync().catch((err) => console.warn('[store] settings resync failed:', err));
+  }, [status, resync]);
 
-  return useMemo(() => (bridge ? { status, ready, retry, resolve } : null), [bridge, status, ready, retry, resolve]);
+  return useMemo(() => (bridge ? { status, ready, retry, resolve, resync } : null), [bridge, status, ready, retry, resolve, resync]);
 }

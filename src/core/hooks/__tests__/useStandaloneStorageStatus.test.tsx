@@ -64,7 +64,7 @@ describe('useStandaloneStorageStatus', () => {
 
   it('세대가 바뀌어 설정 맞추기가 남았으면 한 번만: 셸의 설정을 읽고 → 알린다(P3-27b) · 남지 않았으면 하지 않는다', async () => {
     const fsLoadSettings = vi.fn(() => Promise.resolve({ theme: 'restored' }));
-    const storeSettingsResynced = vi.fn(() => Promise.resolve({ ok: false, reason: 'locked' })); // 거부 — 다시 불러오지 않는다
+    const storeSettingsResynced = vi.fn(() => Promise.resolve({ ok: false, reason: 'locked' })); // 거부
     const stub = makeBridgeStub('standalone', { surface: 'current', overrides: {
       storeGetStatus: () => Promise.resolve(status('encrypted', { pendingSettingsResync: true })), fsLoadSettings, storeSettingsResynced,
     } });
@@ -86,6 +86,16 @@ describe('useStandaloneStorageStatus', () => {
     const other = renderHook(() => useStandaloneStorageStatus());
     await waitFor(() => expect(other.result.current?.status?.mode).toBe('encrypted'));
     expect(quietNotify).not.toHaveBeenCalled();
+  });
+
+  it('맞춘 뒤 다시 불러오기가 끊겨 쓰기만 닫힌 채 남은 문서에서도 한 번 다시 한다(셸이 다시 불러온다)', async () => {
+    const storeSettingsResynced = vi.fn(() => Promise.resolve({ ok: true }));
+    win.electron = makeBridgeStub('standalone', { surface: 'current', overrides: {
+      storeGetStatus: () => Promise.resolve(status('encrypted', { pendingSettingsResync: false, writable: { gate: 'closed', reloadPending: false } })),
+      fsLoadSettings: () => Promise.resolve({}), storeSettingsResynced,
+    } });
+    renderHook(() => useStandaloneStorageStatus());
+    await waitFor(() => expect(storeSettingsResynced).toHaveBeenCalledOnce());
   });
 
   it('다시 시도는 다시 검사(store-rescan)한 결과로 바꾼다', async () => {

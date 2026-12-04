@@ -230,14 +230,17 @@ function registerStoreIpc(ipc) {
   ipc.handle('store-migration-snapshot', async () => withStore((s) => s.migrationSnapshot()));
 
   // 이름 붙여 저장(5절) — 새 항목 → 되읽기 → 전체 환자 → 옛 id·자동저장을 지연 삭제함으로("새 id로 바뀜" 기록)
-  // 세대 전환 뒤 화면이 복원된 설정으로 localStorage 사본을 맞췄다(8절 2단계) — 이어서 화면이 다시 불러오면 셸이 쓰기를 연다
+  // 세대 전환 뒤 화면이 복원된 설정으로 localStorage 사본을 맞췄다(8절 2단계). 관찰을 켠 뒤 **셸이 직접** 창을 다시 불러온다 — 알리기 전에
+  // 시작된 탐색(사용자의 새로고침 등)으로 인계가 끊겨 쓰기가 닫힌 채 남지 않게. 그 불러오기가 끝난 것을 보고 쓰기를 연다(storeRuntime)
   ipc.handle('store-settings-resynced', async () => {
     try {
       withStore(() => markSettingsResynced());
-      return { ok: true };
     } catch (err) {
       return { ok: false, reason: blockedReason(err) };
     }
+    const win = state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : null;
+    if (win) setImmediate(() => { if (!win.isDestroyed()) win.webContents.reload(); });
+    return { ok: true };
   });
   ipc.handle('store-save-named', async (_e, payload) => withStore((s) => { s.saveNamed(payload ?? {}); return { ok: true }; }));
 }

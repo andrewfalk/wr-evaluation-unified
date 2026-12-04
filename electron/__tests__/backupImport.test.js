@@ -11,7 +11,7 @@ const { loadMain } = require('../../scripts/lib/mainHarness.cjs');
 const { encodeBackup } = require('../main/backup/backupFormat.js');
 const { createAtomicFile } = require('../main/fs/atomicFile.js');
 const { createStoreState, defaultPointer, defaultMeta } = require('../main/fs/storeState.js');
-const { chooseGeneration, stashUnresolvedForSwitch } = require('../main/fs/storeFacade.js');
+const { chooseGeneration, scopeUnresolvedToGen } = require('../main/fs/storeFacade.js');
 
 const PW = 'backup-test-pw'; // 시험용
 const FAST = { logN: 14, r: 1, p: 1 };
@@ -30,11 +30,12 @@ function backupFile(dir, name, patients, settings = { theme: 'from-backup' }) {
 }
 
 async function standalone(o = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-backup-imp-'));
-  tempDirs.push(dir);
+  const dir = o.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'wr-backup-imp-'));
+  if (!o.dir) tempDirs.push(dir);
   const userDataDir = path.join(dir, 'userData');
   const files = path.join(dir, 'files');
   fs.mkdirSync(files, { recursive: true });
+  if (o.beforeLoad) o.beforeLoad(path.join(userDataDir, 'wr-eval-data'));
   const openDialogResults = typeof o.open === 'function' ? o.open(files) : (o.open ?? []);
   const raw = loadMain({ target: 'standalone', userDataDir, openDialogResults, dialogResponses: o.dialogResponses ?? [], encryptionAvailable: o.encryptionAvailable });
   await raw.ready();
@@ -75,8 +76,12 @@ describe('가져오기 준비 → 적용 → 설정 맞추기 → 다시 불러�
     // 맞추기 전에 끝난 다시 불러오기로는 열지 않는다
     h.reload();
     expect(await gate(h)).toEqual({ gate: 'closed', reloadPending: true });
+    const reloadsBefore = h.raw.log.filter((e) => e.type === 'webContents.reload').length;
     expect(await h.call('store-settings-resynced')).toEqual({ ok: true });
     expect((await h.call('store-status')).pendingSettingsResync).toBe(false);
+    await new Promise((r) => setImmediate(r));
+    // 관찰을 켠 뒤 셸이 직접 다시 불러온다(알리기 전에 시작된 탐색으로 인계가 끊기지 않게)
+    expect(h.raw.log.filter((e) => e.type === 'webContents.reload').length).toBe(reloadsBefore + 1);
     // 맞춘 뒤라도 새 탐색 없이 끝난 불러오기(알리기 전에 시작된 것)로는 열지 않는다
     h.wc().emit('did-finish-load');
     expect((await gate(h)).gate).toBe('closed');
@@ -175,29 +180,55 @@ describe('가져오기를 막는 경우(창을 띄우지 않거나 지금 데이
 });
 
 describe('미해결을 세대별로 나눈다(멈춤 ② 넘김)', () => {
-  it('세대를 바꿀 때 떠나는 세대의 미해결은 맡겨 두고, 들어가는 세대에 맡겨 둔 것을 꺼낸다 · 떠나는 세대를 모르면 나누지 않는다', () => {
-    const a = { kind: 'saved', id: 'a', reason: 'enc_unreadable' };
-    const b = { kind: 'saved', id: 'b', reason: 'orphan_tmp' };
-    const m = { unresolved: [a], unresolvedStash: { 'gen-2': [b] } };
-    expect(stashUnresolvedForSwitch(m, 1, 2)).toEqual({ unresolved: [b], unresolvedStash: { 'gen-1': [a] } });
-    expect(stashUnresolvedForSwitch({ unresolved: [] , unresolvedStash: { 'gen-1': [a] } }, 1, 2)).toEqual({ unresolved: [], unresolvedStash: {} });
-    expect(stashUnresolvedForSwitch({ unresolved: [a] }, null, 2)).toEqual({ unresolved: [a], unresolvedStash: {} });
-    expect(stashUnresolvedForSwitch({ unresolved: [a], unresolvedStash: 'bad' }, 2, 2)).toEqual({ unresolved: [a], unresolvedStash: {} });
+  const a = { kind: 'saved', id: 'a', reason: 'enc_unreadable' };
+  const b = { kind: 'saved', id: 'b', reason: 'orphan_tmp' };
+
+  it('포인터가 가리키는 세대 기준: 주인이 다르면 맡기고 그 세대 것을 꺼낸다 · 같으면 그대로 · 주인을 모르면 지금 목록을 그 세대 것으로', () => {
+    const m = { unresolved: [a], unresolvedGen: 1, unresolvedStash: { 'gen-2': [b] } };
+    expect(scopeUnresolvedToGen(m, 2)).toEqual({ unresolved: [b], unresolvedGen: 2, unresolvedStash: { 'gen-1': [a] } });
+    expect(scopeUnresolvedToGen(m, 1)).toBe(m);
+    expect(scopeUnresolvedToGen({ unresolved: [], unresolvedGen: 1, unresolvedStash: { 'gen-1': [a] } }, 2)).toEqual({ unresolved: [], unresolvedGen: 2, unresolvedStash: {} });
+    expect(scopeUnresolvedToGen({ unresolved: [a] }, 2)).toEqual({ unresolved: [a], unresolvedGen: 2 });
+    expect(scopeUnresolvedToGen({ unresolved: [a], unresolvedGen: 1, unresolvedStash: 'bad' }, 2)).toEqual({ unresolved: [], unresolvedGen: 2, unresolvedStash: { 'gen-1': [a] } });
   });
 
-  it('잠긴 저장소에서 세대를 고르면 고르지 않은 세대의 미해결은 고른 세대에서 보이지 않는다', () => {
+  it('세대 고르기는 미해결 목록을 먼저 바꾸지 않는다 — 포인터 쓰기가 실패해도 목록을 잃지 않고, 다시 골라 연 뒤에야 나뉜다', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-stash-'));
     tempDirs.push(dir);
     const atomic = createAtomicFile({ fs });
     const state = createStoreState({ atomic, dataDir: dir });
     for (const n of [1, 2]) { fs.mkdirSync(state.paths.genDir(n), { recursive: true }); state.writeActive(n, 1); }
     state.writePointer(defaultPointer({ mode: 'encrypted', phase: 'done', everEncrypted: true, gen: 1 }));
-    const gen1Item = { kind: 'saved', id: 'only-in-gen1', reason: 'enc_unreadable' };
-    state.writeMeta({ ...defaultMeta(), unresolved: [gen1Item] });
-    chooseGeneration({ state, gen: 2, now: () => 1000, uptimeMs: () => 1, hrMs: () => 1 });
-    const meta = state.readMeta().meta;
-    expect(meta.unresolved).toEqual([]);
-    expect(meta.unresolvedStash).toEqual({ 'gen-1': [gen1Item] });
-    expect(state.readPointer().pointer).toMatchObject({ gen: 2, prevGen: 1, pendingSettingsResync: true });
+    state.writeMeta({ ...defaultMeta(), unresolved: [a], unresolvedGen: 1 });
+    const failing = { ...state, writePointer: () => { throw Object.assign(new Error('disk'), { code: 'EIO' }); } };
+    expect(() => chooseGeneration({ state: failing, gen: 2, now: () => 1000, uptimeMs: () => 1, hrMs: () => 1 })).toThrow('disk');
+    const m1 = state.readMeta().meta;
+    expect(state.readPointer().pointer.gen).toBe(1);
+    expect(scopeUnresolvedToGen(m1, 1).unresolved).toEqual([a]); // 다음 열기 — 포인터가 그대로이니 목록도 그대로
+    chooseGeneration({ state, gen: 2, now: () => 2000, uptimeMs: () => 1, hrMs: () => 1 }); // 다시 고름(같은 선택)
+    const m2 = state.readMeta().meta;
+    expect(m2.unresolved).toEqual([a]); // 고르기 자체는 목록을 바꾸지 않는다
+    expect(scopeUnresolvedToGen(m2, state.readPointer().pointer.gen)).toMatchObject({ unresolved: [], unresolvedGen: 2, unresolvedStash: { 'gen-1': [a] } });
+  });
+
+  it('열 때 포인터 기준으로 나누고(다른 세대의 항목은 보이지 않음), 되돌리면 그 세대의 것이 다시 보인다', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wr-stash-run-'));
+    tempDirs.push(dir);
+    const h = await standalone({ dir, open: (files) => [opened(backupFile(files, 'a.wrbackup', [patient('b-1')]))] });
+    await h.call('backup-import-apply', [{ gen: (await h.call('backup-import-prepare', [{ password: PW }])).gen }]);
+    await h.call('store-settings-resynced');
+    h.reload();
+    const ghost = { kind: 'saved', id: 'ghost-1', reason: 'orphan_tmp', detail: 'saved/ghost-1.enc.1-2-3.tmp' };
+    await new Promise((r) => setTimeout(r, 50)); // 앞 하네스의 주기 작업(창 직후 1회)이 끝난 뒤에 다시 연다 — 한 프로세스에 둘이 도는 것은 시험에서만이다
+    // 다시 켠다 — 그 사이 디스크의 메타에는 세대 1의 미해결이 남아 있었다(주인 1)
+    const h2 = await standalone({ dir, beforeLoad: (dataDir) => {
+      const metaPath = path.join(dataDir, 'store-meta.json');
+      const m = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      fs.writeFileSync(metaPath, JSON.stringify({ ...m, unresolved: [ghost], unresolvedGen: 1 }));
+    } });
+    expect((await h2.call('store-status')).unresolved).toEqual([]);
+    expect(JSON.parse(fs.readFileSync(path.join(h2.dataDir, 'store-meta.json'), 'utf8')).unresolvedStash).toEqual({ 'gen-1': [ghost] });
+    expect(await h2.call('backup-revert', [{}])).toEqual({ ok: true });
+    expect((await h2.call('store-status')).unresolved.map((u) => u.id)).toEqual(['ghost-1']);
   });
 });

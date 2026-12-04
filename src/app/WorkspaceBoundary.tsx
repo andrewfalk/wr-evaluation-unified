@@ -17,7 +17,7 @@ import { useAppSettings } from '../core/hooks/useAppSettings';
 import type { SessionLike } from '../platform/dataMode';
 import { useStaleLocalDataReload } from './useStaleLocalDataReload';
 import { StaleLocalDataNotice } from './StaleLocalDataNotice';
-import { useStandaloneStorageStatus } from '../core/hooks/useStandaloneStorageStatus';
+import { standaloneSwitchPending, useStandaloneStorageStatus } from '../core/hooks/useStandaloneStorageStatus';
 import { StandaloneStorageContext } from './StandaloneStorageContext';
 import { StandaloneLockScreen } from './StandaloneLockScreen';
 
@@ -66,9 +66,15 @@ export function WorkspaceBoundary({ App }: { App: ComponentType<WorkspaceAppProp
   if (storage?.status?.mode === 'locked') {
     return <StandaloneLockScreen status={storage.status} onRetry={storage.retry} onResolve={storage.resolve} />;
   }
-  // 세대가 바뀐 뒤 설정을 맞추고 다시 불러오기 전에는 작업 화면을 띄우지 않는다(옛 세대의 화면 상태로 쓰지 않게 — P3-27b)
-  if (storage?.status?.mode === 'encrypted' && storage.status.pendingSettingsResync) {
-    return <div role="status">저장소를 바꾼 뒤 설정을 맞추는 중입니다…</div>;
+  // 세대가 바뀐 뒤 설정을 맞추고 셸이 다시 불러온 것을 보기 전(쓰기가 닫힘)에는 작업 화면을 띄우지 않는다(옛 세대의 화면 상태로 쓰지
+  // 않게 — P3-27b). 끊겼으면 [다시 불러오기]로 같은 길을 다시 한다
+  if (storage && standaloneSwitchPending(storage.status)) {
+    return (
+      <div role="status">
+        저장소를 바꾼 뒤 설정을 맞추는 중입니다…{' '}
+        <button type="button" className="btn" onClick={() => { void storage.resync(); }}>다시 불러오기</button>
+      </div>
+    );
   }
   return (
     <StandaloneStorageContext.Provider value={storage}>
