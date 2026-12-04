@@ -329,8 +329,9 @@ async function discardPreviousNow(deps) {
   if (!st.ok) return st;
   if (st.status.mode === 'locked') return { ok: false, reason: 'locked' };
   if (!st.status.previous) return { ok: false, reason: 'no_previous' };
+  const expected = st.status.previous.gen; // 확인 창에 보인 그 세대(창을 기다리는 사이 바뀌면 저장소가 거부한다)
   if (!(await deps.confirmDiscard({ at: st.status.previous.at ?? null }))) return { ok: false, reason: 'user_canceled' };
-  const r = guarded(() => ({ ok: true, gen: getStoreFacade().gens.discardPrevious() }));
+  const r = guarded(() => ({ ok: true, gen: getStoreFacade().gens.discardPrevious(expected) }));
   notifyStatusIfChanged(deps.getMainWindow ?? (() => null));
   return r;
 }

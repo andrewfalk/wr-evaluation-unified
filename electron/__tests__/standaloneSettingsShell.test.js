@@ -67,8 +67,28 @@ describe('backup-previous-discard — 직전 상태 바로 지우기', () => {
     expect(await h.call('backup-previous-discard')).toEqual({ ok: false, reason: 'no_previous' });
     // 저장소가 직접도 막는다(셸 채널의 앞선 확인과 별개로)
     const facade = require('../main/fs/storeRuntime.js').getStoreFacade();
-    expect(() => facade.gens.discardPrevious()).toThrow(expect.objectContaining({ blockCode: 'no_previous' }));
+    expect(() => facade.gens.discardPrevious(1)).toThrow(expect.objectContaining({ blockCode: 'no_previous' }));
     expect(fs.existsSync(path.join(h.dataDir, 'secure', 'gen-2'))).toBe(true);
+  });
+
+  it('확인 창을 기다리는 사이 되돌리기로 직전 자리가 바뀌면 지우지 않는다(확인한 그 세대만)', async () => {
+    const h = await withPrevious();
+    const { discardPreviousNow } = require('../main/ipc/backup.js');
+    const runtime = require('../main/fs/storeRuntime.js');
+    const result = await discardPreviousNow({
+      // 확인 창이 떠 있는 사이(직전 = 1을 보임) 되돌리기와 다시 불러오기가 끝난다: 지금 1 · 직전 2
+      confirmDiscard: async ({ at }) => {
+        expect(at).toBeTruthy();
+        const f2 = runtime.getStoreFacade();
+        f2.gens.revert();
+        f2.gens.settingsResynced();
+        f2.gens.confirmReloaded();
+        return true;
+      },
+    });
+    expect(result).toEqual({ ok: false, reason: 'previous_changed' });
+    for (const n of [1, 2]) expect(fs.existsSync(path.join(h.dataDir, 'secure', `gen-${n}`))).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(h.dataDir, 'store-pointer.json'), 'utf8'))).toMatchObject({ gen: 1, prevGen: 2 });
   });
 
   it('지금 세대가 온전하지 않으면 지우지 않는다(직전 상태가 유일한 복구본일 수 있다)', async () => {

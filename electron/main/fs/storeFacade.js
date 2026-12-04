@@ -1135,10 +1135,12 @@ function createStoreFacade(opts) {
      * 통과 — 8절 "직전 세대의 정리"). 재부팅 확인 전이어도 사용자가 확인했으므로 지운다. 순서: 포인터에서 내려놓기(retired로) → 폴더 지우기 →
      * retired에서 빼기. 중간에 끊기면 내려놓은 채 남아 다음 시작의 정리(cleanupRetired)가 같은 확인 뒤 지운다.
      */
-    discardPrevious() {
+    discardPrevious(expectedGen) {
       requireEncryptedOpen();
       if (gate !== 'open' || reloadPending) throw blocked('write_gate');
       if (pointer.prevGen === null) throw blocked('no_previous');
+      // 사용자가 확인한 그 세대만 — 확인 창을 기다리는 사이 되돌리기 등으로 직전 자리가 바뀌었으면 지우지 않는다
+      if (!Number.isInteger(expectedGen) || pointer.prevGen !== expectedGen) throw blocked('previous_changed');
       if (!currentIntact()) throw blocked('current_not_intact');
       const n = pointer.prevGen;
       persistPointer({ ...pointer, prevGen: null, prevGenAt: null, retired: [...pointer.retired.filter((x) => x !== n), n] });
