@@ -380,7 +380,6 @@ describe('거부', () => {
     expect(() => f.resolveUnresolved(req(u, 'import_as_copy'))).toThrow('STORE_BLOCKED:not_allowed');
     // 원천이 그사이 사라졌다
     fs.renameSync(path.join(dataDir, 'patients', 'p-new.json'), path.join(tmp, 'moved.json'));
-    expect(() => f.resolveUnresolved(req(u, 'discard'))).toThrow('STORE_BLOCKED:source_missing');
     expect(() => f.resolveUnresolved(req(u, 'import'))).toThrow('STORE_BLOCKED:source_missing');
     expect(f.status().unresolved).toHaveLength(1);
     // 쓰기 관문이 닫혀 있으면(세대 전환 뒤 설정 맞추기 전) 하지 않는다
@@ -392,5 +391,83 @@ describe('거부', () => {
     fs.writeFileSync(path.join(dataDir, 'store-pointer.json'), '{ broken');
     const locked = boot(env, { startId: 'run-L' });
     expect(() => locked.resolveUnresolved(req(u, 'discard'))).toThrow('STORE_BLOCKED:locked');
+  });
+});
+
+describe('멈춤 ② 확인(T1 ~ T3)', () => {
+  it('T1 목록 버리기: 새 목록을 쓰다 실패해도 목록이 없는 순간이 없다(옛 목록은 그 자리에, 미해결 그대로)', () => {
+    writeLegacyFixture(dataDir, { patients: 2, items: 0 });
+    let failIndex = false;
+    const target = path.join(dataDir, 'secure', 'gen-1', 'index.enc');
+    const ffs = { ...fs, renameSync: (a, b) => { if (failIndex && path.resolve(String(b)) === path.resolve(target)) throw Object.assign(new Error('io'), { code: 'EIO' }); return fs.renameSync(a, b); } };
+    const env = makeStoreEnv({ dataDir, fs: ffs, clock: { now: () => clk.t, uptimeMs: () => clk.up } });
+    const f = boot(env);
+    fs.writeFileSync(env.openGen(1).pathOf('index'), '{ not an envelope');
+    f.loadAllPatients();
+    const u = only(f, (x) => x.kind === 'index');
+    failIndex = true;
+    expect(() => f.resolveUnresolved(req(u, 'discard'))).toThrow();
+    failIndex = false;
+    expect(fs.existsSync(env.openGen(1).pathOf('index'))).toBe(true); // 목록이 "없음"이 되지 않는다
+    expect(f.status().unresolved).toEqual([expect.objectContaining({ kind: 'index' })]);
+  });
+
+  it('T1 목록을 다시 만들 때 읽히지 않는 환자 파일은 조용히 빼지 않고 미해결로 올린다', () => {
+    const { env, f } = migrated();
+    fs.writeFileSync(env.openGen(1).pathOf('patients', 'p-2'), '{ not an envelope');
+    fs.writeFileSync(env.openGen(1).pathOf('index'), '{ not an envelope');
+    f.loadAllPatients();
+    f.resolveUnresolved(req(only(f, (x) => x.kind === 'index'), 'discard'));
+    expect(f.status().unresolved).toEqual([expect.objectContaining({ kind: 'patients', id: 'p-2', reason: 'enc_unreadable' })]);
+  });
+
+  it('T2 원천이 사라진 미해결은 확인하고 버리기가 내려 준다(들이기 · 복구본은 그대로 거부)', () => {
+    const { f } = migrated();
+    fs.writeFileSync(path.join(dataDir, 'saved', 'item-z.json'), JSON.stringify(item('item-z')));
+    f.integrityCheck();
+    const u = only(f, (x) => x.id === 'item-z');
+    fs.rmSync(path.join(dataDir, 'saved', 'item-z.json'));
+    expect(() => f.resolveUnresolved(req(u, 'import'))).toThrow('STORE_BLOCKED:source_missing');
+    expect(f.resolveUnresolved(req(u, 'discard'))).toMatchObject({ ok: true, action: 'discard', movedTo: null });
+    expect(f.status().unresolved).toEqual([]);
+  });
+
+  it('T2 환자 폴더의 이름 규칙 밖 파일도 버릴 수 있다', () => {
+    const { f } = migrated();
+    fs.writeFileSync(path.join(dataDir, 'patients', 'bad name.json'), '{}');
+    f._addUnresolved([{ kind: 'patients', id: null, reason: 'bad_name', detail: 'bad name.json' }]);
+    const u = only(f, (x) => x.reason === 'bad_name');
+    expect(u.actions).toEqual(['discard']);
+    const r = f.resolveUnresolved(req(u, 'discard'));
+    expect(r.movedTo).toMatch(/patients[\\/]bad name\.json$/);
+    expect(fs.existsSync(path.join(dataDir, 'patients', 'bad name.json'))).toBe(false);
+    expect(f.status().unresolved).toEqual([]);
+  });
+
+  it('T3 읽지 못함은 버리기 직전에 다시 읽어, 지금 읽히면 버리지 않고 미해결만 내린다', () => {
+    const { env, f } = migrated();
+    const file = env.openGen(1).pathOf('saved', 'item-1');
+    const good = fs.readFileSync(file);
+    fs.writeFileSync(file, '{ not an envelope');
+    f.loadItems();
+    const u = only(f, (x) => x.reason === 'enc_unreadable');
+    fs.writeFileSync(file, good);
+    const r = f.resolveUnresolved(req(u, 'discard'));
+    expect(r).toMatchObject({ ok: true, movedTo: null });
+    expect(fs.existsSync(file)).toBe(true);
+    expect(f.loadItems().map((i) => i.id)).toEqual(['item-1']);
+    expect(f.status().unresolved).toEqual([]);
+  });
+
+  it('T3 목록이 가리키는데 없던 환자 파일이 지금 있으면 목록 행을 지우지 않는다', () => {
+    const { env, f } = migrated();
+    const file = env.openGen(1).pathOf('patients', 'p-2');
+    fs.renameSync(file, path.join(tmp, 'away.enc'));
+    f.loadAllPatients();
+    const u = only(f, (x) => x.reason === 'listed_missing');
+    fs.renameSync(path.join(tmp, 'away.enc'), file);
+    f.resolveUnresolved(req(u, 'discard'));
+    expect(f.loadAllPatients().map((p) => p.id)).toEqual(['p-1', 'p-2']);
+    expect(f.status().unresolved).toEqual([]);
   });
 });

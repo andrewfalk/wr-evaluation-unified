@@ -29,10 +29,10 @@ const app = { isPackaged: true, getPath: (n) => (n === 'userData' ? userData : p
 class Win { constructor() { this.closed = false; } loadURL() { return Promise.resolve(); } isDestroyed() { return this.closed; } close() { this.closed = true; } }
 let t = Date.UTC(2026, 11, 4, 9, 0, 0);
 const safeStorage = createFakeSafeStorage();
-const prepare = () => {
+const prepare = (o = {}) => {
   t += 60_000;
   return runtime.prepareStandaloneStore({
-    app, safeStorage, BrowserWindow: Win, bootClock: { uptimeMs: () => 10 * 3600_000, hrMs: () => 10 * 3600_000 },
+    ...o, app, safeStorage, BrowserWindow: Win, bootClock: { uptimeMs: () => 10 * 3600_000, hrMs: () => 10 * 3600_000 },
     now: () => t, sleep: async () => {}, pid: 4242, isPidAlive: () => false,
   });
 };
@@ -276,5 +276,90 @@ describe('열쇠 사본과 원래 열쇠로 되돌리기(P3-24d)', () => {
     setLocalState(KB);
     await prep();
     expect(runtime.storeStatus().lockActions).toEqual(['retry', 'detach']);
+  });
+});
+
+describe('멈춤 ② 확인(T4 — 떼어 두기)', () => {
+  /** 이전한 저장소의 포인터를 깨뜨려 잠근다(보관 원본 있음) */
+  async function lockedMigrated(o = {}) {
+    writeLegacyFixture(data, { patients: 1, items: 2 });
+    await prepare();
+    fs.writeFileSync(path.join(data, 'store-pointer.json'), '{ broken');
+    await prepare(o);
+  }
+  /** 떼어 둔 폴더로 옮기는 이름 바꾸기 하나를 실패시키는 fs */
+  const failingMove = (name) => {
+    const st = { on: true };
+    const ffs = { ...fs, renameSync: (a, b) => { if (st.on && String(b).includes('secure-locked-') && path.basename(String(b)) === name) throw Object.assign(new Error('io'), { code: 'EIO' }); return fs.renameSync(a, b); } };
+    return { ffs, st };
+  };
+
+  it('옮기는 순서: 포인터를 옮기다 끊겨도 보관 원본은 그대로 — 다시 떼어 두면 원본으로 다시 이전할 수 있다', async () => {
+    const { ffs, st } = failingMove('store-pointer.json');
+    await lockedMigrated({ fs: ffs });
+    await expect(runtime.detachNow({ remigrate: true })).rejects.toThrow();
+    st.on = false;
+    await prepare();
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockHasArchive: true });
+    expect((await runtime.detachNow({ remigrate: true })).ok).toBe(true);
+    expect(runtime.getStoreFacade().loadItems().map((i) => i.id).sort()).toEqual(['item-1', 'item-2']);
+  });
+
+  it('옮기는 순서: 메타를 옮기다 끊기면 포인터가 남아 잠긴다(옛 메타가 새 저장소로 이어지지 않는다)', async () => {
+    const { ffs, st } = failingMove('store-meta.json');
+    await lockedMigrated({ fs: ffs });
+    await expect(runtime.detachNow({ remigrate: false })).rejects.toThrow();
+    st.on = false;
+    await prepare();
+    expect(runtime.storeStatus().mode).toBe('locked');
+  });
+
+  it('보관 목록을 읽지 못하면 평문 입력을 옮기기 전에 거부한다', async () => {
+    await lockedMigrated();
+    fs.writeFileSync(path.join(data, 'saved', 'item-z.json'), JSON.stringify(item('item-z')));
+    fs.writeFileSync(path.join(data, 'plain-archive', 'manifest.json'), '{ broken');
+    expect(await runtime.detachNow({ remigrate: true })).toEqual({ ok: false, reason: 'archive_unreadable' });
+    expect(fs.existsSync(path.join(data, 'saved', 'item-z.json'))).toBe(true);
+    expect(fs.existsSync(path.join(data, 'secure'))).toBe(true);
+    expect(fs.readdirSync(data).filter((n) => n.startsWith('secure-locked-'))).toEqual([]);
+  });
+
+  it('되살릴 원본이 없으면(모두 지움) 원본으로 다시 시작을 제안하지 않는다', async () => {
+    writeLegacyFixture(data, { patients: 1, items: 1 });
+    await prepare();
+    const mp = path.join(data, 'plain-archive', 'manifest.json');
+    const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
+    for (const [k, e] of Object.entries(m.items)) { e.deletedAt = t; fs.rmSync(path.join(data, ...k.split('/')), { force: true }); }
+    fs.writeFileSync(mp, JSON.stringify(m));
+    fs.writeFileSync(path.join(data, 'store-pointer.json'), '{ broken');
+    await prepare();
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockHasArchive: false });
+  });
+
+  it('S5 · S6: 같은 옛 경로의 원본은 한 번만 되살리고(덮지 않음), 지운 · 바뀐 것으로 판명된 원본은 되살리지 않는다', async () => {
+    writeLegacyFixture(data, { patients: 1, items: 2 });
+    await prepare();
+    const mp = path.join(data, 'plain-archive', 'manifest.json');
+    const m = JSON.parse(fs.readFileSync(mp, 'utf8'));
+    const keys = Object.keys(m.items);
+    const k1 = keys.find((k) => k.endsWith('saved/item-1.json'));
+    const k2 = keys.find((k) => k.endsWith('saved/item-2.json'));
+    // 같은 옛 경로(saved/item-1.json)를 가리키는 다른 보관 파일 — 내용이 다르다
+    const dupKey = `plain-archive/run-dup/${k1.split('/').slice(2).join('/')}`;
+    fs.mkdirSync(path.dirname(path.join(data, ...dupKey.split('/'))), { recursive: true });
+    fs.writeFileSync(path.join(data, ...dupKey.split('/')), JSON.stringify(item('item-1')));
+    m.items[dupKey] = { ...m.items[k1], runId: 'run-dup' };
+    m.items[k2] = { ...m.items[k2], stray: true }; // 바뀐 것으로 판명
+    const kp = keys.find((k) => k.includes('patients/'));
+    m.items[kp] = { ...m.items[kp], deletedAt: t }; // 지움(파일은 남겨 둠)
+    fs.writeFileSync(mp, JSON.stringify(m));
+    fs.writeFileSync(path.join(data, 'store-pointer.json'), '{ broken');
+    await prepare();
+    const r = await runtime.detachNow({ remigrate: true });
+    expect(r.ok).toBe(true);
+    const items = runtime.getStoreFacade().loadItems();
+    expect(items.map((i) => i.id)).toEqual(['item-1']); // item-2(바뀐 것)는 되살리지 않음
+    expect(items[0].name).toBe('합성 저장 1'); // 먼저 되살린 원본 — 같은 경로의 다른 파일로 덮지 않음
+    expect(runtime.getStoreFacade().loadAllPatients()).toEqual([]); // 지운 환자 원본은 되살리지 않음
   });
 });

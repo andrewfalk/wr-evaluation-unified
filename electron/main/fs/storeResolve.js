@@ -8,7 +8,6 @@
 //   - 화면이 고른 항목은 지금 미해결 목록에서 다시 찾는다(창이 떠 있는 사이 바뀌었으면 하지 않는다)
 const path = require('path');
 const { validId } = require('./secureStore');
-const { TMP_PATTERN } = require('./atomicFile');
 const { itemKey } = require('./plainMigration');
 const { durabilityRecord } = require('./storeState');
 
@@ -87,6 +86,7 @@ const safeRel = (s) => typeof s === 'string' && s.split('/').every(plainName);
  *   mode: () => string, gate: () => string, backend: () => object, pointer: () => object|null, meta: () => object,
  *   persistMeta: (m: object) => void, persistPointer: (p: object) => object, writeValue: Function, loadIndexStrict: () => any[]|null,
  *   sk: (key: string) => string, pendingRoot: () => string, refreshSummary: () => void, blocked: (code: string) => Error,
+ *   addUnresolved: (entries: object[]) => void,
  *   plain?: object, archive?: object, state: object, atomic: object, fs: typeof import('fs'),
  *   now: () => number, uptimeMs: () => number, hrMs: () => number, randomHex: () => string,
  * }} ctx
@@ -135,11 +135,12 @@ function createResolver(ctx) {
         return tag(plainPath(u.kind, u.id));
       }
       case 'bad_name': {
-        if (u.kind !== 'saved' || !plainName(u.detail)) return { where: 'none' };
-        return tag(firstExisting([path.join(be.rootDir, 'saved', u.detail), path.join(state.paths.dataDir, 'saved', u.detail)]));
+        if (!DIR_KINDS.has(u.kind) || !plainName(u.detail)) return { where: 'none' };
+        return tag(firstExisting([path.join(be.rootDir, u.kind, u.detail), path.join(state.paths.dataDir, u.kind, u.detail)]));
       }
       case 'orphan_tmp': {
-        if (!safeRel(u.detail) || !TMP_PATTERN.test(path.basename(u.detail))) return { where: 'none' };
+        // 이름 규칙 밖 임시 파일(kind=store)도 — 백엔드 루트 · 데이터 폴더 아래의 상대 경로면(T2)
+        if (!safeRel(u.detail) || !path.basename(u.detail).endsWith('.tmp')) return { where: 'none' };
         const parts = u.detail.split('/');
         return tag(firstExisting([path.join(be.rootDir, ...parts), path.join(state.paths.dataDir, ...parts)]));
       }
@@ -209,11 +210,16 @@ function createResolver(ctx) {
     const l = be.list('patients');
     if (l.state !== 'ok') throw blocked('state_unreadable');
     const index = [];
+    const skipped = [];
     for (const id of l.ids) {
       const r = be.read('patients', id);
       if (r.state === 'ok' && isContainer(r.value) && r.value.id === id) index.push(indexMeta(r.value));
+      // 읽히지 않는 환자 파일은 조용히 빼지 않는다 — 미해결로 올린다(T1)
+      else if (r.state === 'unreadable') skipped.push({ kind: 'patients', id, reason: ctx.mode() === 'plain' ? 'source_unreadable' : 'enc_unreadable', detail: r.reason });
+      else if (r.state === 'ok') skipped.push({ kind: 'patients', id, reason: 'id_mismatch' });
     }
     ctx.writeValue('index', undefined, index);
+    if (skipped.length) ctx.addUnresolved(skipped);
   }
 
   function removeEntries(pred) {
@@ -338,7 +344,8 @@ function createResolver(ctx) {
       // 확인하고 버리기(5절): 지우지 않고 discarded\로 옮긴다
       if (legacy) { finishLegacy(); return { ok: true, action: 'discard', movedTo: null }; }
       if (u.reason === 'listed_missing') {
-        updateIndex((index) => index.filter((m) => m?.id !== u.id));
+        // 그 환자 파일이 지금 있으면 목록 행을 지우지 않는다(T3)
+        if (ctx.backend().read('patients', u.id).state === 'absent') updateIndex((index) => index.filter((m) => m?.id !== u.id));
         removeEntries((x) => sameEntry(x, u));
         return { ok: true, action: 'discard', movedTo: null };
       }
@@ -348,7 +355,30 @@ function createResolver(ctx) {
         return { ok: true, action: 'discard', movedTo: null };
       }
       const loc = locate(u);
-      if (loc.where === 'none') throw blocked('source_missing');
+      // 원천이 없거나 찾을 수 없으면 버릴 것이 없다 — 미해결만 내린다(T2 — 영구히 막히지 않게). 지금 정본의 항목이었다면 목록도 맞춘다
+      if (loc.where === 'none' || !exists(loc.abs)) {
+        if (loc.where === 'current') afterCurrentRemoved(u);
+        removeEntries((x) => sameEntry(x, u));
+        return { ok: true, action: 'discard', movedTo: null };
+      }
+      // 읽지 못함 계열은 버리기 직전에 다시 읽는다 — 지금 읽히면 버리지 않고 미해결만 내린다(T3)
+      if (u.reason === 'source_unreadable' || u.reason === 'enc_unreadable') {
+        let readable = false;
+        try { readSource(loc); readable = true; } catch { /* 여전히 읽지 못한다 */ }
+        if (readable) {
+          removeEntries((x) => sameEntry(x, u));
+          return { ok: true, action: 'discard', movedTo: null, readableNow: true };
+        }
+      }
+      if (loc.where === 'current' && u.kind === 'index') {
+        // 목록 자체: 옛 목록의 사본을 먼저 두고 새 목록을 그 자리에 쓴다 — 목록이 없는 순간이 없게(T1)
+        const dest = path.join(archiveDir, 'discarded', stamp(), relFromData(loc.abs));
+        atomic.ensureDir(path.dirname(dest));
+        fs.copyFileSync(loc.abs, dest, fs.constants.COPYFILE_EXCL);
+        rebuildIndex();
+        removeEntries((x) => sameEntry(x, u));
+        return { ok: true, action: 'discard', movedTo: relFromData(dest) };
+      }
       const dest = moveOut(loc, u.kind, 'discarded'); // 원천이 그사이 사라졌으면 source_missing
       if (loc.where === 'current') afterCurrentRemoved(u);
       removeEntries((x) => sameEntry(x, u));

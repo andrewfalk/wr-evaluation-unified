@@ -276,3 +276,18 @@ describe('저장소 잠금 넘겨받기(위험 16)', () => {
     expect(take({ ownsUserData: true, isPidAlive: () => false, now: () => Date.now() + 60_000 }).acquired).toBe(true);
   });
 });
+
+describe('멈춤 ② 확인(T7 — 바로 지우기와 쓰기 관문)', () => {
+  it('쓰기 관문이 닫혀 있으면 보관본 바로 지우기 · 평문 지연 삭제함 지우기를 하지 않는다', () => {
+    writeLegacyFixture(dataDir, { patients: 1, items: 1 });
+    const env = env0();
+    boot(env);
+    const p = JSON.parse(fs.readFileSync(path.join(dataDir, 'store-pointer.json'), 'utf8'));
+    fs.writeFileSync(path.join(dataDir, 'store-pointer.json'), JSON.stringify({ ...p, pendingSettingsResync: true }));
+    const f = boot(env, { startId: 'run-G' }).facade;
+    expect(f.gate).toBe('closed');
+    expect(() => f.archiveMaintenance({ archive: env.archive, manual: true })).toThrow('STORE_BLOCKED:write_gate');
+    expect(() => f.deletePlainPending([])).toThrow('STORE_BLOCKED:write_gate');
+    expect(f.archiveMaintenance({ archive: env.archive })).toMatchObject({ deleted: [] }); // 자동은 판정만(주기 작업은 관문에서 이미 멈춘다)
+  });
+});

@@ -49,9 +49,13 @@ function samePath(a, b) {
 }
 
 /** 개발 실행이 기본 userData를 쓰는가(원칙 8 — --user-data-dir로 그 경로를 줘도 같다). */
-function isDevRunOnDefaultUserData(app) {
+function isDevRunOnDefaultUserData(app, fs = fsReal) {
   if (app.isPackaged) return false;
-  return samePath(app.getPath('userData'), path.join(app.getPath('appData'), DEFAULT_USERDATA_DIRNAME));
+  const ud = app.getPath('userData');
+  const def = path.join(app.getPath('appData'), DEFAULT_USERDATA_DIRNAME);
+  if (samePath(ud, def)) return true;
+  // 같은 폴더의 다른 표기(짧은 이름 · 정션 · subst 등) — 둘 다 있으면 실제 경로로도 견준다(멈춤 ② T5 · 원칙 8). 경로만 본다(파일을 읽지 않는다)
+  try { return samePath(fs.realpathSync.native(ud), fs.realpathSync.native(def)); } catch { return false; }
 }
 
 /** 시작 id — 보관 폴더·기록 이름에 쓰므로 파일 이름에 쓸 수 있는 글자만(영숫자·-). */
@@ -179,7 +183,32 @@ function openGuideWindow(BrowserWindow, text) {
  * }} deps
  * @returns {Promise<{ action: string, closeGuide: () => void }>}
  */
+/**
+ * 준비 — 어디서 던지든 창은 뜨고 잠긴 저장소(prepare_failed)로 연다(멈춤 ② T6 · 3절).
+ * @param {Parameters<typeof prepareInner>[0]} deps
+ */
 async function prepareStandaloneStore(deps) {
+  try {
+    return await prepareInner(deps);
+  } catch (err) {
+    console.error('[store] prepare failed:', err?.code || err?.message || 'error');
+    lastDeps = deps;
+    const fs = deps.fs ?? fsReal;
+    const atomic = createAtomicFile({ fs });
+    // 데이터 폴더를 알지 못할 수 있다 — 잠긴 파사드는 상태 파일을 쓰지 않으므로 쓰지 않을 자리를 준다
+    const state = createStoreState({ atomic, dataDir: path.join(require('os').tmpdir(), 'wr-store-unavailable') });
+    current = {
+      startId: 'run-unprepared',
+      facade: createStoreFacade({ mode: 'locked', lockedReason: 'prepare_failed', pointer: null, meta: defaultMeta(), state, atomic, fs, now: () => Date.now(), uptimeMs: () => 0, hrMs: () => 0, startId: 'run-unprepared' }),
+      env: null,
+      lock: { actions: ['retry'], candidates: [], hasArchive: false, keyRestoreFailed: false },
+    };
+    lastSentStatus = null;
+    return { action: 'locked', closeGuide: () => {} };
+  }
+}
+
+async function prepareInner(deps) {
   lastDeps = deps;
   const { app, safeStorage, BrowserWindow } = deps;
   const fs = deps.fs ?? fsReal;
@@ -224,7 +253,7 @@ async function prepareStandaloneStore(deps) {
     return { action: 'locked', closeGuide };
   };
 
-  if (isDevRunOnDefaultUserData(app)) return locked('dev_default_userdata'); // 원칙 8 — 아무 파일도 읽지 않는다
+  if (isDevRunOnDefaultUserData(app, fs)) return locked('dev_default_userdata'); // 원칙 8 — 아무 파일도 읽지 않는다
 
   try {
     const encryptString = (text) => safeStorage.encryptString(text);
@@ -263,7 +292,13 @@ async function prepareStandaloneStore(deps) {
     }
     // 원래 열쇠로 되돌리기의 끝맺음(P3-24d): 열렸으면 성공, 여전히 key_changed면 남겨 둔 Local State로 되돌리고 다시 시작한다
     const st = r.facade.status();
-    const restore = finishKeyRestore(env, { userDataDir: env.userDataDir, mode: r.facade.mode, lockedReason: st.lockedReason, currentKey: localStateKeyValue(fs, env.userDataDir) });
+    // 끝맺음이 던져도 정상으로 열린 저장소를 잠그지 않는다 — 표식은 남아 다음 시작이 다시 본다(멈춤 ② T6)
+    let restore = 'left';
+    try {
+      restore = finishKeyRestore(env, { userDataDir: env.userDataDir, mode: r.facade.mode, lockedReason: st.lockedReason, currentKey: localStateKeyValue(fs, env.userDataDir) });
+    } catch (err) {
+      console.warn('[store] key restore follow-up:', err?.code || 'error');
+    }
     if (r.facade.mode === 'encrypted') {
       // 키 확인이 통과한 시작마다 Local State 열쇠 칸의 사본(3절 — 바뀌었을 때만)
       try { writeKeyBackupIfChanged({ state, atomic, key: localStateKeyValue(fs, env.userDataDir), now }); } catch (err) { console.warn('[store] key backup:', err?.code || 'error'); }

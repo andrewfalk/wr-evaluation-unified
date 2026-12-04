@@ -338,3 +338,38 @@ describe('저장소 잠금에 적는 실행 종류(P3-24c-1 검토)', () => {
     }
   });
 });
+
+describe('멈춤 ② 확인(T5 · T6)', () => {
+  it('T5 개발 실행 보호: 같은 기본 폴더를 정션으로 가리켜도 실제 경로로 견주어 막는다', async () => {
+    const appData = path.join(tmp, 'appData');
+    const real = path.join(appData, 'wr-evaluation-unified');
+    fs.mkdirSync(real, { recursive: true });
+    const link = path.join(tmp, 'alias-userdata');
+    fs.symlinkSync(real, link, 'junction');
+    const app = fakeApp({ userData: link, appData, isPackaged: false });
+    expect(runtime.isDevRunOnDefaultUserData(app)).toBe(true);
+    await runtime.prepareStandaloneStore({ app, ...fakeWindows(), ...deps() });
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'dev_default_userdata' });
+    expect(fs.readdirSync(real)).toEqual([]); // 아무것도 만들지 않았다
+  });
+
+  it('T6 준비 경로 어디서 던져도 창은 뜨고 잠김(prepare_failed)으로 연다', async () => {
+    const app = { isPackaged: true, getPath: () => { throw new Error('no path'); } };
+    const r = await runtime.prepareStandaloneStore({ app, ...fakeWindows(), ...deps() });
+    expect(r.action).toBe('locked');
+    expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'prepare_failed', lockActions: ['retry'] });
+    expect(() => runtime.getStoreFacade().loadItems()).toThrow('STORE_BLOCKED:locked');
+  });
+
+  it('T6 열쇠 되돌리기의 끝맺음이 던져도 정상으로 열린 저장소를 잠그지 않는다', async () => {
+    const app = fakeApp();
+    writeLocalState(app.getPath('userData'));
+    await runtime.prepareStandaloneStore({ app, ...fakeWindows(), ...deps() });
+    // 표식 자리가 폴더라 끝맺음이 지우지 못한다(던진다)
+    const pending = path.join(app.getPath('userData'), 'wr-eval-data', 'secure', 'keyrestore-pending.json');
+    fs.mkdirSync(path.join(pending, 'x'), { recursive: true });
+    runtime.resetStoreRuntimeForTests();
+    await runtime.prepareStandaloneStore({ app, ...fakeWindows(), ...deps() });
+    expect(runtime.storeStatus().mode).toBe('encrypted');
+  });
+});
