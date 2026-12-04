@@ -214,3 +214,51 @@ export function getAiKeyBridge(): AiKeyBridge | null {
     adoptLegacy: (local) => aiKeyAdoptLegacy(local) as Promise<AiKeyAdoptResult>,
   };
 }
+
+// ── 독립형 백업(REFACTORING_ROADMAP Phase 3 P3-27b · P3-28a, 구간 B 계획 8절) ─────────────────────────────────
+/** 셸이 돌려주는 거부 — 사유만(user_canceled는 사용자가 창을 닫은 것) */
+export interface BackupFail { ok: false; reason: string; detail?: string }
+export type BackupCounts = Partial<Record<'saved' | 'patients' | 'index' | 'autosave' | 'settings' | 'presets', number>>;
+export type BackupExportResult = { ok: true; fileName: string; at: number; recorded: boolean } | BackupFail;
+export type BackupPrepareResult = { ok: true; gen: number; fileName: string; counts: BackupCounts } | BackupFail;
+export type BackupOkResult = { ok: true } | BackupFail;
+export interface BackupPreparedGeneration { gen: number; fileName: string | null; preparedAt: number | null; counts: BackupCounts | null; thisRun: boolean }
+export interface BackupRecoveryItem { kind: string; id: string | null; state: string; recoverable: boolean; label?: string }
+export interface BackupRecoverySource { gen: number; items: BackupRecoveryItem[]; listErrors: number; badNames: number }
+export type BackupGenerationsResult = { ok: true; prepared: BackupPreparedGeneration[]; recovery: BackupRecoverySource[] } | BackupFail;
+export type BackupRecoverResult = { ok: true; added: string } | BackupFail;
+/** 화면의 localStorage에 남은 옛 AI 키 값(셸이 "키 정리가 끝났는가"를 판정한다 — 7절) */
+export type LocalAiKeys = Partial<Record<AiKeyProvider, string>>;
+
+export interface BackupBridge {
+  exportBackup(password: string): Promise<BackupExportResult>;
+  promptDismiss(): Promise<BackupOkResult>;
+  importPrepare(password: string, local: LocalAiKeys): Promise<BackupPrepareResult>;
+  importApply(gen: number, local: LocalAiKeys): Promise<BackupOkResult>;
+  importDiscard(gen: number): Promise<BackupOkResult>;
+  revert(local: LocalAiKeys): Promise<BackupOkResult>;
+  generations(): Promise<BackupGenerationsResult>;
+  generationDiscard(gen: number): Promise<BackupOkResult>;
+  recoverItem(gen: number, kind: string, id: string | null): Promise<BackupRecoverResult>;
+}
+
+/** 독립형 셸의 백업 채널. 아홉 키가 모두 있을 때만(웹·인트라넷·옛 셸이면 null — 화면은 백업 구역을 그리지 않는다). */
+export function getBackupBridge(): BackupBridge | null {
+  const b = getBridge();
+  if (!b) return null;
+  const { backupExport, backupPromptDismiss, backupImportPrepare, backupImportApply, backupImportDiscard, backupRevert, backupGenerations, backupGenerationDiscard, backupRecoverItem } = b;
+  if (!backupExport || !backupPromptDismiss || !backupImportPrepare || !backupImportApply || !backupImportDiscard || !backupRevert || !backupGenerations || !backupGenerationDiscard || !backupRecoverItem) {
+    return null;
+  }
+  return {
+    exportBackup: (password) => backupExport({ password }) as Promise<BackupExportResult>,
+    promptDismiss: () => backupPromptDismiss() as Promise<BackupOkResult>,
+    importPrepare: (password, local) => backupImportPrepare({ password, local }) as Promise<BackupPrepareResult>,
+    importApply: (gen, local) => backupImportApply({ gen, local }) as Promise<BackupOkResult>,
+    importDiscard: (gen) => backupImportDiscard({ gen }) as Promise<BackupOkResult>,
+    revert: (local) => backupRevert({ local }) as Promise<BackupOkResult>,
+    generations: () => backupGenerations() as Promise<BackupGenerationsResult>,
+    generationDiscard: (gen) => backupGenerationDiscard({ gen }) as Promise<BackupOkResult>,
+    recoverItem: (gen, kind, id) => backupRecoverItem({ gen, kind, id }) as Promise<BackupRecoverResult>,
+  };
+}

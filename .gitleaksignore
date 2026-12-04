@@ -38,3 +38,5 @@ f6c643dfc58d8eb1c8600d91e178a2f0bf3db825:src/core/utils/__tests__/__goldens__/ca
 f6c643dfc58d8eb1c8600d91e178a2f0bf3db825:src/core/utils/__tests__/__goldens__/calc-wrist.json:generic-api-key:3256
 # Made-up Local State key (base64 of a fixed test word) that the main-process test harness writes into a temporary profile (P3-24b).
 e767d488dff4d25fd7055bc501f9cdf773ce1653:scripts/lib/mainHarness.cjs:generic-api-key:96
+# Made-up backup password in a test (P3-28a) — replaced in the next commit; the PR branch keeps this commit.
+917b8c2e9dc2a2f7833d81a5b8e3b56a80b6cafa:src/app/__tests__/backupFlows.test.ts:generic-api-key:33
