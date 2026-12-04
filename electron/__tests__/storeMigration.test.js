@@ -205,6 +205,46 @@ describe('첫 실행 이전', () => {
     expect(legacyRels()).toEqual([]);
   });
 
+  it('다시 읽기의 되읽기가 한 번 실패해도 다음 시작에 다시 읽어 확정한다(새로 생긴 평문으로 굳지 않는다)', () => {
+    writeLegacyFixture(dataDir, { extra: (d) => fs.writeFileSync(path.join(d, 'saved', 'item-9.json'), '{ broken') });
+    boot(makeStoreEnv({ dataDir }));
+    fs.writeFileSync(path.join(dataDir, 'saved', 'item-9.json'), JSON.stringify({ id: 'item-9' }, null, 2)); // 고쳐짐
+    let reads = 0;
+    const ff = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, p) => op === 'readFileSync' && p === 'secure/gen-1/saved/item-9.enc' && (reads += 1) === 2, code: 'EIO' } });
+    const r1 = boot(makeStoreEnv({ dataDir, fs: ff.fs }), { startId: 'run-B' });
+    expect(reads).toBeGreaterThanOrEqual(2);
+    expect(r1.facade.status().unresolved.filter((u) => u.reason === 'stray_plain')).toEqual([]);
+    const r2 = boot(makeStoreEnv({ dataDir }), { startId: 'run-C' });
+    expect(r2.facade.status().unresolved).toEqual([]);
+    expect(legacyRels()).toEqual([]);
+  });
+
+  it('다시 읽기 때 암호화본을 한 번 읽지 못해도 다음 시작에 다시 본다(새로 생긴 평문으로 굳지 않는다)', () => {
+    writeLegacyFixture(dataDir, { extra: (d) => fs.writeFileSync(path.join(d, 'saved', 'item-9.json'), '{ broken') });
+    boot(makeStoreEnv({ dataDir }));
+    fs.writeFileSync(path.join(dataDir, 'saved', 'item-9.json'), JSON.stringify({ id: 'item-9' }, null, 2));
+    let reads = 0;
+    const ff = createFaultFs({ rootDir: dataDir, fault: { kind: 'failWhere', match: (op, p) => op === 'readFileSync' && p === 'secure/gen-1/saved/item-9.enc' && (reads += 1) === 1, code: 'EIO' } });
+    boot(makeStoreEnv({ dataDir, fs: ff.fs }), { startId: 'run-B' });
+    const r2 = boot(makeStoreEnv({ dataDir }), { startId: 'run-C' });
+    expect(r2.facade.status().unresolved).toEqual([]);
+    expect(legacyRels()).toEqual([]);
+  });
+
+  it('평문 모드에서 끊긴 쓰기의 임시 파일: 온전하고 최종 파일이 없으면 이전 전에 마저 하고, 최종 파일이 있으면 지우지 않고 미해결', () => {
+    writeLegacyFixture(dataDir, {
+      extra: (d) => {
+        fs.writeFileSync(path.join(d, 'saved', 'item-3.json.77-1-ab.tmp'), JSON.stringify({ id: 'item-3', name: '합성 3' }, null, 2));
+        fs.writeFileSync(path.join(d, 'saved', 'item-1.json.77-2-cd.tmp'), JSON.stringify({ id: 'item-1', newer: true }, null, 2));
+      },
+    });
+    const r = boot(makeStoreEnv({ dataDir }));
+    expect(r.facade.mode).toBe('encrypted');
+    expect(r.facade.loadItems().map((i) => i.id).sort()).toEqual(['item-1', 'item-2', 'item-3']);
+    expect(r.facade.status().unresolved).toEqual([expect.objectContaining({ kind: 'saved', id: 'item-1', reason: 'orphan_tmp' })]);
+    expect(fs.existsSync(path.join(dataDir, 'saved', 'item-1.json.77-2-cd.tmp'))).toBe(true);
+  });
+
   it('바뀐 원본을 보관 폴더로 옮긴 직후(목록을 쓰기 전) 끊겨도 다음 시작이 stray로 되살리고 미해결로 올린다', () => {
     writeLegacyFixture(dataDir);
     const env0 = makeStoreEnv({ dataDir });
@@ -320,6 +360,17 @@ describe('저장소 잠금(4절 0단계)', () => {
     fs.writeFileSync(lockPath, '200:live');
     expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: (p) => p === 200 }).acquired).toBe(false);
     expect(fs.readFileSync(lockPath, 'utf8')).toBe('200:live');
+  });
+
+  it('넘겨받기가 여러 번 끊겨 주인 없는 표식이 쌓여도 다음 시작은 넘겨받고, 넘겨받은 뒤 그 표식들을 치운다', () => {
+    const atomic = createAtomicFile();
+    const lockPath = path.join(dataDir, 'store.lock');
+    fs.writeFileSync(lockPath, '999:dead');
+    const hash = require('crypto').createHash('sha256').update('999:dead').digest('hex').slice(0, 16);
+    for (let g = 0; g < 5; g += 1) fs.writeFileSync(`${lockPath}.reclaim-${hash}-${g}`, String(300 + g)); // 모두 끝난 프로세스
+    expect(acquireStoreLock({ atomic, fs, lockPath, pid: 100, isPidAlive: () => false }).acquired).toBe(true);
+    expect(fs.readFileSync(lockPath, 'utf8').startsWith('100:')).toBe(true);
+    expect(fs.readdirSync(dataDir).filter((n) => n.includes('reclaim'))).toEqual([]);
   });
 
   it('읽지 못하는 잠금(잠금 자리가 폴더 · 읽기 오류)은 넘겨받지 않고 바쁨으로 본다', () => {

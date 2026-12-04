@@ -56,7 +56,17 @@ function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive,
   // 넘겨받기는 확인한 그 잠금(내용)마다 표식 파일 하나로 직렬화한다(wx — 하나만 만든다). 표식을 만든 프로세스만 잠금이 아직
   // 확인한 그대로인지 다시 보고 바꾼다. 표식을 만든 프로세스가 도중에 끝났으면(그 pid가 없음) 다음 세대 표식으로.
   const claimBase = `${lockPath}.reclaim-${require('crypto').createHash('sha256').update(content).digest('hex').slice(0, 16)}`;
-  for (let gen = 0; gen < 3; gen += 1) {
+  // 넘겨받은 뒤: 이 잠금 내용의 표식을 모두 치운다(끝난 넘겨받기의 표식이 쌓이지 않게 — 늦게 온 프로세스는 잠금 내용이 바뀐 것을 보고 물러난다)
+  const clearClaims = () => {
+    const dir = path.dirname(lockPath);
+    const prefix = `${path.basename(claimBase)}-`;
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { return; }
+    for (const n of names) if (n.startsWith(prefix)) { try { fs.unlinkSync(path.join(dir, n)); } catch { /* 이미 없음 */ } }
+  };
+  // 표식 자리는 차례로 본다 — 끝난 넘겨받기의 표식은 건너뛰고 첫 빈자리를 만든다(쌓여도 언젠가 빈자리가 있다). 상한은 이상한
+  // 파일 시스템에서 끝없이 돌지 않게 하는 방어다
+  for (let gen = 0; gen < 10_000; gen += 1) {
     const claim = `${claimBase}-${gen}`;
     let fd;
     try {
@@ -79,7 +89,7 @@ function acquireStoreLock({ atomic, fs, lockPath, pid = process.pid, isPidAlive,
     try {
       if (String(fs.readFileSync(lockPath, 'utf8')) !== content) return busy; // 그사이 다른 프로세스가 넘겨받았다
       atomic.writeAtomic(lockPath, token);
-      if (fs.readFileSync(lockPath, 'utf8') === token) return { acquired: true, release };
+      if (fs.readFileSync(lockPath, 'utf8') === token) { clearClaims(); return { acquired: true, release }; }
     } catch { /* 넘겨받지 못했다 */ } finally {
       try { fs.unlinkSync(claim); } catch { /* 이미 없음 */ }
     }
@@ -292,17 +302,21 @@ function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, 
   const otherUnresolvedKeys = new Set(meta.unresolved.filter((u) => u.reason !== 'source_unreadable').map((u) => itemKey(u.kind, u.id)));
 
   const strays = [];
+  const retry = []; // 다시 읽기를 이번에 끝내지 못한 항목 — 다음 시작에 다시 볼 수 있게 표식(source_unreadable)을 남긴다
+  const retryMark = (src) => retry.push({ kind: src.kind, id: src.id, reason: 'source_unreadable', detail: 'reread_pending' });
   for (const src of sources.items) {
     const key = itemKey(src.kind, src.id);
     if (otherUnresolvedKeys.has(key)) continue;
     const rereadable = unreadableItem.has(key) || (src.id === null && unreadableSingle.has(src.kind)) || (src.id !== null && unlistedKinds.has(src.kind));
     const existing = meta.verified[key] !== src.sha256 && rereadable && gen ? gen.read(src.kind, src.id ?? undefined) : null;
+    // 암호화본을 읽지 못했다(한 번의 입출력 오류일 수 있다) — 새로 생긴 평문으로 단정하지 않고 다음 시작에 다시 본다
+    if (existing && existing.state === 'unreadable') { retryMark(src); continue; }
     // 암호화본이 없으면 쓰고, 이미 원본과 글자가 같은 암호화본이 있으면(앞선 다시 읽기가 기록 전에 끊김) 그대로 확정한다
     if (existing && (existing.state === 'absent' || (existing.state === 'ok' && existing.text === src.text))) {
       if (existing.state === 'absent') {
         gen.writeText(src.kind, src.id ?? undefined, src.text);
         const back = gen.read(src.kind, src.id ?? undefined);
-        if (back.state !== 'ok' || back.text !== src.text) continue; // 다음 시작에 다시
+        if (back.state !== 'ok' || back.text !== src.text) { retryMark(src); continue; } // 다음 시작에 다시(같은 사본이면 그때 확정)
         meta.durability[`${scope}:${key}`] = durabilityRecord({ now: now(), uptimeMs: uptimeMs() });
       }
       meta.verified[key] = src.sha256;
@@ -334,7 +348,7 @@ function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, 
   meta.unresolved = meta.unresolved.filter((u) => u.reason !== 'source_unreadable');
   // 전환 뒤에는 대조된 환자 파일이 보관 폴더로 옮겨지는 것이 정상이다 — 옛 index가 가리켜도 "없음"이 아니다(암호화본에 있다)
   const current = sources.unresolved.filter((u) => !(u.reason === 'listed_missing' && meta.verified[itemKey(u.kind, u.id)]));
-  meta.unresolved = mergeUnresolved(meta.unresolved, [...strays, ...current]);
+  meta.unresolved = mergeUnresolved(meta.unresolved, [...strays, ...current, ...retry]);
   return { meta, archived, reread };
 }
 

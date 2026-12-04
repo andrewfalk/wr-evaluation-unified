@@ -954,11 +954,19 @@ function openStandaloneStore(ctx) {
       return { status: 'open', action, facade };
     };
 
+    /** 이번 실행은 평문(포인터를 새로 쓰지 않는다) — 평문 모드와 같이 남은 임시 파일을 복구하고 미해결로 올린다. */
+    const plainThisRun = (pointer0, meta0, detail) => {
+      const facade = createStoreFacade({ ...base, mode: 'plain', backend: plain, pointer: pointer0, meta: meta0 });
+      const unresolved = recoverBackendTemps(plain, 'source_unreadable');
+      if (unresolved.length) facade._addUnresolved(unresolved);
+      return { status: 'open', action: 'plain_this_run', ...(detail ? { detail } : {}), facade };
+    };
+
     if (ctx.forcePlainThisRun) {
       // 열쇠를 기다리다 상한을 넘겼다 — 이번 실행은 평문(암호화본을 만들지 않았다 · 해석 ①과 같은 길)
       const p = pointerRead.state === 'ok' ? pointerRead.pointer : null;
       if (p?.everEncrypted) return lockedFacade('crypto_unavailable', meta);
-      return { status: 'open', action: 'plain_this_run', facade: createStoreFacade({ ...base, mode: 'plain', backend: plain, pointer: p, meta }) };
+      return plainThisRun(p, meta);
     }
 
     const cryptoOk = !!ctx.cryptoRoundTrip();
@@ -971,16 +979,21 @@ function openStandaloneStore(ctx) {
     let pointer;
     let action = d.action;
     if (d.action === 'migrate') {
+      if (!ctx.localStateKeyOnDisk()) return { status: 'await_key' }; // 기다리는 동안에는 아무것도 쓰지 않는다
+      let keyCheckedNow = true; // 방금 본 결과를 이전의 첫 확인으로 쓴다(정본 전환 직전의 확인은 다시 디스크를 본다)
+      const keyOnDisk = () => { if (keyCheckedNow) { keyCheckedNow = false; return true; } return ctx.localStateKeyOnDisk(); };
+      // 평문 모드에서 끊긴 쓰기의 임시 파일을 먼저 다룬다(평문 모드의 시작과 같다 — 원칙 4): 온전하고 최종 파일이 없으면 마저 해서
+      // 이전 대상에 들고, 그 밖은 그 자리에 둔 채 미해결(orphan_tmp)로 이전 기록에 함께 남긴다
+      const plainUnresolved = recoverBackendTemps(plain, 'source_unreadable');
+      const meta1 = plainUnresolved.length ? { ...meta, unresolved: mergeUnresolved(meta.unresolved, plainUnresolved) } : meta;
       const r = migratePlainToEncrypted({
         atomic, fs, state, plain, openGen, archive, encryptString: ctx.encryptString, decryptString: ctx.decryptString,
-        localStateKeyOnDisk: ctx.localStateKeyOnDisk, pointer: d.pointer, meta, runId: startId, now, uptimeMs,
+        localStateKeyOnDisk: keyOnDisk, pointer: d.pointer, meta: meta1, runId: startId, now, uptimeMs,
         removeDir: (dir) => fs.rmSync(dir, { recursive: true, force: true }),
       });
       if (r.status === 'await_key') return { status: 'await_key' };
       if (r.status === 'locked') return lockedFacade(r.reason, meta);
-      if (r.status === 'plain_this_run') {
-        return { status: 'open', action: 'plain_this_run', detail: { error: r.error }, facade: createStoreFacade({ ...base, mode: 'plain', backend: plain, pointer: state.readPointer().pointer ?? null, meta: state.readMeta().meta }) };
-      }
+      if (r.status === 'plain_this_run') return plainThisRun(state.readPointer().pointer ?? null, state.readMeta().meta, { error: r.error });
       pointer = r.pointer;
       meta = r.meta;
     } else {
