@@ -82,6 +82,47 @@ describe('WorkspaceBoundary — 독립형 저장소 상태', () => {
   });
 });
 
+describe('WorkspaceBoundary — 검토 회귀(P3-24a)', () => {
+  it('연달아 저장한 설정이 차례로 거부되면 마지막으로 저장된 값으로 되돌린다(저장된 적 없는 중간 값으로 가지 않는다)', async () => {
+    const alerts: string[] = [];
+    win.electron = makeBridgeStub('standalone', {
+      surface: 'current',
+      overrides: {
+        storeGetStatus: () => Promise.resolve(status('encrypted')),
+        fsSaveSettings: () => Promise.reject(new Error('STORE_BLOCKED:locked')),
+        showAlert: (msg: string) => { alerts.push(msg); return Promise.resolve(); },
+      },
+    });
+    mount();
+    await screen.findByText(/작업 화면/);
+    const s0 = harness.props!.settings;
+    act(() => {
+      harness.props!.handleSaveSettings({ ...s0, fontSize: 'large' }); // S1
+      harness.props!.handleSaveSettings({ ...s0, fontSize: 'xlarge' }); // S2
+    });
+    await waitFor(() => expect(alerts).toHaveLength(2));
+    await waitFor(() => expect(harness.props!.settings.fontSize).toBe(s0.fontSize));
+  });
+
+  it('첫 상태를 받기 전에는 작업 화면을 띄우지 않는다 — 늦게 온 잠김이면 작업 화면이 한 번도 뜨지 않는다', async () => {
+    let answer: (v: unknown) => void = () => {};
+    win.electron = makeBridgeStub('standalone', { surface: 'current', overrides: { storeGetStatus: () => new Promise((r) => { answer = r; }) } });
+    harness.props = undefined;
+    mount();
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(screen.queryByText(/작업 화면/)).toBeNull();
+    await act(async () => { answer(status('locked', { lockedReason: 'store_busy' })); await Promise.resolve(); });
+    expect(await screen.findByText(lockReasonText('store_busy'))).toBeTruthy();
+    expect(harness.props).toBeUndefined(); // App이 마운트된 적이 없다
+  });
+
+  it('상태를 묻지 못하면 지금처럼 작업 화면을 연다', async () => {
+    win.electron = makeBridgeStub('standalone', { surface: 'current', overrides: { storeGetStatus: () => Promise.reject(new Error('EIO')) } });
+    mount();
+    expect(await screen.findByText(/작업 화면/)).toBeTruthy();
+  });
+});
+
 describe('머리글 아래 상시 띠의 문구', () => {
   it('평문 유지 PC · 미해결이 있을 때만 — 옛 방식·잠김·모름이면 없음', () => {
     expect(standaloneStorageNotices(null)).toEqual([]);

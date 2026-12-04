@@ -29,6 +29,10 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
   // 함께 곧바로 갱신한다 — 미뤄진 로컬 모드 전환(게이트 D)이 effect 전에 돌아도 최신 설정을 본다.
   const settingsRef = useRef(settings);
   useEffect(() => { settingsRef.current = settings; }, [settings]);
+  // 마지막으로 저장된 설정(읽어 온 값 또는 저장이 끝난 값) — 독립형 파일 저장이 실패하면 이 값으로 되돌린다. 연달아 저장한 것이
+  // 차례로 실패해도 저장된 적 없는 중간 값으로 가지 않게 한다. 저장 완료는 요청 순서(seq)가 더 늦은 것만 반영한다.
+  const savedSettingsRef = useRef(settings);
+  const saveSeqRef = useRef({ next: 0, lastSaved: -1 });
 
   // 테마/폰트 적용
   useEffect(() => {
@@ -72,6 +76,7 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
       if (authContextChanged(settingsRef.current, s)) invalidateAuthContext?.();
       skipNextSettingsUrlResetRef.current = true;
       settingsRef.current = s;
+      savedSettingsRef.current = s;
       setSettings(s);
     });
     return () => { cancelled = true; };
@@ -86,7 +91,13 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
     if (authContextChanged(previous, newSettings)) invalidateAuthContext?.();
     settingsRef.current = newSettings;
     setSettings(newSettings);
-    saveAppSettings(newSettings).catch((error) => {
+    const seq = saveSeqRef.current.next++;
+    saveAppSettings(newSettings).then(() => {
+      if (seq > saveSeqRef.current.lastSaved) {
+        saveSeqRef.current.lastSaved = seq;
+        savedSettingsRef.current = newSettings;
+      }
+    }, (error) => {
       if (isLocalDataStaleError(error)) {
         void showAlert(LOCAL_DATA_STALE_MESSAGE); // 다른 탭이 이 브라우저의 데이터를 삭제했다(게이트 D)
         return;
@@ -95,9 +106,10 @@ export function useAppSettings({ session, getSession, setSession, resetToLocalSe
       // 설정을 저장된 값으로 되돌리고 알린다(구간 B 계획 5절 · F21의 처리되지 않은 오류를 없앤다). 웹·인트라넷은 지금 그대로.
       if (!getFsBridge()) throw error;
       if (settingsRef.current === newSettings) {
-        if (authContextChanged(newSettings, previous)) invalidateAuthContext?.();
-        settingsRef.current = previous;
-        setSettings(previous);
+        const saved = savedSettingsRef.current;
+        if (authContextChanged(newSettings, saved)) invalidateAuthContext?.();
+        settingsRef.current = saved;
+        setSettings(saved);
       }
       const blocked = storeBlockedCode(error);
       void showAlert(blocked ? `설정을 이전 값으로 되돌렸습니다. ${storeBlockedMessage(blocked)}` : '설정을 저장하지 못해 이전 값으로 되돌렸습니다.');

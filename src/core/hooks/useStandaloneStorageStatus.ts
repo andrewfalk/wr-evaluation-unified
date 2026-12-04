@@ -10,6 +10,8 @@ import type { StoreBridge, StoreStatus } from '../../platform/bridge';
 export interface StandaloneStorage {
   /** 셸이 알려 준 지금 상태(아직 모르면 null) */
   status: StoreStatus | null;
+  /** 첫 상태를 받았거나 묻기가 실패했다(그 전에는 작업 화면을 띄우지 않는다 — 늦게 온 잠김보다 화면이 먼저 뜨지 않게) */
+  ready: boolean;
   /** 다시 검사(store-rescan)하고 그 결과로 바꾼다 */
   retry: () => Promise<void>;
 }
@@ -17,6 +19,7 @@ export interface StandaloneStorage {
 export function useStandaloneStorageStatus(): StandaloneStorage | null {
   const [bridge] = useState<StoreBridge | null>(() => getStoreBridge());
   const [status, setStatus] = useState<StoreStatus | null>(null);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     if (!bridge) return undefined;
@@ -24,11 +27,11 @@ export function useStandaloneStorageStatus(): StandaloneStorage | null {
     let pushed = false;
     const off = bridge.onStatusChanged((next) => {
       pushed = true;
-      if (alive) setStatus(next);
+      if (alive) { setStatus(next); setReady(true); }
     });
     bridge.getStatus().then(
-      (first) => { if (alive && !pushed) setStatus(first); },
-      () => { /* 상태를 묻지 못했다 — 모르는 채로 둔다(지금 동작 그대로) */ },
+      (first) => { if (alive) { if (!pushed) setStatus(first); setReady(true); } },
+      () => { if (alive) setReady(true); /* 상태를 묻지 못했다 — 모르는 채로 연다(지금 동작 그대로) */ },
     );
     return () => { alive = false; off(); };
   }, [bridge]);
@@ -38,5 +41,5 @@ export function useStandaloneStorageStatus(): StandaloneStorage | null {
     setStatus(await bridge.rescan());
   }, [bridge]);
 
-  return useMemo(() => (bridge ? { status, retry } : null), [bridge, status, retry]);
+  return useMemo(() => (bridge ? { status, ready, retry } : null), [bridge, status, ready, retry]);
 }

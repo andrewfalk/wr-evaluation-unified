@@ -62,6 +62,7 @@ export function WorkspaceBoundary({ App }: { App: ComponentType<WorkspaceAppProp
     workspaceEpoch: auth.workspaceEpoch,
   });
   const storage = useStandaloneStorageStatus();
+  if (storage && !storage.ready) return null; // 첫 상태를 받기 전에는 작업 화면을 띄우지 않는다(늦게 온 잠김보다 먼저 뜨지 않게)
   if (storage?.status?.mode === 'locked') {
     return <StandaloneLockScreen status={storage.status} onRetry={storage.retry} />;
   }
