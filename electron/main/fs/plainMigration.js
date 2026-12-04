@@ -159,7 +159,7 @@ function collectPlainSources(plain) {
  *   plain: object, openGen: (n: number) => object, archive: ReturnType<import('./plainArchive').createPlainArchive>,
  *   encryptString: Function, decryptString: Function,
  *   localStateKeyOnDisk: () => boolean,
- *   pointer: object|null, meta: object, runId: string, now: () => number, uptimeMs: () => number,
+ *   pointer: object|null, meta: object, runId: string, now: () => number, uptimeMs: () => number, hrMs: () => number,
  *   removeDir: (dir: string) => void,       만들다 만 gen-1 지우기(정본이 된 적이 없는 것만)
  * }} ctx
  * @returns {{ status: 'await_key' } | { status: 'locked', reason: string }
@@ -167,7 +167,7 @@ function collectPlainSources(plain) {
  *   | { status: 'done' | 'committed', pointer: object, meta: object }}
  */
 function migratePlainToEncrypted(ctx) {
-  const { atomic, state, plain, openGen, encryptString, decryptString, localStateKeyOnDisk, runId, now, uptimeMs } = ctx;
+  const { atomic, state, plain, openGen, encryptString, decryptString, localStateKeyOnDisk, runId, now, uptimeMs, hrMs } = ctx;
   if (!localStateKeyOnDisk()) return { status: 'await_key' };
 
   const sources = collectPlainSources(plain);
@@ -236,7 +236,7 @@ function migratePlainToEncrypted(ctx) {
 
   // 3단계 — 정본 전환(포인터 한 번). 재부팅 확인 기록은 항목마다(나중에 들인 항목은 그때의 기록을 갖는다)
   const t = now();
-  const rec = durabilityRecord({ now: t, uptimeMs: uptimeMs() });
+  const rec = durabilityRecord({ now: t, uptimeMs: uptimeMs(), hrMs: hrMs() });
   meta.durability = { ...meta.durability };
   for (const src of sources.items) meta.durability[`gen-1:${itemKey(src.kind, src.id)}`] = rec; // 범위:항목(storeFacade와 같은 키)
   meta.migratedAt = meta.migratedAt ?? t;
@@ -257,8 +257,8 @@ function migratePlainToEncrypted(ctx) {
  * 전환 직후와, 전환 뒤 끊긴 다음 시작(포인터 committed)에서 같은 코드를 쓴다. 보관 폴더는 포인터의 runId(전환한 실행)를 쓴다.
  * @returns {{ pointer: object, meta: object }}
  */
-function completeMigration({ state, plain, archive, gen, pointer, meta, now, uptimeMs }) {
-  const reconciled = reconcileLegacy({ plain, archive, gen, scope: `gen-${pointer.gen}`, meta, runId: pointer.runId, now, uptimeMs });
+function completeMigration({ state, plain, archive, gen, pointer, meta, now, uptimeMs, hrMs }) {
+  const reconciled = reconcileLegacy({ plain, archive, gen, scope: `gen-${pointer.gen}`, meta, runId: pointer.runId, now, uptimeMs, hrMs });
   const doneMeta = {
     ...reconciled.meta,
     archive: { ...reconciled.meta.archive, archivedAt: reconciled.meta.archive.archivedAt ?? now() },
@@ -289,7 +289,7 @@ function mergeUnresolved(list, more) {
  * 이미 다른 이유로 미해결인 항목은 건드리지 않는다.
  * @returns {{ meta: object, archived: string[], reread: string[] }}
  */
-function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, uptimeMs }) {
+function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, uptimeMs, hrMs }) {
   let meta = { ...meta0, unresolved: [...meta0.unresolved], verified: { ...meta0.verified }, durability: { ...meta0.durability } };
   const archived = [];
   const reread = [];
@@ -330,10 +330,10 @@ function reconcileLegacy({ plain, archive, gen, scope, meta: meta0, runId, now, 
         gen.writeText(src.kind, src.id ?? undefined, src.text);
         const back = gen.read(src.kind, src.id ?? undefined);
         if (back.state !== 'ok' || back.text !== src.text) { retryMark(src); continue; } // 다음 시작에 다시(같은 사본이면 그때 확정)
-        meta.durability[`${scope}:${key}`] = durabilityRecord({ now: now(), uptimeMs: uptimeMs() });
+        meta.durability[`${scope}:${key}`] = durabilityRecord({ now: now(), uptimeMs: uptimeMs(), hrMs: hrMs() });
       } else if (!meta.durability[`${scope}:${key}`]) {
         // 앞선 다시 읽기가 쓴 같은 사본으로 확정한다 — 그 항목의 재부팅 기록이 없으면 지금부터 센다(보관본 삭제의 근거가 될 수 있게)
-        meta.durability[`${scope}:${key}`] = durabilityRecord({ now: now(), uptimeMs: uptimeMs() });
+        meta.durability[`${scope}:${key}`] = durabilityRecord({ now: now(), uptimeMs: uptimeMs(), hrMs: hrMs() });
       }
       meta.verified[key] = src.sha256;
       reread.push(src.rel);
