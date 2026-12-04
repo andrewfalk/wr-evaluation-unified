@@ -177,7 +177,9 @@ function keyRestoreInfo({ state, atomic, currentKey }) {
   const backup = readKeyBackup({ state, atomic });
   const failed = readJsonFile(atomic, keyPaths(state).failed);
   const failedBefore = !!(backup && failed && failed.backupHash === sha12(backup));
-  return { available: !!backup && backup !== currentKey && !failedBefore, failedBefore };
+  // 앞선 되돌리기의 끝맺음이 남아 있으면(되돌림을 다시 해야 함) 새로 제안하지 않는다
+  const inFlight = readJsonFile(atomic, keyPaths(state).pending) !== null;
+  return { available: !!backup && backup !== currentKey && !failedBefore && !inFlight, failedBefore };
 }
 
 /**
@@ -185,7 +187,7 @@ function keyRestoreInfo({ state, atomic, currentKey }) {
  * 부른 쪽이 곧바로 다시 시작한다(relaunch + exit). 다음 준비가 키 확인 결과로 끝을 맺는다(finishKeyRestore).
  */
 function restoreKeyLocked(env, { userDataDir }) {
-  const { state, atomic } = env;
+  const { state, atomic, fs } = env;
   const backup = readKeyBackup({ state, atomic });
   if (!backup) return { ok: false, reason: 'no_backup' };
   return withStoreLock(env, () => {
@@ -201,7 +203,13 @@ function restoreKeyLocked(env, { userDataDir }) {
     if (cur.state === 'ok') { try { j = JSON.parse(cur.data.toString('utf8')); } catch { j = {}; } }
     if (!j || typeof j !== 'object' || Array.isArray(j)) j = {};
     j.os_crypt = { ...(j.os_crypt && typeof j.os_crypt === 'object' ? j.os_crypt : {}), encrypted_key: backup };
-    atomic.writeAtomic(ls, JSON.stringify(j));
+    try {
+      atomic.writeAtomic(ls, JSON.stringify(j));
+    } catch (err) {
+      // 열쇠 칸을 바꾸지 못했다 — 적용하지 않은 시도이므로 표식을 지운다(다음 준비가 실패로 보지 않게 · P3-24d 검토)
+      try { fs.rmSync(p.pending, { force: true }); } catch { /* 끝맺음이 열쇠 칸을 보고 가린다 */ }
+      return { ok: false, reason: 'local_state_write_failed', code: err?.code || 'EIO' };
+    }
     return { ok: true, action: 'restore_key' };
   });
 }
@@ -209,9 +217,9 @@ function restoreKeyLocked(env, { userDataDir }) {
 /**
  * 준비 뒤: 되돌리기 표식이 있으면 끝을 맺는다. 열렸으면(키 확인 통과) 성공 — 표식과 실패 기록을 지운다. 여전히 key_changed면 남겨 둔
  * Local State로 되돌리고 실패 기록을 남긴다(같은 사본으로는 다시 제안하지 않는다) — 부른 쪽이 다시 시작해 되돌린 Local State로 연다.
- * @returns {'none' | 'succeeded' | 'failed' | 'left'}
+ * @returns {'none' | 'succeeded' | 'failed' | 'not_applied' | 'left'}
  */
-function finishKeyRestore(env, { userDataDir, mode, lockedReason }) {
+function finishKeyRestore(env, { userDataDir, mode, lockedReason, currentKey = null }) {
   const { state, atomic, fs } = env;
   const p = keyPaths(state);
   const pending = readJsonFile(atomic, p.pending);
@@ -224,11 +232,19 @@ function finishKeyRestore(env, { userDataDir, mode, lockedReason }) {
   }
   if (!pending) return 'none';
   if (lockedReason !== 'key_changed') return 'left'; // 다른 잠김 — 표식은 그대로 두고 다음에 본다
-  if (pending.unreadable) { fs.rmSync(p.pending, { force: true }); return 'failed'; }
+  // 표식을 읽지 못하면 되돌릴 곳을 모른다 — 지우지 않고 남긴다(잠긴 채로, 다음에 다시 본다)
+  if (pending.unreadable) return 'left';
+  // 열쇠 칸이 사본 값이 아니면 사본을 실제로 적용해 본 것이 아니다 — 실패로 기록하지 않고 표식만 치운다(P3-24d 검토)
+  if (sha12(currentKey ?? '') !== pending.backupHash) {
+    fs.rmSync(p.pending, { force: true });
+    return 'not_applied';
+  }
   if (pending.saved) {
+    // 남겨 둔 Local State로 되돌린다 — 되돌린 뒤에만 끝을 맺는다(읽지 못하거나 쓰지 못하면 표식을 남겨 다음에 다시)
     const saved = path.join(state.paths.secureDir, path.basename(pending.saved));
     const r = atomic.readStrict(saved);
-    if (r.state === 'ok') atomic.writeAtomic(path.join(userDataDir, 'Local State'), r.data);
+    if (r.state !== 'ok') return 'left';
+    try { atomic.writeAtomic(path.join(userDataDir, 'Local State'), r.data); } catch { return 'left'; }
   }
   atomic.writeAtomic(p.failed, `${JSON.stringify({ v: 1, backupHash: pending.backupHash ?? null, at: env.now() })}\n`);
   fs.rmSync(p.pending, { force: true });

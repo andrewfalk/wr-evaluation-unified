@@ -144,10 +144,10 @@ describe('열쇠 사본과 원래 열쇠로 되돌리기(P3-24d)', () => {
   let keyId = 'A';
   const relaunches = [];
   const keyed = createFakeSafeStorage({ keyId: () => keyId });
-  const prep = () => {
+  const prep = (o = {}) => {
     t += 60_000;
     return runtime.prepareStandaloneStore({
-      app, safeStorage: keyed, BrowserWindow: Win, bootClock: { uptimeMs: () => 10 * 3600_000, hrMs: () => 10 * 3600_000 },
+      ...o, app, safeStorage: keyed, BrowserWindow: Win, bootClock: { uptimeMs: () => 10 * 3600_000, hrMs: () => 10 * 3600_000 },
       now: () => t, sleep: async () => {}, pid: 4242, isPidAlive: () => false, relaunch: () => relaunches.push(t),
     });
   };
@@ -200,6 +200,69 @@ describe('열쇠 사본과 원래 열쇠로 되돌리기(P3-24d)', () => {
     expect(lsKey()).toBe(KB); // 남겨 둔 Local State로 되돌림
     expect(runtime.storeStatus()).toMatchObject({ mode: 'locked', lockedReason: 'key_changed', lockActions: ['retry', 'detach'], lockKeyRestoreFailed: true });
     expect(runtime.restoreKeyNow()).toEqual({ ok: false, reason: 'not_allowed' });
+  });
+
+  /** 바뀐 열쇠(KB)로 잠긴 상태까지 */
+  async function lockedWithBackup() {
+    setLocalState(KA);
+    await prep();
+    setLocalState(KB);
+    keyId = 'B';
+    await prep();
+    expect(runtime.storeStatus().lockActions).toContain('restore_key');
+  }
+  const failedFile = () => path.join(data, 'secure', 'keyrestore-failed.json');
+  const pendingFile = () => path.join(data, 'secure', 'keyrestore-pending.json');
+
+  it('열쇠 칸을 바꾸지 못하면 표식을 지우고 거부한다 — 실패로 기록하지 않아 다시 할 수 있다(P3-24d 검토)', async () => {
+    await lockedWithBackup();
+    let fail = true;
+    const ffs = { ...fs, renameSync: (a, b) => { if (fail && path.basename(String(b)) === 'Local State') throw Object.assign(new Error('busy'), { code: 'EACCES' }); return fs.renameSync(a, b); } };
+    await prep({ fs: ffs });
+    expect(runtime.restoreKeyNow()).toMatchObject({ ok: false, reason: 'local_state_write_failed' });
+    expect(relaunches).toEqual([]);
+    expect(fs.existsSync(pendingFile())).toBe(false);
+    expect(lsKey()).toBe(KB);
+    fail = false;
+    await prep();
+    expect(fs.existsSync(failedFile())).toBe(false);
+    expect(runtime.storeStatus().lockActions).toContain('restore_key');
+  });
+
+  it('표식이 남았는데 열쇠 칸이 사본 값이 아니면(적용되지 않음) 실패로 기록하지 않고 표식만 치운다', async () => {
+    await lockedWithBackup();
+    runtime.restoreKeyNow();
+    setLocalState(KB); // 되써 넣은 값이 남지 않았다
+    await prep();
+    expect(fs.existsSync(pendingFile())).toBe(false);
+    expect(fs.existsSync(failedFile())).toBe(false);
+    expect(relaunches).toHaveLength(1);
+    expect(runtime.storeStatus()).toMatchObject({ lockKeyRestoreFailed: false });
+    expect(runtime.storeStatus().lockActions).toContain('restore_key');
+  });
+
+  it('남겨 둔 Local State를 읽지 못하면 되돌림을 끝내지 않고 표식을 남긴다 — 다음 시작에서 다시 되돌린다', async () => {
+    await lockedWithBackup();
+    runtime.restoreKeyNow();
+    const [saved] = fs.readdirSync(path.join(data, 'secure')).filter((n) => n.startsWith('localstate-before-restore-'));
+    const savedPath = path.join(data, 'secure', saved);
+    const keep = fs.readFileSync(savedPath);
+    fs.rmSync(savedPath);
+    fs.mkdirSync(savedPath); // 읽지 못한다(EISDIR)
+    keyId = 'C';
+    await prep();
+    expect(fs.existsSync(pendingFile())).toBe(true);
+    expect(fs.existsSync(failedFile())).toBe(false);
+    expect(lsKey()).toBe(KA); // 아직 되돌리지 못했다
+    expect(relaunches).toHaveLength(1);
+    expect(runtime.storeStatus().lockActions).not.toContain('restore_key'); // 끝맺음이 남은 동안 새로 제안하지 않는다
+    fs.rmSync(savedPath, { recursive: true });
+    fs.writeFileSync(savedPath, keep);
+    await prep();
+    expect(lsKey()).toBe(KB);
+    expect(fs.existsSync(pendingFile())).toBe(false);
+    expect(fs.existsSync(failedFile())).toBe(true);
+    expect(relaunches).toHaveLength(2);
   });
 
   it('사본이 없거나 지금 열쇠와 같으면 되돌리기를 보이지 않는다 · 잠기지 않았으면 하지 않는다', async () => {

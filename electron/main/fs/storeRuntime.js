@@ -263,7 +263,7 @@ async function prepareStandaloneStore(deps) {
     }
     // 원래 열쇠로 되돌리기의 끝맺음(P3-24d): 열렸으면 성공, 여전히 key_changed면 남겨 둔 Local State로 되돌리고 다시 시작한다
     const st = r.facade.status();
-    const restore = finishKeyRestore(env, { userDataDir: env.userDataDir, mode: r.facade.mode, lockedReason: st.lockedReason });
+    const restore = finishKeyRestore(env, { userDataDir: env.userDataDir, mode: r.facade.mode, lockedReason: st.lockedReason, currentKey: localStateKeyValue(fs, env.userDataDir) });
     if (r.facade.mode === 'encrypted') {
       // 키 확인이 통과한 시작마다 Local State 열쇠 칸의 사본(3절 — 바뀌었을 때만)
       try { writeKeyBackupIfChanged({ state, atomic, key: localStateKeyValue(fs, env.userDataDir), now }); } catch (err) { console.warn('[store] key backup:', err?.code || 'error'); }
