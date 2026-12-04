@@ -352,26 +352,33 @@ function decideStart({ pointerRead, gensRead, archiveExists, cryptoOk, keyCheck 
  * 새 사본을 쓸 때 { wallAt, uptimeAt, hrAt }를 적어 두고, 뒤의 시작(과 주기 작업)마다 관찰한다. 벽시계는 쓰지 않는다 — wallAt은
  * "쓴 지 하루" 조건에만 쓴다. 가동 시간 원천은 둘이다(electron/main/fs/bootClock.js): ① os.uptime ② process.hrtime.
  *   - 이미 확인됨 → 그대로
- *   - 지금 ① < uptimeAt 이고 지금 ② < hrAt → 확인됨(한 부팅 안에서 둘 다 줄지 않는다 — 둘 다 줄었다면 그 사이에 부팅이 있었다)
+ *   - 지금 ① < uptimeAt 이고 지금 ② < hrAt, **그리고 직전 관찰보다 둘 다 줄었다**(같은 관찰 간격 안의 감소) → 확인됨(한 부팅 안에서
+ *     둘 다 줄지 않는다 — 같은 간격에서 둘 다 줄었다면 그 사이에 부팅이 있었다). 서로 다른 관찰에서 한쪽씩 줄어든 것(앞에서 시계 후퇴,
+ *     뒤에서 절전 복귀)은 합치지 않는다(PR 검토 — 계획보다 엄격한 쪽)
  *   - 그 밖 → 각 기준을 max(기준, 지금 값)으로 올린다(내리지 않는다). 한쪽만 줄어든 관찰은 확인이 아니다(시계를 뒤로 돌리거나
  *     절전 복귀 때 한 원천이 틀리게 줄어도 다른 쪽이 막는다). 같은 부팅일 수 있으므로 기준을 뒤로 민다 — 놓칠 뿐 틀리게 확인하지 않는다
  *   - ②의 기준이 없는 옛 기록 → 확인하지 않고 지금 값으로 채운다(옛 후보 칸은 버린다)
  * 빠른 시작·최대 절전으로 가동 시간이 이어지면 재부팅으로 세지 않는다(더 늦게 지워지는 쪽으로만 틀린다).
- * @param {{ wallAt: number, uptimeAt: number, hrAt?: number, confirmed?: boolean }} record
+ * @param {{ wallAt: number, uptimeAt: number, hrAt?: number, lastUptime?: number, lastHr?: number, confirmed?: boolean }} record
  * @param {{ uptimeMs: number, hrMs: number }} obs
- * @returns {{ wallAt: number, uptimeAt: number, hrAt: number, confirmed: boolean }}
+ * @returns {{ wallAt: number, uptimeAt: number, hrAt: number, lastUptime: number, lastHr: number, confirmed: boolean }}
  */
 function observeReboot(record, { uptimeMs, hrMs }) {
-  const rec = { wallAt: record.wallAt, uptimeAt: record.uptimeAt, hrAt: record.hrAt, confirmed: !!record.confirmed };
+  const lastUptime = typeof record.lastUptime === 'number' ? record.lastUptime : record.uptimeAt;
+  const lastHr = typeof record.lastHr === 'number' ? record.lastHr : record.hrAt;
+  const rec = { wallAt: record.wallAt, uptimeAt: record.uptimeAt, hrAt: record.hrAt, lastUptime, lastHr, confirmed: !!record.confirmed };
   if (rec.confirmed) return rec;
-  if (typeof rec.hrAt !== 'number') return { ...rec, uptimeAt: Math.max(rec.uptimeAt, uptimeMs), hrAt: hrMs };
-  if (uptimeMs < rec.uptimeAt && hrMs < rec.hrAt) return { ...rec, confirmed: true };
-  return { ...rec, uptimeAt: Math.max(rec.uptimeAt, uptimeMs), hrAt: Math.max(rec.hrAt, hrMs) };
+  if (typeof rec.hrAt !== 'number') {
+    return { ...rec, uptimeAt: Math.max(rec.uptimeAt, uptimeMs), hrAt: hrMs, lastUptime: uptimeMs, lastHr: hrMs };
+  }
+  const droppedNow = uptimeMs < rec.lastUptime && hrMs < rec.lastHr; // 같은 관찰 간격 안에서 둘 다 줄었다
+  if (droppedNow && uptimeMs < rec.uptimeAt && hrMs < rec.hrAt) return { ...rec, lastUptime: uptimeMs, lastHr: hrMs, confirmed: true };
+  return { ...rec, uptimeAt: Math.max(rec.uptimeAt, uptimeMs), hrAt: Math.max(rec.hrAt, hrMs), lastUptime: uptimeMs, lastHr: hrMs };
 }
 
 /** 새 사본을 쓴 순간의 기록(재부팅 확인의 출발점 — 두 원천의 지금 값). */
 function durabilityRecord({ now, uptimeMs, hrMs }) {
-  return { wallAt: now, uptimeAt: uptimeMs, hrAt: hrMs, confirmed: false };
+  return { wallAt: now, uptimeAt: uptimeMs, hrAt: hrMs, lastUptime: uptimeMs, lastHr: hrMs, confirmed: false };
 }
 
 module.exports = {

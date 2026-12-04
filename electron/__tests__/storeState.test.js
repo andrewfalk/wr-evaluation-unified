@@ -153,17 +153,17 @@ describe('재부팅 확인(원칙 4 — 사용자 결정 "시계에 기대지 �
   const rec0 = durabilityRecord({ now: W, uptimeMs: 10 * H, hrMs: 9 * H });
   const obs = (uptimeMs, hrMs, now = W + H) => ({ now, uptimeMs, hrMs });
 
-  it('기록은 쓴 시각(하루 조건용)과 두 기준 가동 시간뿐이다', () => {
-    expect(rec0).toEqual({ wallAt: W, uptimeAt: 10 * H, hrAt: 9 * H, confirmed: false });
+  it('기록은 쓴 시각(하루 조건용) · 두 기준 가동 시간 · 직전 관찰의 두 값뿐이다', () => {
+    expect(rec0).toMatchObject({ wallAt: W, uptimeAt: 10 * H, hrAt: 9 * H, lastUptime: 10 * H, lastHr: 9 * H, confirmed: false });
   });
   it('두 원천이 모두 기준보다 줄면 그 한 번의 시작으로 확인된다', () => {
-    expect(observeReboot(rec0, obs(5 * 60_000, 4 * 60_000))).toEqual({ wallAt: W, uptimeAt: 10 * H, hrAt: 9 * H, confirmed: true });
+    expect(observeReboot(rec0, obs(5 * 60_000, 4 * 60_000))).toMatchObject({ wallAt: W, uptimeAt: 10 * H, hrAt: 9 * H, confirmed: true });
   });
   it('원천 ①만 줄면(시계를 뒤로 돌림) 확인되지 않는다 — 줄어든 쪽의 기준은 그대로, 다른 쪽은 올린다', () => {
-    expect(observeReboot(rec0, obs(1 * H, 9 * H + 60_000))).toEqual({ wallAt: W, uptimeAt: 10 * H, hrAt: 9 * H + 60_000, confirmed: false });
+    expect(observeReboot(rec0, obs(1 * H, 9 * H + 60_000))).toMatchObject({ wallAt: W, uptimeAt: 10 * H, hrAt: 9 * H + 60_000, confirmed: false });
   });
   it('원천 ②만 줄면(절전 복귀 때 다시 셈) 확인되지 않는다', () => {
-    expect(observeReboot(rec0, obs(11 * H, 60_000))).toEqual({ wallAt: W, uptimeAt: 11 * H, hrAt: 9 * H, confirmed: false });
+    expect(observeReboot(rec0, obs(11 * H, 60_000))).toMatchObject({ wallAt: W, uptimeAt: 11 * H, hrAt: 9 * H, confirmed: false });
   });
   it('기준은 내려가지 않는다 — 한쪽이 줄었다가 다른 시작에서 다른 쪽이 줄어도 둘이 같은 관찰에서 줄어야 확인된다', () => {
     let r = observeReboot(rec0, obs(1 * H, 9 * H + 60_000)); // ①만 줄어듦
@@ -171,13 +171,19 @@ describe('재부팅 확인(원칙 4 — 사용자 결정 "시계에 기대지 �
     expect(r).toMatchObject({ uptimeAt: 10 * H + 60_000, hrAt: 9 * H + 60_000, confirmed: false });
     expect(observeReboot(r, obs(30_000, 30_000)).confirmed).toBe(true);
   });
+  it('두 원천의 감소가 서로 다른 관찰에서 일어나면 합치지 않는다(앞에서 ①만 · 뒤에서 ②만) — 같은 간격에서 둘 다 줄어야 확인', () => {
+    let r = observeReboot(rec0, obs(1 * H, 9 * H + 60_000)); // ①만 줄어듦(시계를 뒤로)
+    r = observeReboot(r, obs(2 * H, 60_000)); // ①은 직전보다 늘고 ②만 줄어듦(절전 복귀) — 둘 다 기준보다는 작다
+    expect(r.confirmed).toBe(false);
+    expect(observeReboot(r, obs(30_000, 30_000)).confirmed).toBe(true); // 그 뒤 진짜 재부팅
+  });
   it('시계를 크게 앞으로 옮긴 뒤 재부팅 없이 여러 번 시작해도 확인되지 않는다', () => {
     let r = rec0;
     for (let i = 1; i <= 5; i += 1) r = observeReboot(r, obs(10 * H + i * 60_000, 9 * H + i * 60_000, W + 30 * 24 * H + i * 60_000));
     expect(r.confirmed).toBe(false);
   });
   it('둘 다 줄지 않으면 각 기준을 지금 값으로 올린다 · 같으면 그대로(쓰지 않는다)', () => {
-    expect(observeReboot(rec0, obs(12 * H, 11 * H))).toEqual({ wallAt: W, uptimeAt: 12 * H, hrAt: 11 * H, confirmed: false });
+    expect(observeReboot(rec0, obs(12 * H, 11 * H))).toMatchObject({ wallAt: W, uptimeAt: 12 * H, hrAt: 11 * H, confirmed: false });
     expect(observeReboot(rec0, obs(10 * H, 9 * H))).toEqual(rec0);
   });
   it('가동 시간이 이어지는 시작(빠른 시작·최대 절전 포함)은 확인되지 않는다', () => {
@@ -191,8 +197,8 @@ describe('재부팅 확인(원칙 4 — 사용자 결정 "시계에 기대지 �
   });
   it('원천 ②의 기준이 없는 옛 기록은 확인하지 않고 지금 값으로 채운다(옛 후보 칸은 버린다)', () => {
     const old = { wallAt: W, uptimeAt: 10 * H, candidates: ['s1'], confirmed: false };
-    expect(observeReboot(old, obs(60_000, 60_000))).toEqual({ wallAt: W, uptimeAt: 10 * H, hrAt: 60_000, confirmed: false });
-    expect(observeReboot(old, obs(11 * H, 5 * H))).toEqual({ wallAt: W, uptimeAt: 11 * H, hrAt: 5 * H, confirmed: false });
+    expect(observeReboot(old, obs(60_000, 60_000))).toMatchObject({ wallAt: W, uptimeAt: 10 * H, hrAt: 60_000, confirmed: false });
+    expect(observeReboot(old, obs(11 * H, 5 * H))).toMatchObject({ wallAt: W, uptimeAt: 11 * H, hrAt: 5 * H, confirmed: false });
   });
 });
 
