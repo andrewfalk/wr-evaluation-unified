@@ -5,7 +5,7 @@ import type { AuthProvider, UserCredentials } from './AuthProvider';
 // Precomputed cost-12 bcrypt hash used for constant-time comparison when the
 // user is not found or is disabled, preventing timing-based enumeration.
 // Must be a real bcrypt hash so bcrypt.compare takes the full ~190ms.
-const DUMMY_HASH = '$2b$12$myqU8KWBckwmVrNxYaZndOoWQo.3bbvMNTID7jpYSxBAPb.Zmy5uW';
+export const DUMMY_HASH = '$2b$12$myqU8KWBckwmVrNxYaZndOoWQo.3bbvMNTID7jpYSxBAPb.Zmy5uW';
 
 interface UserRow {
   id:                   string;
