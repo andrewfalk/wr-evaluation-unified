@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // 통계 엔진 요청 스키마 생성기(REFACTORING_ROADMAP Phase 4, P4-07).
 //
-//   node scripts/gen-engine-schema.mjs           # 세 파일을 쓴다   (npm run gen:engine-schema)
-//   node scripts/gen-engine-schema.mjs --check   # 다르면 실패      (npm run verify:engine-schema — npm run check 단계)
+//   npm run gen:engine-schema      # 계약 dist를 다시 빌드한 뒤 세 파일을 쓴다
+//   npm run verify:engine-schema   # 계약 dist를 다시 빌드한 뒤 다르면 실패(npm run check는 막 빌드한 dist로 --check만)
+// 스크립트를 직접 부를 때(node scripts/gen-engine-schema.mjs [--check])는 dist가 지금 계약과 같아야 한다 —
+// 생성기는 소스가 아니라 @wr/contracts의 dist를 읽는다(먼저 node scripts/prebuild-shared.mjs).
 //
 // 공유 계약(@wr/contracts의 dist — statsEngineProtocol · statsEngineConstants)에서 services/stats-engine/schema/의
 // 세 파일을 만든다. 계약을 먼저 고치고 → 이 스크립트로 다시 만들고 → --check로 확인한다(손으로 고치지 않는다).
@@ -141,7 +143,7 @@ function main(argv) {
   });
   if (stale.length > 0) {
     console.error(`verify:engine-schema: FAILED — ${stale.map(([name]) => name).join(', ')} differ from the contract (shared/contracts/statsEngine*.ts).`);
-    console.error('  Run `npm run gen:engine-schema` after changing the contract and commit the result (do not edit the files by hand).');
+    console.error('  Run `npm run gen:engine-schema` (it rebuilds the contract dist first) and commit the result (do not edit the files by hand).');
     return 1;
   }
   console.log(`verify:engine-schema: OK (${Object.keys(files).length} files match the contract).`);
