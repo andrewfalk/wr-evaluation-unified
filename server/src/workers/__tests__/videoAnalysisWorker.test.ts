@@ -23,7 +23,7 @@ vi.mock('../fixturePath', () => ({
   resolveUploadedClipPath: vi.fn((p: unknown) => (typeof p === 'string' && p ? p : null)),
 }));
 
-import { pollOnce, iouXywh, mapTargetTrack, buildInferArgs, createVideoAnalysisWorker } from '../videoAnalysisWorker';
+import { pollOnce, iouXywh, mapTargetTrack, buildInferArgs, createVideoAnalysisWorker, profileSettings } from '../videoAnalysisWorker';
 import { createFakePool, type FakePool, type QueryHandler } from '../../testing/fakePool';
 
 const JOB = { id: 'job-1', clip_id: 'clip-1', analysis_profile: 'posture-basic', inference_device: 'auto' };
@@ -368,4 +368,24 @@ describe('createVideoAnalysisWorker — stop() on shutdown', () => {
       vi.useRealTimers();
     }
   });
+});
+
+describe('profileSettings — 분석 프로필 → fps · pose variant (P4-13: 표의 자기 키만)', () => {
+  it('known profiles', () => {
+    expect(profileSettings('posture-basic')).toEqual({ fps: 5, poseVariant: 'body' });
+    expect(profileSettings('repetition-upper-limb')).toEqual({ fps: 12, poseVariant: 'body' });
+    expect(profileSettings('hand-wrist')).toEqual({ fps: 20, poseVariant: 'wholebody' });
+  });
+
+  it('null → the default profile', () => {
+    expect(profileSettings(null)).toEqual({ fps: 5, poseVariant: 'body' });
+  });
+
+  it.each(['legacy-profile', '', 'constructor', 'toString', '__proto__', 'hasOwnProperty'])(
+    'a value outside the table (%j) gets the defaults, not an inherited property', (profile) => {
+      const settings = profileSettings(profile);
+      expect(settings).toEqual({ fps: 5, poseVariant: 'body' });
+      expect(typeof settings.fps).toBe('number');
+    },
+  );
 });

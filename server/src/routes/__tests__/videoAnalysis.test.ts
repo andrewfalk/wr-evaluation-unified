@@ -268,6 +268,35 @@ describe('POST /jobs (denormalize org/patient from clip)', () => {
     expect(res.status).toBe(201);
     expect(res.body.jobId).toBe(JOB_ID);
   });
+
+  // P4-13: analysisProfile은 계약(AnalysisProfileSchema)의 목록 안에서만 — 없음 · null은 그대로 허용.
+  it.each(['unknown-profile', 'constructor', '', 'POSTURE-BASIC'])('rejects analysisProfile %j with 400 before any query', async (analysisProfile) => {
+    const fake = videoFake({ clip: [clipRow()] });
+    const res = await request(videoApp(fake))
+      .post('/api/video-analysis/jobs')
+      .set(authHeaders(orgToken()))
+      .send({ clipId: CLIP_ID, processId: 'p1', analysisProfile, requestedFeatures: [] });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('INVALID_BODY');
+    expect(callWith(fake, 'INSERT INTO video_analysis_jobs')).toBeUndefined();
+  });
+
+  it.each([
+    ['null', { analysisProfile: null }],
+    ['absent', {}],
+  ])('accepts analysisProfile %s and stores null', async (_label, extra) => {
+    const fake = videoFake({
+      clip: [clipRow()],
+      jobInsert: { rows: [{ id: JOB_ID, clip_id: CLIP_ID, process_id: null, status: 'review_pending', analysis_profile: null, requested_features: [], applied_at: null, applied_revision: null }] },
+    });
+    const res = await request(videoApp(fake))
+      .post('/api/video-analysis/jobs')
+      .set(authHeaders(orgToken()))
+      .send({ clipId: CLIP_ID, requestedFeatures: [], ...extra });
+    expect(res.status).toBe(201);
+    const insertCall = callWith(fake, 'INSERT INTO video_analysis_jobs');
+    expect(insertCall?.params?.[5]).toBeNull();
+  });
 });
 
 // loadAccessibleClip이 읽는 clip 행(추가 컬럼 포함). 기본은 추론 없는 적용 셸(apply_shell/none).
