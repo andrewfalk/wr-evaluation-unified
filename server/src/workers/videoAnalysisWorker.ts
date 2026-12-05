@@ -12,6 +12,7 @@ import { resolveFixtureClip, resolveUploadedClipPath, resolveSampleFramePath } f
 import { execFileAbortable } from './abortableExec';
 import { buildChildEnv } from '../process/childEnv';
 import { POSE_DEVICES, POSE_SCRIPTS, buildFeatureCalcArgs, buildInferArgs, type PoseDevice, type PoseVariant } from './poseArgs';
+import { readKeypointsOutput } from './poseOutputs';
 
 // 인자 빌더는 poseArgs.ts로 옮겼다(P4-12) — 기존 import 경로를 지키려 다시 내보낸다.
 export { buildInferArgs };
@@ -104,7 +105,7 @@ export function iouXywh(a: number[], b: number[]): number {
   return union > 0 ? inter / union : 0;
 }
 
-interface KpPerson { trackId?: string | null; bbox?: number[] }
+interface KpPerson { trackId?: string | null; bbox?: number[] | null }
 interface KpFrame { timestampMs: number; persons?: KpPerson[] }
 
 // 선택 박스를 keypoints 트랙에 매핑. |frame.ts − sampleTs| ≤ MAX_TIME_GAP_MS 프레임들 중 IoU ≥ MIN_MATCH_IOU 최대.
@@ -125,12 +126,21 @@ export function mapTargetTrack(kpDoc: { frames?: KpFrame[] }, sel: TargetSelecti
   return best.trackId;
 }
 
+// 분석 프로필 → fps · pose variant. 표의 자기 키만 본다(P4-13) — 목록 밖 값(DB에 남은 옛 값 포함)은
+// 지금처럼 기본값(5fps · body), 'constructor' 같은 객체 기본 속성 이름도 목록 밖으로 친다.
+export function profileSettings(profile: string | null): { fps: number; poseVariant: PoseVariant } {
+  const key = profile ?? 'posture-basic';
+  return {
+    fps: Object.hasOwn(PROFILE_FPS, key) ? PROFILE_FPS[key] : 5,
+    poseVariant: Object.hasOwn(PROFILE_POSE_VARIANT, key) ? PROFILE_POSE_VARIANT[key] : 'body',
+  };
+}
+
 // 기본 추론기: infer_clip.py → keypoints, (선택)박스→트랙 매핑, feature_calc.py → clip_features. ClipFeatureSetSchema 검증.
 async function defaultRunInference(
   clipPath: string, profile: string | null, targetSelection: TargetSelection | null, options?: RunInferenceOptions,
 ): Promise<InferenceResult> {
-  const fps = PROFILE_FPS[profile ?? 'posture-basic'] ?? 5;
-  const poseVariant = PROFILE_POSE_VARIANT[profile ?? 'posture-basic'] ?? 'body';
+  const { fps, poseVariant } = profileSettings(profile);
   const scripts = config.video.scriptsDir;
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'va-job-'));
   try {
@@ -144,19 +154,8 @@ async function defaultRunInference(
     await execFileAbortable(config.video.python, inferArgs, { timeout: deadlineMs, env: buildChildEnv() }, options?.signal);
     // 매핑은 keypoints가 나와야 가능 → infer_clip 후에 처리. 선택 있으면 박스→트랙(실패 시 throw → job error).
     const kpRaw = fs.readFileSync(kpPath, 'utf-8');
-    const kpDoc = JSON.parse(kpRaw) as {
-      model?: {
-        preprocessConfigHash?: string;
-        modelVersion?: string;
-        detectorSha256?: string | null;
-        poseSha256?: string | null;
-        weightsComplete?: boolean;
-        deviceUsed?: 'cpu' | 'cuda';
-        deviceFallback?: boolean;
-        fallbackReason?: string | null;
-      };
-      frames?: KpFrame[];
-    };
+    // 출력 = 신뢰 경계. 워커가 읽는 필드만 스키마로 확인한다(poseOutputs.ts) — 맞지 않으면 추론 오류.
+    const kpDoc = readKeypointsOutput(kpRaw);
     // 잔여 deadline을 feature_calc에 부여. 충분히 안 남았으면 시작 자체를 막아 deadline 초과를 차단(6.0-12).
     const remainingMs = deadlineMs - (Date.now() - phaseStart);
     if (remainingMs <= FEATURE_PHASE_MIN_MS) {
@@ -167,16 +166,16 @@ async function defaultRunInference(
     await execFileAbortable(config.video.python, featureArgs, { timeout: remainingMs, env: buildChildEnv() }, options?.signal);
     const cfRaw = fs.readFileSync(cfPath, 'utf-8');
     const clipFeatures = ClipFeatureSetSchema.parse(JSON.parse(cfRaw)); // 신뢰 경계 — 계약 검증
-    const m = kpDoc?.model ?? {};
+    const m = kpDoc.model;
     return {
       clipFeatures,
-      preprocessConfigHash: m.preprocessConfigHash ?? null,
+      preprocessConfigHash: m.preprocessConfigHash,
       inputSha256: crypto.createHash('sha256').update(kpRaw).digest('hex'),
       keypointsJson: kpRaw, // tmp work dir는 곧 삭제되므로 원문을 반환해 호출측이 artifact로 영속.
-      modelVersion: m.modelVersion ?? null,
-      detectorSha256: m.detectorSha256 ?? null,
-      poseSha256: m.poseSha256 ?? null,
-      weightsComplete: m.weightsComplete === true,
+      modelVersion: m.modelVersion,
+      detectorSha256: m.detectorSha256,
+      poseSha256: m.poseSha256,
+      weightsComplete: m.weightsComplete,
       featureConfigVersion:
         (clipFeatures as { featureConfigVersion?: string }).featureConfigVersion ?? null,
       deviceUsed: m.deviceUsed ?? null,

@@ -5,6 +5,7 @@ import { promisify } from 'util';
 import config from '../../config';
 import { buildChildEnv } from '../../process/childEnv';
 import { buildProbeDeviceArgs } from '../../workers/poseArgs';
+import { parseProbeDeviceOutput } from '../../workers/poseOutputs';
 
 const execFileAsync = promisify(execFile);
 
@@ -15,11 +16,8 @@ const execFileAsync = promisify(execFile);
 export async function probeGpu(): Promise<{ cudaAvailable: boolean; providers: string[]; error?: string }> {
   try {
     const { stdout } = await execFileAsync(config.video.python, buildProbeDeviceArgs(config.video.scriptsDir), { timeout: 15000, env: buildChildEnv() });
-    const parsed = JSON.parse(stdout) as { cudaAvailable?: boolean; providers?: string[] };
-    return {
-      cudaAvailable: parsed.cudaAvailable === true,
-      providers: Array.isArray(parsed.providers) ? parsed.providers : [],
-    };
+    // 출력 = 신뢰 경계(P4-13): 모양이 다르면 아래 catch — "감지 불가"로 표시.
+    return parseProbeDeviceOutput(stdout);
   } catch (err) {
     // onnxruntime 미설치·python 미구성 등 — UI가 "감지 불가"로 표시(분석 자체는 auto가 CPU로 동작).
     return { cudaAvailable: false, providers: [], error: String((err as Error)?.message ?? err).slice(0, 200) };

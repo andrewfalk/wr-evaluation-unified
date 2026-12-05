@@ -1,6 +1,7 @@
 // Video analysis request schemas (clip, target, job, apply).
 // Split out of routes/videoAnalysis.ts (S5 P1-30); handler bodies unchanged.
 import { z } from 'zod';
+import { AnalysisProfileSchema } from '@wr/contracts';
 import { CompletionReportFields, requireCompletionVersions } from '../../completionTracking';
 
 export const CreateClipBody = z.object({
@@ -25,7 +26,8 @@ export const CreateJobBody = z.object({
   clipId: z.string().uuid(),
   // job-scope 집계 제안은 process_id 없이 null로 들어온다(여러 공정 집계, 추적은 appliedInputs.processIds).
   processId: z.string().nullable().optional(),
-  analysisProfile: z.string().nullable().optional(),
+  // 분석 프로필은 계약의 목록 안에서만(P4-13). 없음 · null은 지금처럼 허용(워커가 기본 프로필로 돈다).
+  analysisProfile: AnalysisProfileSchema.nullable().optional(),
   requestedFeatures: z.array(z.string()).optional(),
   // fixtureClipName은 createClip으로 이관(PR D2b) — 큐 결정은 clip.upload_path로 일원화.
 });
