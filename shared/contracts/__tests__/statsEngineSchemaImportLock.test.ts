@@ -12,8 +12,8 @@ const SCANNED_DIRS = ['src', 'server/src', 'electron', 'api'];
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'build', 'release', '.venv', '__tests__']);
 const SOURCE_FILE = /\.(?:js|jsx|ts|tsx|mjs|cjs)$/;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
-// import · export from · require · import() 의 모듈 이름 문자열에 statsEngineProtocol이 들어 있으면 걸린다.
-const SCHEMA_IMPORT = /['"`][^'"`\n]*statsEngineProtocol['"`]/g;
+// import · export from · require · import() 의 모듈 이름 문자열에 statsEngineProtocol이 들어 있으면 걸린다(확장자가 붙어도).
+const SCHEMA_IMPORT = /['"`][^'"`\n]*statsEngineProtocol(?:\.[cm]?[jt]sx?)?['"`]/g;
 
 function productFiles(dir: string): string[] {
   const out: string[] = [];
@@ -40,6 +40,15 @@ describe('stats engine request contract stays out of product code', () => {
       }
     }
     expect(hits, 'product code reads @wr/contracts/statsEngineConstants; the zod/v4 schema is for the generator and tests').toEqual([]);
+  });
+
+  it('the pattern catches package, relative and extension-suffixed specifiers', () => {
+    const caught = (line: string) => [...line.matchAll(SCHEMA_IMPORT)].length > 0;
+    expect(caught("import { X } from '@wr/contracts/statsEngineProtocol';")).toBe(true);
+    expect(caught("import { X } from '../shared/contracts/statsEngineProtocol.js';")).toBe(true);
+    expect(caught('const m = require("../../shared/contracts/statsEngineProtocol.ts");')).toBe(true);
+    expect(caught('await import(`@wr/contracts/statsEngineProtocol.cjs`);')).toBe(true);
+    expect(caught("import { Y } from '@wr/contracts/statsEngineConstants';")).toBe(false);
   });
 
   it('the scan covers files in every listed folder', () => {
