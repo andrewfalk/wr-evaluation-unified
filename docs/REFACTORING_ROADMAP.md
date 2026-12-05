@@ -857,13 +857,49 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 
 | # | 목표 | 파일/내용 | 선행 | 위험/크기 |
 |---|---|---|---|---|
-| K1 | **Node↔Python 프로토콜 단일 소스(zod → JSON Schema 생성)** | ① `shared/contracts/statsEngineProtocol.ts`(요청 6 shape + 응답 zod 이관, `STATS_ENGINE_PROTOCOL_VERSION`) ② `scripts/gen-engine-schema.mts`(zod-to-json-schema) → `services/stats-engine/schema/{request,response}.schema.json`·`limits.json`·`version.json` 커밋, CI `--check` ③ `protocol.py:66–350` dict → JSON 로드(`jsonschema` 이미 의존), `analyze.py:28` + `{"const": 6}` 7곳 → `version.json` ④ `statsEngineLimits.consistency.test.ts` regex 비교 → limits.json ⑤ pose: `buildInferClipArgs()` 타입드 빌더 + argparse 플래그 집합 parity 테스트, `videoAnalysisWorker.ts:157–170` inline cast → `PoseKeypointsSchema.parse` | G6, P0-12 | L(④까지 테스트만)/M |
-| K2 | `CATALOG_VERSION` 범프 가드 | `__tests__/catalogVersion.guard.test.ts`(메타데이터 canonical digest ↔ `catalog.digest.json`; digest 변경+버전 불변 → 실패, `npm run catalog:snapshot`), `catalog.ts:118–304` 190줄 changelog → `docs/CATALOG_CHANGELOG.md` | – | L/S |
-| K3 | analytics-core elbow/wrist 통합 | `derived.golden.test.ts` 먼저 → `modules/upperLimb/derivedFactory.ts`(moduleId·BK 집합·branch fields 매개변수), extractors 팩토리, `legacyNormalize` 4벌 → 1(G8), 변수당 3곳 수기 → metadata-driven extractor 맵; 클라 상수 미러(`src/modules/*/utils/data.js:4–87`) → analytics-core re-export(C6 뒤) | G8, C6 | M/L(3 PR) |
-| K4 | tsup 엔트리 glob + 레지스트리 싱글턴 | `shared/tsup.config.ts` `entry: ['contracts/*.ts']`(video* 5파일 누락 즉시 해소), analytics-core `splitting:true` 또는 단일 엔트리로 레지스트리 1벌, `distSmoke`가 `exports` 광고 경로 전부 검증, ESLint로 `@wr/analytics-core/*` 서브패스 import 금지 | P0-7 | L/S |
-| K5 | Python 위생 | ruff·pytest 설정, 3.11 CI, pose 핀, 프로토콜 리터럴 개수 테스트 | P0-12 | L/S |
+| K1 | **Node↔Python 프로토콜 단일 소스(zod → JSON Schema 생성)** | ① 서버 쪽은 `server/src/stats/engine/`(`protocol.ts` 요청 타입 · `responseSchemas.ts` 응답 zod · `engineLimits.ts` 상한 · `subprocess.ts` · `runners/`)로 이미 갈라져 있고, **요청에는 zod가 없다**(TS `interface`뿐). 새 계약 = `shared/contracts/statsEngineConstants.ts`(버전 · 상한, zod 없음 — 서버가 읽는 유일한 파일) + `shared/contracts/statsEngineProtocol.ts`(요청 봉투 6종, `zod/v4` — 시험과 생성기만). 응답 zod는 옮기지 않는다(응답은 이미 한 벌) ② `scripts/gen-engine-schema.mjs`(설치된 zod의 `zod/v4` `toJSONSchema` — 새 의존성 없음) → `services/stats-engine/schema/{request.schema,limits,version}.json` 커밋, `npm run verify:engine-schema`(`--check`)를 `check`에 ③ `protocol.py:66–347` 요청 dict 6개 + 최상위 `oneOf` + `_LABEL_SCHEMA`, 상한 `:49–55` → JSON 로드(`jsonschema` 이미 의존), `analyze.py:38` `PROTOCOL_VERSION = 6` + `{"const": 6}` 6곳 → `version.json`. TS 쪽 하드코딩 1곳(`dataset/correlationMatrix.ts:127`, 값 5)도 상수로 ④ `server/src/stats/engine/__tests__/engineLimits.consistency.test.ts`(정규식 비교) → `limits.json`·`version.json` 대조 ⑤ pose: `buildInferArgs()`는 이미 있다(`workers/videoAnalysisWorker.ts:125–138`) — `feature_calc`·`sample_detect` 인자와 함께 한 모듈로 모으고 argparse 플래그 · `choices` 대조 시험, `videoAnalysisWorker.ts:159–171` 타입 단언 → 워커가 읽는 필드만 담은 좁은 스키마 | G6, P0-12 | L(④까지 테스트만)/M |
+| K2 | `CATALOG_VERSION` 범프 가드 | `__tests__/catalogVersion.guard.test.ts`(메타데이터 지문 + 고정 입력에 대한 추출 결과 지문 ↔ `catalog.digest.json`, `npm run catalog:snapshot`) + 기준 커밋과 견주는 `npm run verify:catalog-version`(지문이 달라졌는데 버전이 같으면 실패), `catalog.ts:118–304` 187줄 변경 이력 주석 → `docs/CATALOG_CHANGELOG.md` | – | L/S |
+| K3 | analytics-core elbow/wrist 통합 | 특성화 골든 먼저 → 로직이 같은 것만 `modules/upperLimb/` 팩토리로(extractors · legacyNormalize · derived 공통 골격), 값 표(constants · metadata · 문구)와 순서가 있는 목록은 모듈마다 그대로. `legacyNormalize`는 core 2벌 → 1벌(클라이언트 쪽 `src/modules/_shared/upperLimb/dataFactories.ts`는 G8에 경계 동작 차이가 얼어 있어 그대로). 클라이언트 상수 미러(`src/modules/{elbow,wrist}/utils/dataConfig.ts:7–85 / 7–76`) → analytics-core 재수출. "metadata-driven extractor 맵"은 하지 않는다 | G8, C6 | M/L(구간 B 6 PR) |
+| K4 | tsup 엔트리 glob + 레지스트리 싱글턴 | `shared/tsup.config.ts` `entry`를 `contracts/*.ts` glob으로(빠진 5개 `clipFeatures`·`poseKeypoints`·`videoAnalysis`·`videoAnnotation`·`videoRecipe` 해소), dist 스모크를 두 패키지의 엔트리 전부로, 레지스트리 조회 함수를 패키지 밖에서 쓰지 않음을 시험으로 잠금, analytics-core ESM만 `splitting` 시도. 서브패스 import(`src` 약 60곳 · `server/src` 24곳)는 설계상 의도라 금지 lint는 하지 않는다 | P0-7 | L/S |
+| K5 | Python 위생 | ruff · pytest 설정, 프로토콜 리터럴 개수 시험, pose 가벼운 시험을 `check:full`에 연결(시도). "3.11"과 "pose 핀"은 P0-12에서 끝났다 | P0-12 | L/S |
 
 보안 bundle(Phase 4): pose CLI 인자 단일 소스, 입력 상한 Python 측 parity, 서브프로세스 인자 검증.
+
+> 위 표는 2026-12-05 main `c7bdc7b`에서 파일 이름 · 줄 번호를 다시 맞춘 것이다(처음 진단은 2026-10). 실행은 아래 "세부 계획"을 따른다.
+
+### Phase 4 세부 계획 (사용자 승인 2026-12-05, main `c7bdc7b` 기준)
+
+**사용자 결정(2026-12-05)**: ① 추가 범위는 bcrypt 6만 — 통계 엔진 상주 워커(P-6)와 zod 4 전체 이전은 넣지 않는다(zod 4는 끝난 뒤 따로 계획) ② 릴리스는 끝에 서버만 한 번(예정 7.3.6, patch) — 설치본은 다시 내지 않는다 ③ 절차는 섞어서 — 서버 · 통계 · 계산 · 빌드 코드와 검증 단계 · 테스트 이미지를 바꾸는 PR은 Codex 상한 3, 시험 · 문서만 더하는 PR은 Codex 1회 ④ 7.3.5 운영 배포를 기다리지 않고 main에 머지한다(7.3.5의 급한 수정은 태그 `v7.3.5`에서 딴 가지에서).
+
+**위 표와 다르게 하는 것**: K1 — 응답 zod는 옮기지 않는다(응답은 TS zod 한 벌뿐) · 변환 도구를 새로 들이지 않고 운영 실행 경로에는 `zod/v4`를 넣지 않는다(상수 파일과 스키마 파일을 가른다) · 계약 스키마는 지금 Python dict와 같은 꼴로 쓰고(Python이 TS 타입보다 엄격한 곳이 있다) 생성물이 dict와 같음을 전환 전에 증명한다 — 구조 검증만 한 벌이 되고 교차 필드 검증은 양쪽에 남는다 · 생성 스크립트는 `.mjs`(dist를 읽는다) · pose는 새 빌더 대신 있는 것을 한 모듈로, keypoints는 좁은 스키마. K2 — 지문을 두 가지로(메타데이터 + 추출 결과 — 지난 범프의 상당수는 메타데이터는 그대로이고 추출만 바뀌었다). K3 — 로직이 같은 것만 합친다(C8 사용자 결정 2와 같은 원칙). K4 — 서브패스 import 금지 lint는 하지 않는다, 레지스트리 한 벌은 ESM 산출물만 시도. K5 — 남은 것만. 보안 묶음 — `--det-interval-sec`의 상한은 Python에 넣지 않는다(1 초과는 개발 · 벤치용으로 문서화된 사용이고 서버 설정이 이미 막는다 — 0 미만 · 숫자가 아닌 값만 거부). 기존 골든 · 스냅샷은 하나도 갱신하지 않는다 · `catalog.digest.json`은 P4-01 뒤로 불변 · 프로토콜 버전 6과 `CATALOG_VERSION`은 그대로.
+
+| 구간 | PR | 내용 | 상태 |
+|---|---|---|---|
+| A0 안전망 | P4-00 | 로드맵 반영(이 절 · 위 표 · 트랙 P의 P-6 행) | ✅ #605 (2026-12-05) |
+| | P4-01 | K2 카탈로그 가드 — `catalog.digest.json` · `catalogVersion.guard.test.ts` · `npm run catalog:snapshot` · `verify:catalog-version`(`check` 단계) | |
+| | P4-02 | 변경 이력 주석 → `docs/CATALOG_CHANGELOG.md` | |
+| | P4-03 | 프로토콜 말뭉치 `services/stats-engine/fixtures/protocol-corpus.json` · `test_protocol_corpus.py` · 요청 골든 확장(새 파일 `stats-engine-requests-extra.json`) | |
+| A1 K4 | P4-04 | shared 엔트리 glob · 두 패키지 dist 스모크 · 레지스트리 잠금 | |
+| | P4-05 | analytics-core ESM splitting(시도 — 안 되면 사유를 적고 닫는다) | |
+| A2 K1 | P4-06 | 상수 파일 · 계약 파일(`zod/v4`, 시험과 생성기만) · 서버 재수출 · 하드코딩 1곳 | |
+| | P4-07 | 생성기 `scripts/gen-engine-schema.mjs` · `verify:engine-schema` · dict와의 동등성 증명(키 순서 · 오류 문구까지) | |
+| | P4-08 | Python 전환 — `protocol.py` dict 0 · 버전 리터럴 1곳 · ADR | |
+| | P4-09 | 시험 속 버전 리터럴을 상수로 | |
+| A3 K5 | P4-10 | ruff · pytest 설정 | |
+| | P4-11 | pose 가벼운 시험을 `check:full`에(시도) | |
+| A4 pose · 보안 | P4-12 | pose 인자 빌더 한 곳 · argparse 대조 | |
+| | P4-13 | 서버 쪽 값 검증(flagged — 분석 프로필 · 추론 출력) | |
+| | P4-14 | Python 쪽 범위 검사(flagged — 실행 인자 · 통계 엔진 입력 크기) | |
+| A5 | P4-15 | bcrypt 6(허용 목록의 server `tar` 항목 정리) | |
+| | P4-16 | 구간 A 문서 | |
+| ◆ | — | 계획 세션 독립 확인 | |
+| B K3 | P4-17 ~ 22 | 팔꿈치 · 손목 특성화 골든 → extractors → legacyNormalize → derived → 클라이언트 상수 미러 → 구간 B 문서 · Phase 4 마감 | |
+| ◆ | — | 계획 세션 독립 확인 | |
+| 릴리스 | P4-23 · 24 | 종료 릴리스 R4(예정 7.3.6, 서버 전용) — 릴리스 계획 따로 | |
+
+**7.3.6 안내서에 실을 flagged(예정)**: P4-13(목록 밖 분석 프로필은 요청에서 거부, 모양이 맞지 않는 추론 출력은 작업 오류로) · P4-14(범위 밖 실행 인자와 한도를 넘는 입력을 Python도 거부 — 서버가 이미 막던 값이라 정상 사용에는 변화 없음). 동작은 같지만 적을 것: bcrypt 6 · 통계 엔진 스키마 파일 · analytics-core ESM 산출물 구성(되면).
+
+**하지 않는 것**: 통계 엔진 상주 워커 · zod 4 전체 이전 · 응답 스키마의 JSON 생성과 Python 쪽 응답 검증 · 히스토그램 Python 출력 제거(프로토콜 버전을 올려야 한다) · 서브패스 import 금지 lint · metadata-driven extractor 맵 · analytics-core metadata · constants 합치기 · 클라이언트 정규화와 core 정규화 합치기 · `analysis_profile` DB CHECK 마이그레이션 · pose 전이 의존성 해시 고정 · `server/Dockerfile` 빌드 도구 단계 제거 · 설치본 재배포.
 
 ---
 
@@ -894,7 +930,7 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | P-3 | **환자 스토어 셀렉터 구독**(C4 부산물) | `patients` 교체마다 App 전체 리렌더 — `React.memo` 사용 파일 2개, `StepContent` 32 props·`AppModals` 62 props·`PatientSidebar` 522줄 전체 재렌더 | 환자 수백 명에서 입력 지연 체감 개선 | 계획된 작업 | C3/C4 — DoD에 Profiler commit 시간 추가 |
 | P-4 | **워크스페이스 저장 시 변경분만 upsert** | 저장마다 전체 환자를 `patient_records`에 upsert(`workspaces.ts` `Promise.allSettled`) | 환자 500명 저장 = 트랜잭션 500 → 변경분 수 개. HF1이 revision 비교를 넣었으므로 "revision·payload 해시 동일 → skip" 소형 추가 | L/S | **보류 — 전제 무효(2026-11-12 확인)**: 인트라넷 화면에는 워크스페이스 저장·불러오기 버튼이 없고 자동저장도 꺼져 있어 `POST`/`PUT /api/workspaces`의 환자 upsert는 화면에서 호출되지 않는다(호출처는 테스트·mock 서버·성능 스크립트뿐). S7에서 제외(사용자 결정) — 경로는 S7-1에서 다른 쓰기 경로처럼 수렴만 한다 |
 | P-5 | **증분 동기화(delta pull)** | `usePatientSync.js:14-16` 5분마다·scope 변경마다 전량 pull(100건/페이지), 목록 응답이 payload 전체 포함(`patients.ts:117-120`), `updated_since`/ETag 없음 | 주기 pull O(전체)→O(변경분). 인덱스 `patient_records_org_updated` 기존재, 삭제는 tombstone 필요 | M/M(`reconcilePulledPatients` authoritative delete와 결합) | Phase 2 후반(C4 이후) |
-| P-6 | **Python 통계 엔진 상주 워커(warm pool)** | 요청마다 `spawn(python analyze.py)`(`statsEngine.ts:1142`) → numpy/scipy/statsmodels import를 매 요청 지불(preview debounce 호출마다) | 분석·미리보기에서 기동 고정비 제거(측정 선행: 빈 요청 왕복 vs 계산) | M/M(상주 메모리 ~124MiB/프로세스, 요청 간 격리·timeout/abort·재기동 설계) | Phase 4(K1 이후) 선택 |
+| P-6 | **Python 통계 엔진 상주 워커(warm pool)** | 요청마다 `spawn(python analyze.py)`(`statsEngine.ts:1142`) → numpy/scipy/statsmodels import를 매 요청 지불(preview debounce 호출마다) | 분석·미리보기에서 기동 고정비 제거(측정 선행: 빈 요청 왕복 vs 계산) | M/M(상주 메모리 ~124MiB/프로세스, 요청 간 격리·timeout/abort·재기동 설계) | **제외(사용자 결정 2026-12-05, Phase 4 세부 계획)** — 정정: 미리보기는 엔진을 띄우지 않는다. 고정비는 분석 한 번에 약 330ms(`docs/PERF_BASELINE.md`), 요청은 `server/src/stats/engine/subprocess.ts`가 띄운다 |
 | P-7 | ~~**PDF 생성 방식 교체**~~ — **해당 없음(2026-11-06)**: 앱이 PDF를 만드는 경로가 없었고(모듈별 `exportHandlers.pdf`는 호출되지 않는 코드) 그 코드와 `html2pdf.js`를 제거했다. PDF 내보내기를 새로 만들 때 Electron `webContents.printToPDF`(벡터)·웹 print CSS로 설계 | 래스터 PDF는 느리고 용량 큼 | 생성 시간·파일 크기 대폭 감소, 텍스트 선택 가능 | M/M `flagged`(출력 레이아웃 변화 → 임상 확인, G4 골든 갱신) | C7 이후 |
 | P-8 | 클라이언트 로드 시 마이그레이션 2회 실행 제거 | `storage.js:31,41,110,118` + `workspaceRepository.js:72` | 소(환자 수 비례 CPU) | L/S | C2/C4 정리 시 |
 | P-9 | asar 81.6MB → <40MB | 이미 계획 | 설치·업데이트 다운로드 절반, 기동 시 asar 읽기 감소 | – | E4 |
@@ -1089,6 +1125,7 @@ shared/contracts/{aiAnalysis,aiPrompt,aiModels}.ts  # AI 입력 계약(.strict) 
 28. **Phase 3(Electron·패키징) 세부 계획 승인(2026-12-01)** — Phase 3 절 "세부 계획"(31 PR · 설치본 릴리스 R3a·R3b · 사용자 결정 9건). 구현은 0단계 + 구간 A(P3-00 ~ P3-21)부터, R3a 릴리스 PR(P3-22) 앞에서 멈춘다. 구간 B(독립형 저장본 암호화·백업)는 R3a 뒤 게이트 S에서 다시 계획한다. Phase 4(계약·Python)와는 서로 독립이다.
 29. **Phase 3 중간 릴리스 R3a = 7.3.4(P3-22) — 버전 범프(#571)·설치본 빌드(범프 커밋에서 한 번)·서명·패키지 스택 리허설·`docs/UPDATE_7.3.4.md`·독립형 안내문 완료(2026-12-01)** — Phase 3 절 "중간 릴리스 R3a = 7.3.4(P3-22) 현황". 남은 것 = 최종 패키지·사용자 점검(시범 PC EMR)·태그·운영 배포. 설치본만 내는 릴리스다 — 서버·화면 코드와 DB는 7.3.3 그대로, 새 DB 마이그레이션 0. 인트라넷 설치본 7.3.2 → 7.3.4(시범 PC 수동 → 자동 업데이트 스위치), 독립형 설치본 7.1.4 → 7.3.4(직접 전달).
 30. **Phase 3 종료 릴리스 R3b = 7.3.5(P3-30) — 버전 범프(#601)·감사 허용 목록(#602)·설치본 두 종류 빌드(`f1a0220`에서 한 번)·서명·패키지 스택 리허설·`docs/UPDATE_7.3.5.md`·독립형 안내문 완료(2026-12-05)** — Phase 3 절 "종료 릴리스 R3b = 7.3.5(P3-30) 현황". 남은 것 = 최종 패키지·태그·운영 배포(사용자). 서버 코드·DB는 7.3.3 그대로(새 DB 마이그레이션 0, 서버 이미지는 화면 묶음만), 순서는 스위치 끄기 → 서버 → 시범 PC → 스위치 → 끄기, 독립형은 서버 확인 뒤 직접 전달.
+31. **Phase 4(계약·Python) 세부 계획 승인(2026-12-05)** — Phase 4 절 "세부 계획"(23 PR + 종료 릴리스 R4 예정 7.3.6 서버 전용 · 사용자 결정 4건). 구현은 구간 A(P4-00 ~ P4-16)부터, 끝에서 계획 세션의 독립 확인. 7.3.5 운영 배포와 겹쳐 진행한다(main에 머지, 7.3.5의 급한 수정은 태그 `v7.3.5`에서 딴 가지).
 
 ---
 
