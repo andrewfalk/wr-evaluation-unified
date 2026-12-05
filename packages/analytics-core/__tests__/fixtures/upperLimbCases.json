@@ -1,0 +1,3697 @@
+{
+  "_comment": "P4-17 상지(팔꿈치 · 손목) 특성화 골든의 입력 — 합성 값만. 생성기: 구현 세션 임시 도구(gen-upper-limb-cases.mjs). 사례를 고치지 말고 새 사례를 더한다.",
+  "patientCases": [
+    {
+      "id": "elbow-bk2101-all-flags-gate",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "BK2101",
+        "grade:고도(관문)",
+        "flags:many",
+        "temporal:high",
+        "complete:true"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "고도"
+          ],
+          "complete": true,
+          "extract": "고도"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "insufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition",
+                        "force",
+                        "awkward_posture"
+                      ],
+                      "repetition_level": "frequent",
+                      "force_level": "high",
+                      "awkward_posture_level": "frequent",
+                      "static_holding_level": "frequent",
+                      "daily_exposure_hours": "4",
+                      "shift_share_percent": "50",
+                      "direct_pressure_level": "frequent",
+                      "vibration_exposure": "present",
+                      "bk2101_cycle_seconds": "0.3",
+                      "bk2101_monotony": "yes",
+                      "bk2101_forced_dorsal_extension": "no",
+                      "bk2101_prosupination": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-bk2101-mild-rate-per-hour",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "BK2101",
+        "grade:경도",
+        "daily:low",
+        "rest:insufficient",
+        "temporal:unclear",
+        "narrative:bk2101-rate"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "경도"
+          ]
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.0",
+                "name": "내측 상과염",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "insufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "occasional",
+                      "daily_exposure_hours": "1",
+                      "shift_share_percent": "10",
+                      "static_holding_level": "none",
+                      "bk2101_cycle_seconds": "",
+                      "bk2101_repetition_per_hour": "120",
+                      "bk2101_monotony": "unclear",
+                      "bk2101_forced_dorsal_extension": "no",
+                      "bk2101_prosupination": "no"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-bk2105-dynamic-required-missing",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "BK2105",
+        "grade:중등도",
+        "daily:moderate",
+        "branch:BK2105 압박 원인 동적 필수",
+        "labels:occasional·mild",
+        "complete:false"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "중등도"
+          ],
+          "complete": false
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "팔꿈치 점액낭염",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "moderate",
+                      "daily_exposure_hours": "2",
+                      "shift_share_percent": "25",
+                      "direct_pressure_level": "occasional",
+                      "bk2105_elbow_leaning": "no",
+                      "bk2105_pressure_source": []
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-bk2105-pressure-none-continuous",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "BK2105",
+        "grade:고도(관문)",
+        "branch:BK2105 압박 없음 → 원인 비필수",
+        "work:continuous",
+        "rest:moderate+continuous"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "고도"
+          ]
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "주두 점액낭염",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "continuous",
+                      "rest_distribution": "moderate",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "frequent",
+                      "daily_exposure_hours": "1.5",
+                      "shift_share_percent": "",
+                      "direct_pressure_level": "none",
+                      "bk2105_elbow_leaning": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-bk2106-no-workload",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "BK2106",
+        "grade:중등도",
+        "daily:none",
+        "labels:unknown pressure source",
+        "complete:false"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "중등도"
+          ],
+          "complete": false
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "주관증후군",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "awkward_posture"
+                      ],
+                      "awkward_posture_level": "frequent",
+                      "direct_pressure_level": "frequent",
+                      "static_holding_level": "occasional",
+                      "bk2106_pressure_source": [
+                        "tool_edge",
+                        "synthetic_unknown"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-bk2103-vibration-gate-toolpress-from-grip",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "BK2103",
+        "grade:고도(관문)",
+        "normalize:공구 압박 보정(bk2103_frequent_high_force_grip)",
+        "labels:mild",
+        "vibration"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "고도"
+          ]
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "T75.2",
+                "name": "진동성 팔꿈치 관절병증",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "mild",
+                      "daily_exposure_hours": "5",
+                      "shift_share_percent": "60",
+                      "vibration_exposure": "present",
+                      "bk2103_vibration_tool_type": [
+                        "grinder",
+                        "other"
+                      ],
+                      "bk2103_daily_vibration_hours": "2",
+                      "bk2103_tool_pressing": "",
+                      "bk2103_frequent_high_force_grip": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-bk2103-toolpress-from-bk2106-fields",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "BK2103",
+        "normalize:공구 압박 보정(bk2106_tool_pressing · bk2106_frequent_high_force_grip — 팔꿈치만)",
+        "grade:경도"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "경도",
+            "경도"
+          ],
+          "extract": "경도"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              },
+              {
+                "id": "job-2",
+                "jobName": "합성 직력 B"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "T75.2",
+                "name": "진동 장해",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "none",
+                      "daily_exposure_hours": "0.5",
+                      "shift_share_percent": "5",
+                      "vibration_exposure": "none",
+                      "bk2106_tool_pressing": "yes"
+                    }
+                  ]
+                },
+                {
+                  "sharedJobId": "job-2",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "none",
+                      "daily_exposure_hours": "0.5",
+                      "shift_share_percent": "5",
+                      "vibration_exposure": "none",
+                      "bk2106_frequent_high_force_grip": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-link-no-not-burden",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "grade:부담 작업 아님",
+        "flag:direct_anatomic_link=no",
+        "narrative:연결성 없음",
+        "normalize:exposure_types 목록 밖 값 제거"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "부담 작업 아님"
+          ]
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "direct_anatomic_link": "no",
+                      "exposure_types": [
+                        "repetition",
+                        "synthetic_unknown"
+                      ],
+                      "daily_exposure_hours": "8"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-link-yes-no-exposure",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "flag:core_exposure_unclear(연결성 있음 · 노출 없음)",
+        "grade:부담 작업 아님(1개)",
+        "daily:high 경계 3시간"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "부담 작업 아님"
+          ]
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [],
+                      "daily_exposure_hours": "3"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-no-bk-count-high",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "BK 없음(분기 미입력)",
+        "grade:고도(개수 5 이상 · 관문 아님)",
+        "missing:BK 유형"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "고도"
+          ]
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M25.52",
+                "name": "팔꿈치 통증",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "insufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force",
+                        "awkward_posture"
+                      ],
+                      "force_level": "high",
+                      "awkward_posture_level": "frequent",
+                      "daily_exposure_hours": "2",
+                      "shift_share_percent": "25",
+                      "direct_pressure_level": "frequent",
+                      "vibration_exposure": "present"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-multi-job-boundaries-excluded-invalid",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "daily 경계(1.5h · 40% · 19.9%)",
+        "신체부담평가 미포함 직력(일부)",
+        "extractor:invalid 숫자",
+        "extractor:최고 등급 롤업",
+        "다직력 × 다상병"
+      ],
+      "expect": {
+        "elbow": {
+          "complete": true,
+          "extract": "고도!"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              },
+              {
+                "id": "job-2",
+                "jobName": "합성 직력 B"
+              },
+              {
+                "id": "job-3",
+                "jobName": "합성 직력 C",
+                "excludeFromAnalysis": true
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow"
+              },
+              {
+                "id": "dx-2",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "주관증후군",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "frequent",
+                      "daily_exposure_hours": "1.5",
+                      "shift_share_percent": "19.9",
+                      "bk2101_cycle_seconds": "2",
+                      "bk2101_monotony": "yes",
+                      "static_holding_level": "none",
+                      "bk2101_forced_dorsal_extension": "no",
+                      "bk2101_prosupination": "no"
+                    },
+                    {
+                      "diagnosisId": "dx-2",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "high",
+                      "daily_exposure_hours": "abc",
+                      "shift_share_percent": "40",
+                      "direct_pressure_level": "none",
+                      "static_holding_level": "frequent"
+                    }
+                  ]
+                },
+                {
+                  "sharedJobId": "job-2",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "no"
+                    },
+                    {
+                      "diagnosisId": "dx-2",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "awkward_posture"
+                      ],
+                      "awkward_posture_level": "occasional",
+                      "daily_exposure_hours": "2.9",
+                      "shift_share_percent": "10",
+                      "direct_pressure_level": "occasional",
+                      "static_holding_level": "none",
+                      "bk2106_pressure_source": [
+                        "hard_surface"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "sharedJobId": "job-3",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "daily_exposure_hours": "not-a-number",
+                      "bk2101_cycle_seconds": "x"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-excluded-job-invalid-ignored",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "신체부담평가 미포함 직력(일부)",
+        "extractor:미포함 직력의 잘못된 숫자는 무시"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "경도"
+          ],
+          "complete": true,
+          "extract": "경도"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              },
+              {
+                "id": "job-2",
+                "jobName": "합성 직력 B",
+                "excludeFromAnalysis": true
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "주관증후군",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "insufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "none",
+                      "daily_exposure_hours": "1",
+                      "shift_share_percent": "10",
+                      "direct_pressure_level": "none",
+                      "static_holding_level": "none"
+                    }
+                  ]
+                },
+                {
+                  "sharedJobId": "job-2",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "daily_exposure_hours": "bad",
+                      "shift_share_percent": "bad",
+                      "bk2101_cycle_seconds": "bad",
+                      "bk2101_repetition_per_hour": "bad"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-donor-copy-corrupted-arrays",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "normalize:깨진 배열 표식(팔꿈치 배열 전용 필드 3개)",
+        "normalize:도너 복사 · 표식 전달",
+        "manual BK 유지",
+        "manual 빈 BK → auto"
+      ],
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "팔꿈치 점액낭염",
+                "moduleId": "elbow"
+              },
+              {
+                "id": "dx-2",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "주두 점액낭염",
+                "moduleId": "elbow"
+              },
+              {
+                "id": "dx-3",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow"
+              },
+              {
+                "id": "dx-4",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.0",
+                "name": "내측 상과염",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": "repetition",
+                      "bk2105_elbow_leaning": "yes",
+                      "direct_pressure_level": "frequent",
+                      "bk2105_pressure_source": "hard_surface",
+                      "bk2106_pressure_source": null,
+                      "daily_exposure_hours": "3",
+                      "shift_share_percent": "30"
+                    },
+                    {
+                      "diagnosisId": "dx-3",
+                      "bkSelectionMode": "manual",
+                      "selectedBkType": "BK2106",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "moderate",
+                      "daily_exposure_hours": "1",
+                      "shift_share_percent": "10",
+                      "direct_pressure_level": "none",
+                      "static_holding_level": "none"
+                    },
+                    {
+                      "diagnosisId": "dx-4",
+                      "bkSelectionMode": "manual",
+                      "selectedBkType": "",
+                      "direct_anatomic_link": ""
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-legacy-diagnosis-evaluations",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "normalize:옛 diagnosisEvaluations",
+        "normalize:linkedJobId(둘째 직력 · 없으면 첫 직력)",
+        "normalize:temporalRelation 옛 이름",
+        "normalize:잘못된 원소 거르기"
+      ],
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              },
+              {
+                "id": "job-2",
+                "jobName": "합성 직력 B"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow"
+              },
+              {
+                "id": "dx-2",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "팔꿈치 점액낭염",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "returnConsiderations": "합성 복귀 고려 사항",
+              "temporalRelation": {
+                "recent_task_change": "new_task",
+                "task_change_date": "2024-02-30",
+                "symptom_onset_interval": 3,
+                "improves_with_rest": "maybe"
+              },
+              "diagnosisEvaluations": [
+                {
+                  "diagnosisId": "dx-1",
+                  "linkedJobId": "job-2",
+                  "selectedBkType": "BK2101",
+                  "main_task_name": "옛 형식 작업",
+                  "direct_anatomic_link": "yes",
+                  "exposure_types": [
+                    "repetition"
+                  ]
+                },
+                {
+                  "diagnosisId": "dx-2",
+                  "main_task_name": "옛 형식 작업 2",
+                  "direct_anatomic_link": "no"
+                },
+                null,
+                {
+                  "linkedJobId": "job-1",
+                  "main_task_name": "상병 없음"
+                },
+                {
+                  "diagnosisId": "dx-unknown",
+                  "linkedJobId": "job-1",
+                  "main_task_name": "모르는 상병"
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-corrupted-job-evaluations",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "normalize:jobEvaluations 잘못된 원소",
+        "normalize:exposure_types 비배열",
+        "normalize:_pendingPreset 제거 · 다른 필드 유지",
+        "temporal extractor: 배열 값 invalid"
+      ],
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": [
+                  "none"
+                ],
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": ""
+              },
+              "jobEvaluations": [
+                null,
+                "synthetic-string",
+                {
+                  "sharedJobId": "job-1",
+                  "_pendingPreset": {
+                    "main_task_name": "대기"
+                  },
+                  "extraField": "keep",
+                  "diagnosisEntries": [
+                    null,
+                    {
+                      "diagnosisId": "dx-1",
+                      "exposure_types": "repetition",
+                      "direct_anatomic_link": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-all-jobs-excluded",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "신체부담평가 미포함 직력(전부)",
+        "extractor:not_applicable",
+        "complete:true(상병만 완료)"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [],
+          "complete": true,
+          "extract": "not_applicable"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A",
+                "excludeFromAnalysis": true
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {},
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "direct_anatomic_link": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-diagnosis-incomplete-both-sides",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "complete:false(양측 · low 사유 없음)",
+        "complete:false(직력 0)"
+      ],
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow",
+                "side": "both",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "low",
+                "reasonRight": [],
+                "confirmedLeft": "confirmed",
+                "assessmentLeft": "high"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": []
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-right-low-without-reason",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "complete:false(오른쪽 low 사유 없음 — 다른 입력은 모두 완료)"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "중등도"
+          ],
+          "complete": false
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "low",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow",
+                "reasonRight": []
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "insufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "occasional",
+                      "daily_exposure_hours": "2",
+                      "shift_share_percent": "25",
+                      "bk2101_cycle_seconds": "10",
+                      "bk2101_monotony": "no",
+                      "static_holding_level": "none",
+                      "bk2101_forced_dorsal_extension": "no",
+                      "bk2101_prosupination": "no"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-right-low-with-reason",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "complete:true(low + 사유 있음)"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [
+            "중등도"
+          ],
+          "complete": true
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "low",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow",
+                "reasonRight": [
+                  "합성 사유"
+                ]
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "insufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "occasional",
+                      "daily_exposure_hours": "2",
+                      "shift_share_percent": "25",
+                      "bk2101_cycle_seconds": "10",
+                      "bk2101_monotony": "no",
+                      "static_holding_level": "none",
+                      "bk2101_forced_dorsal_extension": "no",
+                      "bk2101_prosupination": "no"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-inactive-module",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "extractor:structural_missing(비활성)"
+      ],
+      "expect": {
+        "elbow": {
+          "extract": "structural_missing"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "jobEvaluations": []
+            }
+          },
+          "activeModules": [
+            "knee"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-module-not-object",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "extractor:structural_missing(모듈 값이 객체 아님)"
+      ],
+      "expect": {
+        "elbow": {
+          "extract": "structural_missing"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": []
+          },
+          "modules": {
+            "elbow": "synthetic"
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-no-diagnoses",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "extractor:not_entered(상병 없음)",
+        "complete:false(상병 없음)",
+        "다른 모듈 상병 · __none__ 거르기"
+      ],
+      "expect": {
+        "elbow": {
+          "grades": [],
+          "complete": false,
+          "extract": "not_entered"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M17.1",
+                "name": "무릎 골관절염",
+                "moduleId": "knee"
+              },
+              {
+                "id": "dx-2",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "외측 상과염",
+                "moduleId": "__none__"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": []
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-bk2113-all-flags-gate",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "BK2113",
+        "grade:고도(관문)",
+        "BK2113 결합 노출 + 패턴",
+        "flags:many",
+        "complete:true"
+      ],
+      "expect": {
+        "wrist": {
+          "grades": [
+            "고도"
+          ],
+          "complete": true
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "G56.0",
+                "name": "수근관증후군",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "insufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition",
+                        "force",
+                        "awkward_posture"
+                      ],
+                      "repetition_level": "frequent",
+                      "force_level": "high",
+                      "awkward_posture_level": "frequent",
+                      "daily_exposure_hours": "4",
+                      "shift_share_percent": "50",
+                      "direct_pressure_level": "frequent",
+                      "vibration_exposure": "present",
+                      "bk2113_repetitive_wrist_motion": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-bk2113-combined-only-count-high",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "BK2113",
+        "BK2113 결합 노출(패턴 없이)",
+        "grade:고도(개수 5 이상 · 관문 아님)"
+      ],
+      "expect": {
+        "wrist": {
+          "grades": [
+            "고도"
+          ]
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "G56.0",
+                "name": "수근관증후군",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "moderate",
+                      "daily_exposure_hours": "2",
+                      "shift_share_percent": "25",
+                      "vibration_exposure": "present",
+                      "bk2113_repetitive_wrist_motion": "no"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-bk2113-mild-missing-branch",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "BK2113",
+        "grade:경도",
+        "missing:BK2113 분기 필드",
+        "labels:mild(경도)",
+        "complete:false"
+      ],
+      "expect": {
+        "wrist": {
+          "grades": [
+            "경도"
+          ],
+          "complete": false
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "carpal tunnel syndrome",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "mild",
+                      "daily_exposure_hours": "2",
+                      "shift_share_percent": "25"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-bk2101-rate-per-hour-high-freq",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "BK2101",
+        "BK2101 시간당 반복(주기 없음) · 고빈도",
+        "narrative:손목 BK2101 위임",
+        "grade:중등도"
+      ],
+      "expect": {
+        "wrist": {
+          "grades": [
+            "중등도"
+          ]
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M65.3",
+                "name": "방아쇠수지",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "frequent",
+                      "daily_exposure_hours": "1",
+                      "shift_share_percent": "10",
+                      "bk2101_cycle_seconds": "",
+                      "bk2101_repetition_per_hour": "12000",
+                      "bk2101_monotony": "yes",
+                      "static_holding_level": "none",
+                      "bk2101_forced_dorsal_extension": "yes",
+                      "bk2101_prosupination": "no"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-bk2103-no-tools-toolpress-not-from-bk2106",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "BK2103",
+        "normalize:공구 압박 보정 근거(손목은 bk2103_frequent_high_force_grip 하나만)",
+        "missing:공구 압박",
+        "vibration(공구 없음 → 패턴 없음)"
+      ],
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "손목 관절병증",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "high",
+                      "daily_exposure_hours": "3",
+                      "shift_share_percent": "35",
+                      "vibration_exposure": "present",
+                      "bk2103_vibration_tool_type": [],
+                      "bk2103_daily_vibration_hours": "",
+                      "bk2106_tool_pressing": "yes",
+                      "bk2106_frequent_high_force_grip": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-bk2103-toolpress-from-grip",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "BK2103",
+        "normalize:공구 압박 보정(bk2103_frequent_high_force_grip)",
+        "grade:고도(관문)"
+      ],
+      "expect": {
+        "wrist": {
+          "grades": [
+            "고도"
+          ],
+          "complete": true,
+          "extract": "고도"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "Kienböck 병",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "moderate",
+                      "daily_exposure_hours": "5",
+                      "shift_share_percent": "60",
+                      "vibration_exposure": "present",
+                      "bk2103_vibration_tool_type": [
+                        "impact_wrench",
+                        "sander"
+                      ],
+                      "bk2103_daily_vibration_hours": "3",
+                      "bk2103_frequent_high_force_grip": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-bk2106-dynamic-pressure-source",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "BK2106",
+        "branch:BK2106 압박 원인 동적 필수",
+        "labels:occasional(가끔)",
+        "grade:고도(개수 5 — 관문 아님)"
+      ],
+      "expect": {
+        "wrist": {
+          "grades": [
+            "고도"
+          ],
+          "complete": false
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "Guyon 관 증후군",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "awkward_posture"
+                      ],
+                      "awkward_posture_level": "frequent",
+                      "daily_exposure_hours": "2",
+                      "shift_share_percent": "",
+                      "direct_pressure_level": "occasional",
+                      "static_holding_level": "occasional",
+                      "bk2106_pressure_source": []
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-link-no-not-burden",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "grade:부담 작업 아님",
+        "flag:direct_anatomic_link=no",
+        "narrative:연결성 없음(손목 문구)"
+      ],
+      "expect": {
+        "wrist": {
+          "grades": [
+            "부담 작업 아님"
+          ],
+          "complete": true,
+          "extract": "부담 작업 아님"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "G56.0",
+                "name": "수근관증후군",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "direct_anatomic_link": "no",
+                      "exposure_types": [
+                        "force"
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-double-judgment-both-active",
+      "modules": [
+        "elbow",
+        "wrist"
+      ],
+      "covers": [
+        "손목 이중 판정(해석 실패 → BK 추론)",
+        "__none__ · 다른 모듈 상병",
+        "두 모듈 함께 활성",
+        "G56.2 + 손목 낱말"
+      ],
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "DIP arthritis"
+              },
+              {
+                "id": "dx-2",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "수근관증후군",
+                "moduleId": "__none__"
+              },
+              {
+                "id": "dx-3",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "name": "외측 상과염"
+              },
+              {
+                "id": "dx-4",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "G56.2",
+                "name": "기용관 척골신경 압박"
+              },
+              {
+                "id": "dx-5",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "합성 상병 이름"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": []
+            },
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": []
+            }
+          },
+          "activeModules": [
+            "elbow",
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-donor-copy-corrupted-arrays",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "normalize:깨진 배열 표식(손목 배열 전용 필드 2개 — bk2105는 보정 안 함)",
+        "normalize:도너 복사 · 표식 전달"
+      ],
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "Kienböck 병",
+                "moduleId": "wrist"
+              },
+              {
+                "id": "dx-2",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "손가락 관절염",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "high",
+                      "daily_exposure_hours": "3",
+                      "shift_share_percent": "30",
+                      "vibration_exposure": "present",
+                      "bk2103_vibration_tool_type": "grinder",
+                      "bk2106_pressure_source": 7,
+                      "bk2105_pressure_source": "hard_surface",
+                      "bk2103_tool_pressing": "no"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-legacy-diagnosis-evaluations",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "normalize:옛 diagnosisEvaluations",
+        "normalize:linkedJobId",
+        "normalize:temporalRelation 옛 이름",
+        "temporal extractor 정상 값"
+      ],
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              },
+              {
+                "id": "job-2",
+                "jobName": "합성 직력 B"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "G56.0",
+                "name": "수근관증후군",
+                "moduleId": "wrist"
+              },
+              {
+                "id": "dx-2",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M65.4",
+                "name": "드퀘르벵 건초염",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalRelation": {
+                "recent_task_change": "process_change",
+                "task_change_date": "2024-01-15",
+                "symptom_onset_interval": "within_1_month",
+                "improves_with_rest": "no"
+              },
+              "diagnosisEvaluations": [
+                {
+                  "diagnosisId": "dx-1",
+                  "linkedJobId": "job-2",
+                  "selectedBkType": "BK2113",
+                  "main_task_name": "옛 형식 작업",
+                  "direct_anatomic_link": "yes",
+                  "exposure_types": [
+                    "repetition"
+                  ]
+                },
+                {
+                  "diagnosisId": "dx-2",
+                  "main_task_name": "옛 형식 작업 2"
+                },
+                "synthetic"
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-multi-job-excluded-invalid",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "신체부담평가 미포함 직력(일부)",
+        "extractor:invalid 숫자",
+        "extractor:최고 등급 롤업",
+        "daily:continuous 짧은 시간"
+      ],
+      "expect": {
+        "wrist": {
+          "grades": [
+            "경도",
+            "고도"
+          ],
+          "complete": true,
+          "extract": "고도!"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              },
+              {
+                "id": "job-2",
+                "jobName": "합성 직력 B",
+                "excludeFromAnalysis": true
+              },
+              {
+                "id": "job-3",
+                "jobName": "합성 직력 C"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "G56.0",
+                "name": "수근관증후군",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "continuous",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "occasional",
+                      "daily_exposure_hours": "0.5",
+                      "shift_share_percent": "5",
+                      "bk2113_repetitive_wrist_motion": "yes",
+                      "bk2101_repetition_per_hour": "zz"
+                    }
+                  ]
+                },
+                {
+                  "sharedJobId": "job-2",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "daily_exposure_hours": "bad"
+                    }
+                  ]
+                },
+                {
+                  "sharedJobId": "job-3",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition",
+                        "force"
+                      ],
+                      "repetition_level": "frequent",
+                      "force_level": "high",
+                      "daily_exposure_hours": "6",
+                      "shift_share_percent": "70",
+                      "bk2113_repetitive_wrist_motion": "yes"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-all-jobs-excluded",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "신체부담평가 미포함 직력(전부)",
+        "extractor:not_applicable",
+        "complete:true"
+      ],
+      "expect": {
+        "wrist": {
+          "grades": [],
+          "complete": true,
+          "extract": "not_applicable"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A",
+                "excludeFromAnalysis": true
+              },
+              {
+                "id": "job-2",
+                "jobName": "합성 직력 B",
+                "excludeFromAnalysis": true
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "G56.0",
+                "name": "수근관증후군",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {},
+              "jobEvaluations": []
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-inactive-and-no-diagnoses",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "extractor:structural_missing(비활성)"
+      ],
+      "expect": {
+        "wrist": {
+          "extract": "structural_missing"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "G56.0",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "jobEvaluations": []
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-left-low-without-reason",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "complete:false(왼쪽 low 사유 없음)",
+        "extractor:정상 값(연결성 없음)"
+      ],
+      "expect": {
+        "wrist": {
+          "complete": false,
+          "extract": "부담 작업 아님"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "code": "G56.0",
+                "name": "수근관증후군",
+                "moduleId": "wrist",
+                "side": "left",
+                "confirmedLeft": "confirmed",
+                "assessmentLeft": "low",
+                "reasonLeft": []
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "direct_anatomic_link": "no"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-no-bk-link-yes",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "BK 없음(손목 분기 미입력 서술)",
+        "missing:BK 유형"
+      ],
+      "expect": {
+        "wrist": {
+          "complete": false
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M25.53",
+                "name": "합성 손목 통증",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "none",
+                "task_change_date": "",
+                "symptom_onset_interval": "",
+                "improves_with_rest": "no"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "awkward_posture"
+                      ],
+                      "awkward_posture_level": "frequent",
+                      "daily_exposure_hours": "1",
+                      "shift_share_percent": "10",
+                      "direct_pressure_level": "frequent",
+                      "vibration_exposure": "present"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-no-diagnoses",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "extractor:not_entered(상병 없음)",
+        "complete:false(상병 없음)",
+        "다른 모듈 상병 · __none__ 거르기"
+      ],
+      "expect": {
+        "wrist": {
+          "grades": [],
+          "complete": false,
+          "extract": "not_entered"
+        }
+      },
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "code": "M77.1",
+                "name": "외측 상과염",
+                "moduleId": "elbow"
+              },
+              {
+                "id": "dx-2",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "수근관증후군",
+                "moduleId": "__none__"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": []
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    },
+    {
+      "id": "elbow-odd-selected-bk-values",
+      "modules": [
+        "elbow"
+      ],
+      "covers": [
+        "BK 선택 값 경계(constructor · 숫자 · 배열 · __proto__)",
+        "분기 이름 표 조회"
+      ],
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "합성 상병 1",
+                "moduleId": "elbow"
+              },
+              {
+                "id": "dx-2",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "합성 상병 2",
+                "moduleId": "elbow"
+              },
+              {
+                "id": "dx-3",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "합성 상병 3",
+                "moduleId": "elbow"
+              },
+              {
+                "id": "dx-4",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "합성 상병 4",
+                "moduleId": "elbow"
+              }
+            ]
+          },
+          "modules": {
+            "elbow": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "bkSelectionMode": "manual",
+                      "selectedBkType": "constructor",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "high",
+                      "daily_exposure_hours": "4",
+                      "shift_share_percent": "50"
+                    },
+                    {
+                      "diagnosisId": "dx-2",
+                      "bkSelectionMode": "manual",
+                      "selectedBkType": 2101,
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "frequent",
+                      "daily_exposure_hours": "4",
+                      "shift_share_percent": "50",
+                      "bk2101_cycle_seconds": "0.2"
+                    },
+                    {
+                      "diagnosisId": "dx-3",
+                      "bkSelectionMode": "manual",
+                      "selectedBkType": [
+                        "BK2101"
+                      ],
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "frequent",
+                      "daily_exposure_hours": "4",
+                      "shift_share_percent": "50",
+                      "bk2101_cycle_seconds": "0.2"
+                    },
+                    {
+                      "diagnosisId": "dx-4",
+                      "bkSelectionMode": "manual",
+                      "selectedBkType": "__proto__",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "moderate",
+                      "daily_exposure_hours": "1",
+                      "shift_share_percent": "10"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "elbow"
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrist-odd-selected-bk-values",
+      "modules": [
+        "wrist"
+      ],
+      "covers": [
+        "BK 선택 값 경계(constructor · 숫자 · 배열 · __proto__)",
+        "분기 이름 표 조회"
+      ],
+      "payload": {
+        "data": {
+          "shared": {
+            "birthDate": "1980-05-10",
+            "injuryDate": "2024-06-01",
+            "height": 172,
+            "weight": 68,
+            "jobs": [
+              {
+                "id": "job-1",
+                "jobName": "합성 직력 A"
+              }
+            ],
+            "diagnoses": [
+              {
+                "id": "dx-1",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "합성 상병 1",
+                "moduleId": "wrist"
+              },
+              {
+                "id": "dx-2",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "합성 상병 2",
+                "moduleId": "wrist"
+              },
+              {
+                "id": "dx-3",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "합성 상병 3",
+                "moduleId": "wrist"
+              },
+              {
+                "id": "dx-4",
+                "side": "right",
+                "confirmedRight": "confirmed",
+                "assessmentRight": "high",
+                "name": "합성 상병 4",
+                "moduleId": "wrist"
+              }
+            ]
+          },
+          "modules": {
+            "wrist": {
+              "temporalSequence": {
+                "recent_task_change": "increased_load",
+                "task_change_date": "2024-03-01",
+                "symptom_onset_interval": "1_3_months",
+                "improves_with_rest": "yes"
+              },
+              "jobEvaluations": [
+                {
+                  "sharedJobId": "job-1",
+                  "diagnosisEntries": [
+                    {
+                      "diagnosisId": "dx-1",
+                      "bkSelectionMode": "manual",
+                      "selectedBkType": "constructor",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "high",
+                      "daily_exposure_hours": "4",
+                      "shift_share_percent": "50"
+                    },
+                    {
+                      "diagnosisId": "dx-2",
+                      "bkSelectionMode": "manual",
+                      "selectedBkType": 2101,
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "frequent",
+                      "daily_exposure_hours": "4",
+                      "shift_share_percent": "50",
+                      "bk2101_cycle_seconds": "0.2"
+                    },
+                    {
+                      "diagnosisId": "dx-3",
+                      "bkSelectionMode": "manual",
+                      "selectedBkType": [
+                        "BK2101"
+                      ],
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "repetition"
+                      ],
+                      "repetition_level": "frequent",
+                      "daily_exposure_hours": "4",
+                      "shift_share_percent": "50",
+                      "bk2101_cycle_seconds": "0.2"
+                    },
+                    {
+                      "diagnosisId": "dx-4",
+                      "bkSelectionMode": "manual",
+                      "selectedBkType": "__proto__",
+                      "main_task_name": "합성 작업",
+                      "days_per_week": "5",
+                      "work_pattern": "intermittent",
+                      "rest_distribution": "sufficient",
+                      "direct_anatomic_link": "yes",
+                      "exposure_types": [
+                        "force"
+                      ],
+                      "force_level": "moderate",
+                      "daily_exposure_hours": "1",
+                      "shift_share_percent": "10"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "activeModules": [
+            "wrist"
+          ]
+        }
+      }
+    }
+  ],
+  "diagnosisProbes": [
+    {
+      "code": "M77.0"
+    },
+    {
+      "code": "m77.1 "
+    },
+    {
+      "code": "M77.9"
+    },
+    {
+      "code": "T75.2"
+    },
+    {
+      "code": "G56.0"
+    },
+    {
+      "code": "G56.2",
+      "name": "손목 척골신경"
+    },
+    {
+      "code": "G56.2",
+      "name": "팔꿈치 척골신경"
+    },
+    {
+      "code": "M65.3"
+    },
+    {
+      "code": "M65.4"
+    },
+    {
+      "code": "M65.30"
+    },
+    {
+      "name": "팔꿈치 점액낭염"
+    },
+    {
+      "name": "주관증후군"
+    },
+    {
+      "name": "척골신경 포착"
+    },
+    {
+      "name": "압박성 단신경병증"
+    },
+    {
+      "name": "진동성 팔꿈치 관절병증"
+    },
+    {
+      "name": "팔꿈치 골관절염"
+    },
+    {
+      "name": "박리성 골연골염"
+    },
+    {
+      "name": "외측 상과염"
+    },
+    {
+      "name": "테니스 엘보"
+    },
+    {
+      "name": "골프 엘보"
+    },
+    {
+      "name": "부착부 건병증"
+    },
+    {
+      "name": "삽입건병증"
+    },
+    {
+      "name": "수근관증후군"
+    },
+    {
+      "name": "Carpal Tunnel"
+    },
+    {
+      "name": "CTS"
+    },
+    {
+      "name": "방아쇠수지"
+    },
+    {
+      "name": "Trigger Thumb"
+    },
+    {
+      "name": "드퀘르벵"
+    },
+    {
+      "name": "De Quervain"
+    },
+    {
+      "name": "건초염"
+    },
+    {
+      "name": "tenosynovitis"
+    },
+    {
+      "name": "Kienbock"
+    },
+    {
+      "name": "월상골 무혈성 괴사"
+    },
+    {
+      "name": "손목 관절병증"
+    },
+    {
+      "name": "wrist arthrosis"
+    },
+    {
+      "name": "손가락 관절염"
+    },
+    {
+      "name": "수지 관절염"
+    },
+    {
+      "name": "DIP arthritis"
+    },
+    {
+      "name": "PIP arthritis"
+    },
+    {
+      "name": "Guyon 관 증후군"
+    },
+    {
+      "name": "기용관"
+    },
+    {
+      "name": "ulnar neuropathy at wrist"
+    },
+    {
+      "name": "손목 척골신경 압박"
+    },
+    {
+      "name": "합성 상병 이름"
+    },
+    {
+      "code": "G56.0",
+      "name": "팔꿈치 점액낭염"
+    },
+    {
+      "name": "외측 상과염",
+      "moduleId": "__none__"
+    },
+    {
+      "name": "수근관증후군",
+      "moduleId": "elbow"
+    },
+    {
+      "name": "외측 상과염",
+      "moduleId": "wrist"
+    },
+    {}
+  ],
+  "probeActiveModules": [
+    [],
+    [
+      "elbow"
+    ],
+    [
+      "wrist"
+    ],
+    [
+      "elbow",
+      "wrist"
+    ],
+    [
+      "knee"
+    ]
+  ],
+  "wristThresholdCases": [
+    {
+      "highByCount": 5,
+      "noneMax": 1,
+      "mildAt": 2,
+      "moderateMax": 4
+    },
+    {
+      "highByCount": 4,
+      "noneMax": 0,
+      "mildAt": 1,
+      "moderateMax": 3
+    },
+    {
+      "highByCount": 7,
+      "noneMax": 2,
+      "mildAt": 3,
+      "moderateMax": 6
+    },
+    {
+      "highByCount": 3,
+      "noneMax": 1,
+      "mildAt": 5,
+      "moderateMax": 2
+    }
+  ]
+}
