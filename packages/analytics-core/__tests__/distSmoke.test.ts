@@ -10,7 +10,7 @@
 // 이 테스트는 "빌드를 먼저 하라"는 명확한 에러로 실패해야 한다(조용히 skip하지 않는다).
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import tsupConfig from '../tsup.config';
@@ -18,7 +18,26 @@ import tsupConfig from '../tsup.config';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '../dist');
 
-const ENTRIES = Object.keys((tsupConfig as { entry: Record<string, string> }).entry).sort();
+// tsup 설정은 형식별 여러 개(P4-05) — 모든 설정의 엔트리를 합친다(지금은 셋 다 같은 목록).
+const CONFIGS = (Array.isArray(tsupConfig) ? tsupConfig : [tsupConfig]) as Array<{ entry: Record<string, string> }>;
+const ENTRIES = [...new Set(CONFIGS.flatMap((c) => Object.keys(c.entry)))].sort();
+
+// ESM 산출물(.js, 공통 조각 포함) 전부 — 레지스트리 상태가 한 파일에만 있는지 본다.
+function esmFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) return esmFiles(full);
+    return e.name.endsWith('.js') ? [full] : [];
+  });
+}
+
+describe('dist smoke — ESM splitting (P4-05)', () => {
+  it('the analytics registry state is bundled once in the ESM output (CJS keeps one copy per entry)', () => {
+    // registerAnalyticsModule의 중복 등록 오류 문구로 레지스트리 코드가 든 파일을 찾는다.
+    const withRegistry = esmFiles(distDir).filter((f) => readFileSync(f, 'utf8').includes('analyticsRegistry: duplicate moduleId'));
+    expect(withRegistry.map((f) => path.relative(distDir, f))).toHaveLength(1);
+  });
+});
 
 describe('dist smoke — every tsup entry', () => {
   it.each(ENTRIES)('%s: .js · .cjs · .d.ts · .d.cts exist, both formats load with the same exports', async (name) => {
