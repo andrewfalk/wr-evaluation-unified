@@ -90,4 +90,29 @@ describe.skipIf(!AVAILABLE)('runStatsEngine — 실제 Python + 실제 운영 wr
     expect(r1.continuous[0].mean).toBe(2);
     expect(r2.continuous[0].mean).toBe(5);
   }, 30000);
+
+  it('P4-14 — 입력이 상한과 정확히 같은 크기(한글 포함)여도 실제 analyze.py가 끝까지 읽고 정상 결과를 준다', async () => {
+    const { runStatsEngine, __resetStatsEngineForTests } = await import('../index.js');
+    const { ENGINE_PROTOCOL_VERSION } = await import('../protocol.js');
+    __resetStatsEngineForTests();
+
+    const variables = [
+      { key: '나이', kind: 'continuous' as const, values: [41, 52, 63] },
+      { key: '성별', kind: 'discrete' as const, values: ['남', '여', '여'] },
+    ];
+    const bytes = Buffer.byteLength(JSON.stringify({ protocolVersion: ENGINE_PROTOCOL_VERSION, variables }), 'utf8');
+    // vi.mock이 파일 위의 상수를 쓰므로 config는 정적 import 대신 여기서 읽는다(mock 객체 — 값을 바꿀 수 있다).
+    const configModule = await import('../../../config.js');
+    const stats = (configModule.default as unknown as { stats: { maxInputBytes: number } }).stats;
+    const saved = stats.maxInputBytes;
+    stats.maxInputBytes = bytes; // 서버가 STATS_ENGINE_MAX_INPUT_BYTES로 이 값을 넘긴다
+    try {
+      const result = await runStatsEngine({ variables });
+      expect(result.continuous[0].variableKey).toBe('나이');
+      expect(result.discrete[0].variableKey).toBe('성별');
+      expect(result.discrete[0].n).toBe(3);
+    } finally {
+      stats.maxInputBytes = saved;
+    }
+  }, 30000);
 });

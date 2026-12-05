@@ -21,6 +21,7 @@ import numpy as np
 
 from model_loader import build_body  # noqa: F401 — 쓰지 않지만 import 때 rtmlib를 불러 없으면 바로 실패한다(동작 유지)
 from tracker import IoUTracker
+from arg_checks import nonnegative_finite_float, nonnegative_int, positive_finite_float
 
 try:
     RTMLIB_VERSION = pkg_version("rtmlib")  # 실제 설치 버전 기록(메타데이터 거짓 방지)
@@ -246,8 +247,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True)
     ap.add_argument("--output", required=True)
-    ap.add_argument("--fps", type=float, default=5.0, help="target sampling fps")
-    ap.add_argument("--max-frames", type=int, default=0, help="0 = all sampled frames")
+    ap.add_argument("--fps", type=positive_finite_float, default=5.0, help="target sampling fps (> 0)")
+    ap.add_argument("--max-frames", type=nonnegative_int, default=0, help="0 = all sampled frames")
     ap.add_argument("--frames-dir", default=None,
                     help="지정 시 각 샘플 프레임을 <frameIndex>.jpg로 저장(overlay 검수 게이트, best-effort)")
     ap.add_argument("--pose-variant", choices=list(POSE_VARIANTS), default="body",
@@ -259,7 +260,7 @@ def main():
                          "standard(기본, rtmpose-s=기존 동작) | "
                          "auto(l/cuda 2단 검증 통과 시에만 rtmpose-l, 실패 시 tier만 강등·디바이스 계약 유지) | "
                          "high(dev 디버그 전용: l+cuda 강제, 불가 시 에러 exit — CPU-l 경로 금지)")
-    ap.add_argument("--det-interval-sec", type=float, default=None,
+    ap.add_argument("--det-interval-sec", type=nonnegative_finite_float, default=None,
                     help="det 실행 간격 초(6.0-15). 사이 샘플 프레임은 pose 키포인트 역산 박스 재사용 + "
                          "trackId 상속. 미지정=feature_config.json.detection.intervalSec(기본 0=매 프레임 det, "
                          "현행). 명시 시 config 오버라이드(A/B 벤치·dev용). 1 초과 값은 target 매핑 "

@@ -139,7 +139,7 @@ export function assertRegressionDiagnosticsWithinLimits(request: RegressionDiagn
 // 충돌 → 4MiB와 실제 바이트 사전검사"). config.stats.maxInputBytes(기본
 // 2MiB)를 그대로 쓰지 않는다 — outerFolds가 R×N 정수 배열이라(repeats=5,
 // maxRows=5000이면 25,000개) 일반 분석 요청보다 payload가 커진다.
-const PREDICTION_MAX_INPUT_BYTES = 4 * 1024 * 1024;
+export const PREDICTION_MAX_INPUT_BYTES = 4 * 1024 * 1024;
 
 export function assertPredictionWithinLimits(request: PredictionEngineRequest): void {
   const n = request.y.length;

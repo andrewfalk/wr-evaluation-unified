@@ -123,6 +123,9 @@ interface EngineRunConfig<T> {
   signal?: AbortSignal;
   /** PR4-B1 — spawn 직후 실제 PID를 알려준다(취소 registry가 소유권을 기록). */
   onSpawn?: (pid: number | undefined) => void;
+  /** P4-14 — 이 호출의 직렬화 입력 바이트 상한(assertLimits가 쓰는 값과 같게). 생략 시 config.stats.maxInputBytes.
+   * 자식 환경 변수 STATS_ENGINE_MAX_INPUT_BYTES로 넘겨 analyze.py가 표준 입력을 그만큼만 읽는다. */
+  maxInputBytes?: number;
 }
 
 export async function runEngineProcess<T>(cfg: EngineRunConfig<T>): Promise<T> {
@@ -149,7 +152,8 @@ export async function runEngineProcess<T>(cfg: EngineRunConfig<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const scriptPath = path.join(config.stats.scriptsDir, 'analyze.py');
     // SEC-A L10: only the allowed variables (process/childEnv.ts) — no DATABASE_URL or secrets. analyze.py reads
-    // STATS_ENGINE_TIMING itself, so it is passed explicitly from config.
+    // STATS_ENGINE_TIMING itself, so it is passed explicitly from config. P4-14: the input byte limit of this call
+    // (analyze.py reads stdin up to it and answers LIMIT_EXCEEDED beyond it).
     const env = buildChildEnv({
       OMP_NUM_THREADS: '1',
       OPENBLAS_NUM_THREADS: '1',
@@ -157,6 +161,7 @@ export async function runEngineProcess<T>(cfg: EngineRunConfig<T>): Promise<T> {
       NUMEXPR_NUM_THREADS: '1',
       VECLIB_MAXIMUM_THREADS: '1',
       STATS_ENGINE_TIMING: config.stats.timingEnabled ? '1' : undefined,
+      STATS_ENGINE_MAX_INPUT_BYTES: String(cfg.maxInputBytes ?? config.stats.maxInputBytes),
     });
 
     // 7차 검토 필수 수정 — spawn() 자체가 동기적으로 throw할 수 있다(예: 잘못된 옵션,

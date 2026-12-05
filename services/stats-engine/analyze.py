@@ -9,8 +9,10 @@
 """
 from __future__ import annotations
 
+import io
 import json
 import os
+import re
 import sys
 import time
 from typing import Any
@@ -155,13 +157,36 @@ def run_analysis(request: dict[str, Any]) -> dict[str, Any]:
     return run_descriptive(request)
 
 
+# P4-14 — 서버가 그 호출의 입력 바이트 상한을 이 변수로 넘긴다(숫자는 서버 설정에서 온다 — 여기에 적지 않는다).
+# 있으면 표준 입력을 바이트로 상한 + 1까지만 읽어 넘으면 LIMIT_EXCEEDED, 없으면(직접 실행 · 시험) 끝까지 읽는다.
+_MAX_INPUT_BYTES_ENV = "STATS_ENGINE_MAX_INPUT_BYTES"
+
+
+def _read_request_text() -> str:
+    limit_text = os.environ.get(_MAX_INPUT_BYTES_ENV)
+    if limit_text is None:
+        return sys.stdin.read()
+    if not re.fullmatch(r"[0-9]+", limit_text) or int(limit_text) <= 0:
+        raise ProtocolError("INVALID_INPUT", f"{_MAX_INPUT_BYTES_ENV} must be a positive integer")
+    limit = int(limit_text)
+    data = sys.stdin.buffer.read(limit + 1)
+    if len(data) > limit:
+        raise ProtocolError("LIMIT_EXCEEDED", f"입력이 상한({limit} bytes)을 초과")
+    # 글자로 바꾸는 방식은 sys.stdin.read()와 같게 — 같은 인코딩 · 오류 처리 · 줄바꿈 처리(파이썬이 표준 입력에
+    # 쓰는 값: 윈도는 줄바꿈 변환, 그 밖은 "\n" 그대로).
+    newline = None if os.name == "nt" else "\n"
+    return io.TextIOWrapper(
+        io.BytesIO(data), encoding=sys.stdin.encoding, errors=sys.stdin.errors, newline=newline,
+    ).read()
+
+
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "--selfcheck":
         return _selfcheck()
 
     marks: dict[str, float] = {"main": time.perf_counter()}
     try:
-        raw = sys.stdin.read()
+        raw = _read_request_text()
         marks["stdin"] = time.perf_counter()
         request = parse_and_validate_request(raw)
         marks["parsed"] = time.perf_counter()

@@ -5,7 +5,7 @@ import { PREDICTION_POLICY, computePredictionLambdaGrid } from '../../policy/pol
 import { ENGINE_PROTOCOL_VERSION, PredictionEngineRequest } from '../protocol';
 import { _PREDICTION_METRIC_NAMES, StatsEnginePredictionRawResultSchema, StatsEnginePredictionRawResult } from '../responseSchemas';
 import { StatsEngineResultInvalidError } from '../errors';
-import { assertPredictionWithinLimits } from '../limits';
+import { assertPredictionWithinLimits, PREDICTION_MAX_INPUT_BYTES } from '../limits';
 import { runEngineProcess, EngineRunOpts } from '../subprocess';
 
 export interface BuildPredictionEngineRequestInput {
@@ -151,6 +151,7 @@ export async function runPredictionStatsEngine(
 ): Promise<StatsEnginePredictionRawResult> {
   return runEngineProcess<StatsEnginePredictionRawResult>({
     assertLimits: () => assertPredictionWithinLimits(request),
+    maxInputBytes: PREDICTION_MAX_INPUT_BYTES, // assertPredictionWithinLimits와 같은 한도(P4-14)
     buildStdinPayload: () => ({ protocolVersion: ENGINE_PROTOCOL_VERSION, prediction: request }),
     parseSuccess: (parsed) => {
       const shapeResult = StatsEnginePredictionRawResultSchema.safeParse(parsed);

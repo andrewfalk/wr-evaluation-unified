@@ -40,7 +40,7 @@ const SERVICES_DIR = path.join(root, 'services');
 const STATS_DIR = path.join(SERVICES_DIR, 'stats-engine');
 const POSE_DIR = path.join(SERVICES_DIR, 'pose-inference');
 // Pose tests that run without cv2 / onnxruntime / rtmlib / model weights (services/pose-inference/README.md).
-const POSE_LIGHT_TESTS = ['test_feature_calc.py', 'test_keypoint_layout.py', 'test_validate_set.py'];
+const POSE_LIGHT_TESTS = ['test_arg_checks.py', 'test_feature_calc.py', 'test_keypoint_layout.py', 'test_validate_set.py'];
 const PYTHON = path.join(STATS_DIR, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 
 // Production-version test image for the stats engine, tagged by the content of the files that
