@@ -1,18 +1,41 @@
-// 6차 리뷰 권장 사항: vitest의 '@wr/analytics-core' alias(vitest.config.js)는 소스를
-// 직접 가리키므로, 여태까지의 유닛 테스트는 registerAnalyticsModule()의 등록 side effect가
-// 실제 배포 산출물(빌드된 dist)에서도 일어나는지는 검증하지 못했다. 이 테스트는 dist/index.js
-// (ESM)와 dist/index.cjs(CJS)를 상대경로로 직접 import/require해 확인한다.
+// dist 스모크 — @wr/analytics-core. 패키지 자체 시험(packages/analytics-core/__tests__)은 소스를 상대 경로로
+// 읽으므로, 실제 배포 산출물(dist)에서 registerAnalyticsModule()의 등록 side effect가 일어나는지와 엔트리마다
+// 산출물이 갖춰졌는지는 여기서 dist를 직접 import/require해 본다(소비처 — 앱 · 서버 · 루트 시험 — 는 패키지
+// exports를 거쳐 dist로 해석된다).
+//   - 엔트리 전부(tsup.config.ts의 entry 목록 기준, REFACTORING_ROADMAP Phase 4 P4-04): dist/<엔트리>.js ·
+//     .cjs · .d.ts · .d.cts가 있고, 두 형식이 로드되며 내보내는 이름이 같다.
+//   - index: 레지스트리 등록과 ESM · CJS 계산 결과 일치.
 //
 // 루트 package.json의 "pretest" 훅이 npm test 실행 전에 dist를 빌드한다 — dist가 없으면
 // 이 테스트는 "빌드를 먼저 하라"는 명확한 에러로 실패해야 한다(조용히 skip하지 않는다).
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
+import tsupConfig from '../tsup.config';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, '../dist');
+
+const ENTRIES = Object.keys((tsupConfig as { entry: Record<string, string> }).entry).sort();
+
+describe('dist smoke — every tsup entry', () => {
+  it.each(ENTRIES)('%s: .js · .cjs · .d.ts · .d.cts exist, both formats load with the same exports', async (name) => {
+    for (const ext of ['.js', '.cjs', '.d.ts', '.d.cts']) {
+      const file = path.join(distDir, `${name}${ext}`);
+      expect(existsSync(file), `${file}가 없습니다 — node scripts/prebuild-analytics-core.mjs를 먼저 실행하세요`).toBe(true);
+    }
+    const esm = await import(pathToFileURL(path.join(distDir, `${name}.js`)).href);
+    const require = createRequire(import.meta.url);
+    const cjsPath = path.join(distDir, `${name}.cjs`);
+    delete require.cache[require.resolve(cjsPath)];
+    const cjs = require(cjsPath) as Record<string, unknown>;
+    const esmKeys = Object.keys(esm).filter((k) => k !== 'default').sort();
+    expect(esmKeys.length).toBeGreaterThan(0);
+    expect(Object.keys(cjs).sort()).toEqual(esmKeys);
+  });
+});
 
 describe('dist smoke — 빌드된 산출물에서 registry가 실제로 등록되는지', () => {
   it('dist/index.js (ESM)를 직접 import하면 knee.relatedness.max가 등록돼 있다', async () => {
