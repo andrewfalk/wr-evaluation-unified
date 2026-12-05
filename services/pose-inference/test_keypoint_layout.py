@@ -52,5 +52,10 @@ def run():
     print("ALL PASS")
 
 
+def test_keypoint_layout():
+    # pytest 진입점(REFACTORING_ROADMAP Phase 4, P4-11 — check:full의 pose 가벼운 시험). 단언은 run() 그대로.
+    run()
+
+
 if __name__ == "__main__":
     run()

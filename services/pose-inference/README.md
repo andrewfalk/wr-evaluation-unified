@@ -81,6 +81,12 @@ docker run --rm --network none -v ${PWD}/services/pose-inference/samples:/clips:
 
 ## CI 정책
 - **상시(CI)**: 계약/스키마 검증(Node zod 테스트). 가중치·런타임 불필요.
+- **`npm run check:full` — "python unit tests (pose, light)"**: cv2 · onnxruntime · rtmlib · 가중치 없이 도는 시험만 pytest로 돈다 —
+  `test_feature_calc.py` · `test_keypoint_layout.py` · `test_validate_set.py`. 통계 엔진 테스트 이미지(`services/stats-engine/Dockerfile.test`,
+  Python 3.11 · numpy · jsonschema)를 다시 쓰므로 **운영 pose 이미지의 버전 대조가 아니다**. `test_validate_set.py`가 소스 폴더에
+  파일을 쓰므로 컨테이너 안에서 필요한 파일만 복사한 뒤 돌린다.
+- **수동(로컬 pose 환경 `.venv`)**: 런타임 · 가중치가 필요한 시험 — `test_model_loader.py`(rtmlib) · `test_det_interval.py` ·
+  `test_overlay_frames.py` · `test_wholebody_smoke.py`(cv2 · 가중치). 각각 `.venv/Scripts/python <파일>`로 돌려 `ALL PASS`를 본다.
 - **opt-in(수동)**: 실제 ONNX 추론 smoke — `RUN_POSE_INFERENCE_TESTS=1` 일 때만(가중치 다운로드 필요).
 
 ## PoC 성능 메모 (dev, CPU)

@@ -18,7 +18,10 @@
 //      server/Dockerfile, plus the pytest and ruff pins of requirements-dev.txt), built once and
 //      reused until those files change:
 //      - `ruff check` over services/ (services/ruff.toml), services/ mounted read-only;
-//      - pytest in services/stats-engine (services/stats-engine/pytest.ini), that folder mounted read-only.
+//      - pytest in services/stats-engine (services/stats-engine/pytest.ini), that folder mounted read-only;
+//      - the light pose tests (services/pose-inference, the files in POSE_LIGHT_TESTS): no cv2, onnxruntime,
+//        rtmlib or weights. Same image — not a check of the production pose versions. One of them writes
+//        into its own folder, so the needed files are copied inside the container first.
 //      The local venv is still used by the Node<->Python smoke and integration tests in steps 2-3.
 //   5. Production-dependency audit (scripts/verify-audit.mjs): fails on a high/critical npm
 //      advisory that is not in the reviewed list scripts/audit-allowlist.json. Needs the registry.
@@ -35,6 +38,9 @@ import { installAbortHandlers, isAborted, printSummary, root, runCheckSteps, run
 
 const SERVICES_DIR = path.join(root, 'services');
 const STATS_DIR = path.join(SERVICES_DIR, 'stats-engine');
+const POSE_DIR = path.join(SERVICES_DIR, 'pose-inference');
+// Pose tests that run without cv2 / onnxruntime / rtmlib / model weights (services/pose-inference/README.md).
+const POSE_LIGHT_TESTS = ['test_feature_calc.py', 'test_keypoint_layout.py', 'test_validate_set.py'];
 const PYTHON = path.join(STATS_DIR, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 
 // Production-version test image for the stats engine, tagged by the content of the files that
@@ -169,9 +175,15 @@ async function main() {
     // First print one line with the versions the tests run on (kept in the log), then pytest.
     results.push(await runStep('python unit tests (production versions)',
       `${inImage('-c "import sys,numpy,scipy,statsmodels,pandas;print(sys.version.split()[0],numpy.__version__,scipy.__version__,statsmodels.__version__,pandas.__version__)"')} && ${inImage('-m pytest -q -p no:cacheprovider')}`));
+    // Copy only the tracked kinds of files (not the dev-only _*.py, samples/, out/, .venv, weights) to a
+    // writable folder, then collect exactly the listed tests.
+    const poseCopy = 'mkdir /tmp/pose && cp /p/*.py /p/*.json /tmp/pose/ && rm -f /tmp/pose/_*.py && cp -r /p/fixtures /p/schema /tmp/pose/';
+    results.push(await runStep('python unit tests (pose, light — stats test image)',
+      `docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "${POSE_DIR}:/p:ro" ${statsImage} sh -c "${poseCopy} && cd /tmp/pose && /opt/stats-venv/bin/python -m pytest -q -p no:cacheprovider ${POSE_LIGHT_TESTS.join(' ')}"`));
   } else {
     results.push(skipped('python lint (ruff, services/)'));
     results.push(skipped('python unit tests (production versions)'));
+    results.push(skipped('python unit tests (pose, light — stats test image)'));
   }
   results.push(await runStep('dependency audit (production, reviewed list)', 'npm run verify:audit'));
   results.push(await runStep('secret scan (gitleaks, git history)', 'npm run verify:secrets'));
