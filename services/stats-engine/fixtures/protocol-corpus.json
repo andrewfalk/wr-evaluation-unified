@@ -2703,6 +2703,58 @@
       "final": "INVALID_INPUT"
     },
     {
+      "name": "correlationMatrix.missing-variables",
+      "constraint": "correlationMatrix required variables",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation"
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.variable-missing-key",
+      "constraint": "variables[] required key",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
       "name": "correlationMatrix.semantic.duplicate-key",
       "constraint": "의미 — key 중복",
       "payload": {
@@ -3682,6 +3734,665 @@
       "final": "INVALID_INPUT"
     },
     {
+      "name": "regression.spline-missing-variableKey",
+      "constraint": "splineContrasts[] required variableKey",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              "p1",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "contrastMatrix": [
+                [
+                  0,
+                  0.1
+                ],
+                [
+                  0,
+                  0.2
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.spline-points-max",
+      "constraint": "contrastMatrix maxItems 60 경계",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              "p1",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "x1",
+              "contrastMatrix": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  0.1
+                ],
+                [
+                  0,
+                  0.2
+                ],
+                [
+                  0,
+                  0.3
+                ],
+                [
+                  0,
+                  0.4
+                ],
+                [
+                  0,
+                  0.5
+                ],
+                [
+                  0,
+                  0.6
+                ],
+                [
+                  0,
+                  0.7
+                ],
+                [
+                  0,
+                  0.8
+                ],
+                [
+                  0,
+                  0.9
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1.1
+                ],
+                [
+                  0,
+                  1.2
+                ],
+                [
+                  0,
+                  1.3
+                ],
+                [
+                  0,
+                  1.4
+                ],
+                [
+                  0,
+                  1.5
+                ],
+                [
+                  0,
+                  1.6
+                ],
+                [
+                  0,
+                  1.7
+                ],
+                [
+                  0,
+                  1.8
+                ],
+                [
+                  0,
+                  1.9
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2.1
+                ],
+                [
+                  0,
+                  2.2
+                ],
+                [
+                  0,
+                  2.3
+                ],
+                [
+                  0,
+                  2.4
+                ],
+                [
+                  0,
+                  2.5
+                ],
+                [
+                  0,
+                  2.6
+                ],
+                [
+                  0,
+                  2.7
+                ],
+                [
+                  0,
+                  2.8
+                ],
+                [
+                  0,
+                  2.9
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3.1
+                ],
+                [
+                  0,
+                  3.2
+                ],
+                [
+                  0,
+                  3.3
+                ],
+                [
+                  0,
+                  3.4
+                ],
+                [
+                  0,
+                  3.5
+                ],
+                [
+                  0,
+                  3.6
+                ],
+                [
+                  0,
+                  3.7
+                ],
+                [
+                  0,
+                  3.8
+                ],
+                [
+                  0,
+                  3.9
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4.1
+                ],
+                [
+                  0,
+                  4.2
+                ],
+                [
+                  0,
+                  4.3
+                ],
+                [
+                  0,
+                  4.4
+                ],
+                [
+                  0,
+                  4.5
+                ],
+                [
+                  0,
+                  4.6
+                ],
+                [
+                  0,
+                  4.7
+                ],
+                [
+                  0,
+                  4.8
+                ],
+                [
+                  0,
+                  4.9
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5.1
+                ],
+                [
+                  0,
+                  5.2
+                ],
+                [
+                  0,
+                  5.3
+                ],
+                [
+                  0,
+                  5.4
+                ],
+                [
+                  0,
+                  5.5
+                ],
+                [
+                  0,
+                  5.6
+                ],
+                [
+                  0,
+                  5.7
+                ],
+                [
+                  0,
+                  5.8
+                ],
+                [
+                  0,
+                  5.9
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "regression.spline-points-over",
+      "constraint": "contrastMatrix maxItems 60",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              "p1",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "x1",
+              "contrastMatrix": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  0.1
+                ],
+                [
+                  0,
+                  0.2
+                ],
+                [
+                  0,
+                  0.3
+                ],
+                [
+                  0,
+                  0.4
+                ],
+                [
+                  0,
+                  0.5
+                ],
+                [
+                  0,
+                  0.6
+                ],
+                [
+                  0,
+                  0.7
+                ],
+                [
+                  0,
+                  0.8
+                ],
+                [
+                  0,
+                  0.9
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1.1
+                ],
+                [
+                  0,
+                  1.2
+                ],
+                [
+                  0,
+                  1.3
+                ],
+                [
+                  0,
+                  1.4
+                ],
+                [
+                  0,
+                  1.5
+                ],
+                [
+                  0,
+                  1.6
+                ],
+                [
+                  0,
+                  1.7
+                ],
+                [
+                  0,
+                  1.8
+                ],
+                [
+                  0,
+                  1.9
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2.1
+                ],
+                [
+                  0,
+                  2.2
+                ],
+                [
+                  0,
+                  2.3
+                ],
+                [
+                  0,
+                  2.4
+                ],
+                [
+                  0,
+                  2.5
+                ],
+                [
+                  0,
+                  2.6
+                ],
+                [
+                  0,
+                  2.7
+                ],
+                [
+                  0,
+                  2.8
+                ],
+                [
+                  0,
+                  2.9
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3.1
+                ],
+                [
+                  0,
+                  3.2
+                ],
+                [
+                  0,
+                  3.3
+                ],
+                [
+                  0,
+                  3.4
+                ],
+                [
+                  0,
+                  3.5
+                ],
+                [
+                  0,
+                  3.6
+                ],
+                [
+                  0,
+                  3.7
+                ],
+                [
+                  0,
+                  3.8
+                ],
+                [
+                  0,
+                  3.9
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4.1
+                ],
+                [
+                  0,
+                  4.2
+                ],
+                [
+                  0,
+                  4.3
+                ],
+                [
+                  0,
+                  4.4
+                ],
+                [
+                  0,
+                  4.5
+                ],
+                [
+                  0,
+                  4.6
+                ],
+                [
+                  0,
+                  4.7
+                ],
+                [
+                  0,
+                  4.8
+                ],
+                [
+                  0,
+                  4.9
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5.1
+                ],
+                [
+                  0,
+                  5.2
+                ],
+                [
+                  0,
+                  5.3
+                ],
+                [
+                  0,
+                  5.4
+                ],
+                [
+                  0,
+                  5.5
+                ],
+                [
+                  0,
+                  5.6
+                ],
+                [
+                  0,
+                  5.7
+                ],
+                [
+                  0,
+                  5.8
+                ],
+                [
+                  0,
+                  5.9
+                ],
+                [
+                  0,
+                  6
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
       "name": "regression.semantic.cluster-without-groups",
       "constraint": "의미 — cluster인데 groups 없음",
       "payload": {
@@ -4192,6 +4903,54 @@
           "covariance": {
             "type": "hc3"
           }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.family-outside-enum",
+      "constraint": "regressionDiagnostics.family enum",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "poisson",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            0,
+            3
+          ]
         }
       },
       "structure": "reject",
@@ -6958,6 +7717,444 @@
             "aucCiReplicates": 0,
             "samplerSeed": "seed-1",
             "representativeRepeat": 0
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.columnName-empty",
+      "constraint": "prediction.columnNames[] minLength 1",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-innerFolds-string",
+      "constraint": "config.innerFolds type integer — 문자열",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": "2",
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-bootstrapReplicates-fraction",
+      "constraint": "config.bootstrapReplicates type integer",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0.5,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-cvMinValidRepeats-fraction",
+      "constraint": "config.cvMinValidRepeats type integer",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 1.5,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-aucCiReplicates-negative",
+      "constraint": "config.aucCiReplicates minimum 0",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": -1,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-representativeRepeat-fraction",
+      "constraint": "config.representativeRepeat type integer",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1.5
           }
         }
       },

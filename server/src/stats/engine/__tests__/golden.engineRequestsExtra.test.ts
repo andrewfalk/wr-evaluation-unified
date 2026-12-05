@@ -161,7 +161,9 @@ async function diagnosticsRequest(): Promise<unknown> {
   captured.length = 0;
   const outcome = await attachLimitedRowFields(ctx, result, true);
   // The capture stops the engine call; attachLimitedRowFields maps that to a "computation failed" status.
-  expect(outcome.result.regression?.diagnostics?.pointDiagnosticsStatus).toBe('unavailable_computation_failed');
+  const regression = outcome.result.regression;
+  if (!regression || regression.suppressed) throw new Error('regression result unexpectedly suppressed');
+  expect(regression.diagnostics?.pointDiagnosticsStatus).toBe('unavailable_computation_failed');
   expect(captured).toHaveLength(1);
   return captured[0];
 }

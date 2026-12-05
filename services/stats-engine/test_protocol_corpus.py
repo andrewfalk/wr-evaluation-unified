@@ -16,7 +16,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from protocol import REQUEST_SCHEMA, ProtocolError, parse_and_validate_request
+from protocol import MAX_VALUES_PER_VARIABLE, REQUEST_SCHEMA, ProtocolError, parse_and_validate_request
 
 _CORPUS_PATH = Path(__file__).parent / "fixtures" / "protocol-corpus.json"
 _CORPUS = json.loads(_CORPUS_PATH.read_text(encoding="utf-8"))
@@ -68,3 +68,52 @@ def test_structure_verdict_matches_corpus(case):
 @pytest.mark.parametrize("case", _CASES, ids=[c["name"] for c in _CASES])
 def test_final_verdict_matches_corpus(case):
     assert _final_verdict(case["payload"]) == case["final"]
+
+
+# 배열 길이 상한(maxItems = MAX_VALUES_PER_VARIABLE)은 큰 배열이 필요해 말뭉치 파일에 싣지 않고 여기서
+# 만든다 — 상한 값 자체는 같은 이름 상수로(말뭉치와 같이 구조 판정만 본다). 다른 필드는 말뭉치의
+# 정상 요청 그대로다.
+def _valid_payload(name: str):
+    return json.loads(json.dumps(next(c["payload"] for c in _CASES if c["name"] == name)))
+
+
+def _max_items_cases():
+    limit = MAX_VALUES_PER_VARIABLE
+
+    def variables_values(n):
+        p = _valid_payload("valid.variables")
+        p["variables"][0]["values"] = [1] * n
+        return p
+
+    def correlation_values(n):
+        p = _valid_payload("valid.correlationMatrix")
+        p["correlationMatrix"]["variables"][0]["values"] = [None] * n
+        return p
+
+    def rows(shape, field):
+        def build(n):
+            p = _valid_payload(f"valid.{shape}" if shape != "regression" else "valid.regression.hc3")
+            p[shape][field] = [0] * n if field == "y" else [[0]] * n
+            return p
+        return build
+
+    builders = {
+        "variables.values": variables_values,
+        "correlationMatrix.values": correlation_values,
+        "regression.y": rows("regression", "y"),
+        "regression.X": rows("regression", "X"),
+        "regressionDiagnostics.y": rows("regressionDiagnostics", "y"),
+        "regressionDiagnostics.X": rows("regressionDiagnostics", "X"),
+        "prediction.y": rows("prediction", "y"),
+        "prediction.X": rows("prediction", "X"),
+    }
+    out = []
+    for label, build in builders.items():
+        out.append(pytest.param(build, limit, "accept", id=f"{label}-at-limit"))
+        out.append(pytest.param(build, limit + 1, "reject", id=f"{label}-over-limit"))
+    return out
+
+
+@pytest.mark.parametrize(("build", "n", "expected"), _max_items_cases())
+def test_max_items_limits(build, n, expected):
+    assert _structure_verdict(build(n)) == expected
