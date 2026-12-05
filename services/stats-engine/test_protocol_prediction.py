@@ -4,7 +4,6 @@ _validate_prediction_semantics 교차필드 검증) 단위테스트 + analyze.py
 §4단계 "의미검증" 반례 목록을 그대로 고정한다."""
 from __future__ import annotations
 
-import copy
 import json
 import subprocess
 import sys

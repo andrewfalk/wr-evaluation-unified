@@ -13,9 +13,9 @@ from pathlib import Path
 
 from feature_calc import (
     angle_at, angle_from_vertical, knee_min_angle, overhead_active,
-    neck_flexion_angle, trunk_flexion_angle, posture_ratio, KP,
+    trunk_flexion_angle, posture_ratio, KP,
     choose_dominant_track, pick_target_person, all_track_ids,
-    repetition_count, upperarm_elevation_angle, elbow_flexion_angle,
+    repetition_count,
     wrist_flexion_angle, band_ratios_from_segments,
 )
 from keypoint_layout import WHOLEBODY_TRIMMED_INDEX

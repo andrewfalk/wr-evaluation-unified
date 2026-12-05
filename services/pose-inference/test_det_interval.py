@@ -3,7 +3,6 @@ det 스케줄 off-by-one·trackId 상속·score gate(합성 영상 + fake 추정
 실행: .venv/Scripts/python test_det_interval.py   (ALL PASS + 종료코드 0)
 """
 import json
-import os
 import sys
 import tempfile
 from pathlib import Path

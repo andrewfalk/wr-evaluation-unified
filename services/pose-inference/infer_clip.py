@@ -19,7 +19,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from model_loader import build_body
+from model_loader import build_body  # noqa: F401 — 쓰지 않지만 import 때 rtmlib를 불러 없으면 바로 실패한다(동작 유지)
 from tracker import IoUTracker
 
 try:

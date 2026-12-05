@@ -13,24 +13,28 @@
 //      cannot skip.
 //   3. Server integration tests (server/vitest.integration.config.ts) against that database.
 //      WR_REQUIRE_INTEGRATION=1 turns a missing database into a failure instead of a skip.
-//   4. Python unit tests (pytest) in services/stats-engine with the production versions: an image
-//      from services/stats-engine/Dockerfile.test (Debian 12 python3 3.11 + requirements.txt pins,
-//      as in server/Dockerfile), built once and reused until those files change. The local venv
-//      is still used by the Node<->Python smoke and integration tests in steps 2-3.
+//   4. Python lint and unit tests with the production versions, in an image from
+//      services/stats-engine/Dockerfile.test (Debian 12 python3 3.11 + requirements.txt pins, as in
+//      server/Dockerfile, plus the pytest and ruff pins of requirements-dev.txt), built once and
+//      reused until those files change:
+//      - `ruff check` over services/ (services/ruff.toml), services/ mounted read-only;
+//      - pytest in services/stats-engine (services/stats-engine/pytest.ini), that folder mounted read-only.
+//      The local venv is still used by the Node<->Python smoke and integration tests in steps 2-3.
 //   5. Production-dependency audit (scripts/verify-audit.mjs): fails on a high/critical npm
 //      advisory that is not in the reviewed list scripts/audit-allowlist.json. Needs the registry.
 //   6. Secret scan (scripts/verify-secrets.mjs, gitleaks in Docker) of the current branch history,
 //      including commits not pushed yet.
 //
-// Not included: building the Docker images — slow, and scripts/export-offline-package.ps1
-// already builds and checks them for every release package.
+// Not included: building the production Docker images — slow, and scripts/export-offline-package.ps1
+// already builds and checks them for every release package. (Step 4 builds only the small test image.)
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { installAbortHandlers, isAborted, printSummary, root, runCheckSteps, runStep, skipped } from './lib/runSteps.mjs';
 
-const STATS_DIR = path.join(root, 'services', 'stats-engine');
+const SERVICES_DIR = path.join(root, 'services');
+const STATS_DIR = path.join(SERVICES_DIR, 'stats-engine');
 const PYTHON = path.join(STATS_DIR, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 
 // Production-version test image for the stats engine, tagged by the content of the files that
@@ -159,10 +163,14 @@ async function main() {
   const imageReady = spawnSync('docker', ['image', 'inspect', statsImage], { stdio: 'ignore' }).status === 0;
   const inImage = (cmd) => `docker run --rm -e PYTHONDONTWRITEBYTECODE=1 -v "${STATS_DIR}:/w:ro" -w /w ${statsImage} /opt/stats-venv/bin/python ${cmd}`;
   if (imageReady) {
+    // ruff reads services/ruff.toml; the mount is read-only, so no cache.
+    results.push(await runStep('python lint (ruff, services/)',
+      `docker run --rm -v "${SERVICES_DIR}:/s:ro" -w /s ${statsImage} /opt/stats-venv/bin/ruff check --no-cache .`));
     // First print one line with the versions the tests run on (kept in the log), then pytest.
     results.push(await runStep('python unit tests (production versions)',
       `${inImage('-c "import sys,numpy,scipy,statsmodels,pandas;print(sys.version.split()[0],numpy.__version__,scipy.__version__,statsmodels.__version__,pandas.__version__)"')} && ${inImage('-m pytest -q -p no:cacheprovider')}`));
   } else {
+    results.push(skipped('python lint (ruff, services/)'));
     results.push(skipped('python unit tests (production versions)'));
   }
   results.push(await runStep('dependency audit (production, reviewed list)', 'npm run verify:audit'));

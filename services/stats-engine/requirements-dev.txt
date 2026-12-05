@@ -4,3 +4,5 @@
 # production versions (Debian 12 python3 3.11 + these pins).
 -r requirements.txt
 pytest==8.3.5
+# Python lint for services/ (services/ruff.toml), run by check:full in the same image.
+ruff==0.17.6

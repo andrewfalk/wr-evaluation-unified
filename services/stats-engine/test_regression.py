@@ -29,13 +29,11 @@ numpy 2.5.3/scipy 1.18.1/statsmodels 0.15.0(Python 3.14, 이 머신엔 3.11/3.12
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 
 import numpy as np
 import pytest
 import statsmodels.api as sm
-from scipy import stats as scipy_stats
 
 import regression as reg
 
@@ -297,8 +295,6 @@ def test_noisy_normal_model_stays_ok_across_outcome_scale(scale):
 def test_separation_check_failed_is_distinct_from_separation_detected(monkeypatch):
     """solver 실패를 '분리 없음'으로 흘리지 않는다 — SEPARATION_CHECK_FAILED로
     보수적으로 차단하고, 정상 판정(SEPARATION_DETECTED)과 사유가 다름을 확인."""
-    import scipy.optimize as sp_opt
-
     def _raise(*args, **kwargs):
         raise RuntimeError("simulated solver failure")
 

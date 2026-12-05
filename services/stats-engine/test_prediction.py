@@ -11,7 +11,6 @@ R 대조와 별개로 KKT 정류점 조건을 직접 검사한다 — solver 알
 from __future__ import annotations
 
 import json
-import math
 from pathlib import Path
 
 import numpy as np
