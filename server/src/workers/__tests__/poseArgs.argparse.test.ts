@@ -10,7 +10,7 @@ import fs from 'fs';
 import path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const videoCfg = vi.hoisted(() => ({ poseTier: 'standard' as string, detIntervalSec: 0 }));
+const videoCfg = vi.hoisted(() => ({ poseTier: 'standard' as 'standard' | 'auto', detIntervalSec: 0 }));
 vi.mock('../../config', async () => ({
   default: (await import('../../testing/configMock.js')).testConfig({
     video: {
