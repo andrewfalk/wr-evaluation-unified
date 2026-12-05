@@ -1,0 +1,7257 @@
+{
+  "description": "통계 엔진 요청 말뭉치(REFACTORING_ROADMAP Phase 4, P4-03). structure = jsonschema 구조 판정(REQUEST_SCHEMA), final = parse_and_validate_request의 결과(accept 또는 ProtocolError 코드). 사례를 더할 수는 있어도 기존 사례의 판정을 바꾸지 않는다. 큰 배열이 필요한 상한 사례는 test_protocol_*.py · test_descriptive.py에 있다.",
+  "cases": [
+    {
+      "name": "valid.variables",
+      "constraint": "정상 — 기술통계(연속 · 범주 · 참거짓 값, personCount)",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.variables.personCount-zero",
+      "constraint": "personCount minimum 0 경계",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 0
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.variables.empty-list",
+      "constraint": "variables 빈 배열(구조 제약 없음)",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": []
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.bivariate.groups",
+      "constraint": "정상 — 이변량 집단 비교(welch_t)",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.bivariate.groups-3",
+      "constraint": "정상 — 이변량 집단 비교(kruskal_wallis, 집단 3)",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "kruskal_wallis",
+          "groups": [
+            {
+              "label": "a",
+              "values": [
+                1,
+                2
+              ]
+            },
+            {
+              "label": "b",
+              "values": [
+                3,
+                4
+              ]
+            },
+            {
+              "label": "c",
+              "values": [
+                5,
+                6
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.bivariate.table",
+      "constraint": "정상 — 이변량 교차표(chi_square)",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              10,
+              5
+            ],
+            [
+              3,
+              12
+            ]
+          ],
+          "rowLabels": [
+            false,
+            true
+          ],
+          "colLabels": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.bivariate.fisher",
+      "constraint": "정상 — 이변량 교차표(fisher_exact, 0 셀)",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "fisher_exact",
+          "table": [
+            [
+              0,
+              5
+            ],
+            [
+              3,
+              0
+            ]
+          ],
+          "rowLabels": [
+            "x",
+            "y"
+          ],
+          "colLabels": [
+            true,
+            false
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.bivariate.correlation",
+      "constraint": "정상 — 이변량 상관(pearson)",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "pearson_correlation",
+          "x": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "y": [
+            2,
+            4.5,
+            6,
+            8
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.correlationMatrix",
+      "constraint": "정상 — 상관행렬(null 결측 포함)",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.regression.hc3",
+      "constraint": "정상 — 회귀(gaussian · hc3 · 빈 splineContrasts)",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.regression.no-spline",
+      "constraint": "splineContrasts 생략 가능",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          }
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.regression.cluster-binomial-spline",
+      "constraint": "정상 — 회귀(binomial · cluster · spline 대비)",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              "p1",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "x1",
+              "contrastMatrix": [
+                [
+                  0,
+                  0.1
+                ],
+                [
+                  0,
+                  0.2
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.regressionDiagnostics",
+      "constraint": "정상 — 회귀 진단",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            0,
+            3
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "valid.prediction",
+      "constraint": "정상 — 예측",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "envelope.empty-object",
+      "constraint": "최상위 oneOf — 아무 shape도 없음",
+      "payload": {},
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "envelope.not-object",
+      "constraint": "최상위 type object",
+      "payload": [
+        {
+          "protocolVersion": 6,
+          "variables": [
+            {
+              "key": "age",
+              "kind": "continuous",
+              "values": [
+                41,
+                52.5,
+                38
+              ],
+              "personCount": 3
+            },
+            {
+              "key": "sex",
+              "kind": "discrete",
+              "values": [
+                "M",
+                "F",
+                "M"
+              ]
+            },
+            {
+              "key": "knee",
+              "kind": "discrete",
+              "values": [
+                true,
+                false,
+                true
+              ]
+            }
+          ]
+        }
+      ],
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "envelope.version-old",
+      "constraint": "protocolVersion const — 옛 버전",
+      "payload": {
+        "protocolVersion": 5,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "envelope.version-next",
+      "constraint": "protocolVersion const — 다음 버전",
+      "payload": {
+        "protocolVersion": 7,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "envelope.version-string",
+      "constraint": "protocolVersion const — 문자열",
+      "payload": {
+        "protocolVersion": "6",
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "envelope.version-missing",
+      "constraint": "required protocolVersion",
+      "payload": {
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "envelope.two-shapes",
+      "constraint": "oneOf 상호배타(variables + bivariate)",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ],
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "envelope.extra-key",
+      "constraint": "최상위 additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        },
+        "extra": 1
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.not-array",
+      "constraint": "variables type array",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": {}
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.item-missing-key",
+      "constraint": "variables[] required key",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.item-missing-kind",
+      "constraint": "variables[] required kind",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.item-missing-values",
+      "constraint": "variables[] required values",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete"
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.item-extra-key",
+      "constraint": "variables[] additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ],
+            "label": "x"
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.key-empty",
+      "constraint": "variables[].key minLength 1",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.key-not-string",
+      "constraint": "variables[].key type string",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": 7,
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.kind-outside-enum",
+      "constraint": "variables[].kind enum",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "ordinal",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.values-not-array",
+      "constraint": "variables[].values type array",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": "x",
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.value-object",
+      "constraint": "variables[].values[] anyOf number/string/boolean",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              {
+                "v": 1
+              },
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.value-null",
+      "constraint": "variables[].values[] anyOf — null 불가",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              null,
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.value-string-too-long",
+      "constraint": "variables[].values[] string maxLength 200",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.value-string-max",
+      "constraint": "variables[].values[] string maxLength 200 경계",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "variables.personCount-negative",
+      "constraint": "personCount minimum 0",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": -1
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.personCount-fraction",
+      "constraint": "personCount type integer",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 1.5
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.personCount-string",
+      "constraint": "personCount type integer — 문자열",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": "3"
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "variables.personCount-boolean",
+      "constraint": "personCount type integer — 참거짓",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": true
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.not-object",
+      "constraint": "bivariate type object",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": []
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.method-missing",
+      "constraint": "bivariate required method",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.method-outside-enum",
+      "constraint": "bivariate.method enum",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "paired_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.extra-key",
+      "constraint": "bivariate additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ],
+          "weights": [
+            1
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.groups-one",
+      "constraint": "groups minItems 2",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.group-missing-label",
+      "constraint": "groups[] required label",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.group-missing-values",
+      "constraint": "groups[] required values",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.group-extra-key",
+      "constraint": "groups[] additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ],
+              "n": 4
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.group-label-number",
+      "constraint": "groups[].label anyOf string/boolean",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": 1,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.group-value-string",
+      "constraint": "groups[].values[] type number",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                "1",
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.group-value-boolean",
+      "constraint": "groups[].values[] type number — 참거짓",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                true,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.table-cell-negative",
+      "constraint": "table[][] minimum 0",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              -1,
+              5
+            ],
+            [
+              3,
+              12
+            ]
+          ],
+          "rowLabels": [
+            false,
+            true
+          ],
+          "colLabels": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.table-cell-fraction",
+      "constraint": "table[][] type integer",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              1.5,
+              5
+            ],
+            [
+              3,
+              12
+            ]
+          ],
+          "rowLabels": [
+            false,
+            true
+          ],
+          "colLabels": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.table-cell-string",
+      "constraint": "table[][] type integer — 문자열",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              10,
+              5
+            ],
+            [
+              3,
+              "12"
+            ]
+          ],
+          "rowLabels": [
+            false,
+            true
+          ],
+          "colLabels": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.table-row-not-array",
+      "constraint": "table[] type array",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            10,
+            [
+              3,
+              12
+            ]
+          ],
+          "rowLabels": [
+            false,
+            true
+          ],
+          "colLabels": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.rowLabel-number",
+      "constraint": "rowLabels[] anyOf string/boolean",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              10,
+              5
+            ],
+            [
+              3,
+              12
+            ]
+          ],
+          "rowLabels": [
+            0,
+            true
+          ],
+          "colLabels": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.colLabel-null",
+      "constraint": "colLabels[] anyOf string/boolean — null",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              10,
+              5
+            ],
+            [
+              3,
+              12
+            ]
+          ],
+          "rowLabels": [
+            false,
+            true
+          ],
+          "colLabels": [
+            "a",
+            null
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.x-value-string",
+      "constraint": "x[] type number",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "pearson_correlation",
+          "x": [
+            "a",
+            2,
+            3,
+            4
+          ],
+          "y": [
+            2,
+            4.5,
+            6,
+            8
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.y-value-null",
+      "constraint": "y[] type number — null",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "pearson_correlation",
+          "x": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "y": [
+            null,
+            4.5,
+            6,
+            8
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.semantic.groups-with-x",
+      "constraint": "의미 — 집단 비교 method에 x 동반",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ],
+          "x": [
+            1
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.semantic.welch-three-groups",
+      "constraint": "의미 — welch_t는 집단 2개",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": "a",
+              "values": [
+                1,
+                2
+              ]
+            },
+            {
+              "label": "b",
+              "values": [
+                3,
+                4
+              ]
+            },
+            {
+              "label": "c",
+              "values": [
+                5,
+                6
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.semantic.duplicate-labels",
+      "constraint": "의미 — 집단 label 중복",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "welch_t",
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": false,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.semantic.table-rows-mismatch",
+      "constraint": "의미 — table 행 수 ≠ rowLabels",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              10,
+              5
+            ],
+            [
+              3,
+              12
+            ]
+          ],
+          "rowLabels": [
+            false
+          ],
+          "colLabels": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.semantic.table-not-rectangular",
+      "constraint": "의미 — table 직사각형 아님",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              10,
+              5
+            ],
+            [
+              3
+            ]
+          ],
+          "rowLabels": [
+            false,
+            true
+          ],
+          "colLabels": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.semantic.fisher-not-2x2",
+      "constraint": "의미 — fisher_exact 2×2만",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "fisher_exact",
+          "table": [
+            [
+              1,
+              2
+            ],
+            [
+              3,
+              4
+            ],
+            [
+              5,
+              6
+            ]
+          ],
+          "rowLabels": [
+            "x",
+            "y",
+            "z"
+          ],
+          "colLabels": [
+            true,
+            false
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.semantic.table-missing-labels",
+      "constraint": "의미 — 교차표 method에 colLabels 없음",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              10,
+              5
+            ],
+            [
+              3,
+              12
+            ]
+          ],
+          "rowLabels": [
+            false,
+            true
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.semantic.xy-length",
+      "constraint": "의미 — x · y 길이 다름",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "pearson_correlation",
+          "x": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "y": [
+            1,
+            2
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.semantic.correlation-with-groups",
+      "constraint": "의미 — 상관 method에 groups 동반",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "pearson_correlation",
+          "x": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "y": [
+            2,
+            4.5,
+            6,
+            8
+          ],
+          "groups": [
+            {
+              "label": false,
+              "values": [
+                1,
+                2,
+                3,
+                4
+              ]
+            },
+            {
+              "label": true,
+              "values": [
+                5,
+                6,
+                7.5,
+                8
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.method-missing",
+      "constraint": "correlationMatrix required method",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.method-outside-enum",
+      "constraint": "correlationMatrix.method enum",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "kendall_tau",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.extra-key",
+      "constraint": "correlationMatrix additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ],
+          "labels": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.two-variables",
+      "constraint": "variables minItems 3",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.variable-missing-values",
+      "constraint": "variables[] required values",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c"
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.variable-extra-key",
+      "constraint": "variables[] additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ],
+              "kind": "continuous"
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.key-empty",
+      "constraint": "variables[].key minLength 1",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.value-string",
+      "constraint": "variables[].values[] anyOf number/null",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                "1",
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.value-boolean",
+      "constraint": "variables[].values[] anyOf number/null — 참거짓",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                false,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.semantic.duplicate-key",
+      "constraint": "의미 — key 중복",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "a",
+              "values": [
+                0.5,
+                1,
+                1.5,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "correlationMatrix.semantic.length-mismatch",
+      "constraint": "의미 — 값 배열 길이 다름",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                1,
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            },
+            {
+              "key": "c",
+              "values": [
+                1,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.missing-family",
+      "constraint": "regression required family",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.missing-y",
+      "constraint": "regression required y",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.missing-X",
+      "constraint": "regression required X",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.missing-columnNames",
+      "constraint": "regression required columnNames",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.missing-covariance",
+      "constraint": "regression required covariance",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.extra-key",
+      "constraint": "regression additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": [],
+          "weights": [
+            1,
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.family-outside-enum",
+      "constraint": "regression.family enum",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "poisson",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.y-value-string",
+      "constraint": "y[] type number",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            "1.5",
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.X-row-not-array",
+      "constraint": "X[] type array",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            1,
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.X-value-null",
+      "constraint": "X[][] type number",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              null
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.columnName-empty",
+      "constraint": "columnNames[] minLength 1",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            ""
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.covariance-type-outside-enum",
+      "constraint": "covariance.type enum",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc1"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.covariance-missing-type",
+      "constraint": "covariance required type",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {},
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.covariance-extra-key",
+      "constraint": "covariance additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3",
+            "df": 3
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.covariance-group-number",
+      "constraint": "covariance.groups[] type string",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              1,
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "x1",
+              "contrastMatrix": [
+                [
+                  0,
+                  0.1
+                ],
+                [
+                  0,
+                  0.2
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.spline-missing-matrix",
+      "constraint": "splineContrasts[] required contrastMatrix",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              "p1",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "x1"
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.spline-extra-key",
+      "constraint": "splineContrasts[] additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              "p1",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "x1",
+              "contrastMatrix": [
+                [
+                  0,
+                  0.1
+                ],
+                [
+                  0,
+                  0.2
+                ]
+              ],
+              "grid": [
+                1
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.spline-variableKey-empty",
+      "constraint": "splineContrasts[].variableKey minLength 1",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              "p1",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "",
+              "contrastMatrix": [
+                [
+                  0,
+                  0.1
+                ],
+                [
+                  0,
+                  0.2
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.spline-value-string",
+      "constraint": "contrastMatrix[][] type number",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              "p1",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "x1",
+              "contrastMatrix": [
+                [
+                  "a",
+                  0.1
+                ],
+                [
+                  0,
+                  0.2
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.semantic.cluster-without-groups",
+      "constraint": "의미 — cluster인데 groups 없음",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.semantic.binomial-y",
+      "constraint": "의미 — binomial y는 0/1만",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            2,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              "p1",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "x1",
+              "contrastMatrix": [
+                [
+                  0,
+                  0.1
+                ],
+                [
+                  0,
+                  0.2
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.semantic.X-row-length",
+      "constraint": "의미 — X 행 길이 ≠ columnNames",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regression.semantic.spline-row-length",
+      "constraint": "의미 — 대비 행 길이 ≠ columnNames",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "binomial",
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "cluster",
+            "groups": [
+              "p1",
+              "p1",
+              "p2",
+              "p3"
+            ]
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "x1",
+              "contrastMatrix": [
+                [
+                  0
+                ],
+                [
+                  0,
+                  0.2
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.missing-family",
+      "constraint": "regressionDiagnostics required family",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            0,
+            3
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.missing-y",
+      "constraint": "regressionDiagnostics required y",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            0,
+            3
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.missing-X",
+      "constraint": "regressionDiagnostics required X",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            0,
+            3
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.missing-columnNames",
+      "constraint": "regressionDiagnostics required columnNames",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            0,
+            3
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.missing-beta",
+      "constraint": "regressionDiagnostics required beta",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "sampledRowIndices": [
+            0,
+            3
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.missing-sampledRowIndices",
+      "constraint": "regressionDiagnostics required sampledRowIndices",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.extra-key",
+      "constraint": "regressionDiagnostics additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            0,
+            3
+          ],
+          "covariance": {
+            "type": "hc3"
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.beta-value-string",
+      "constraint": "beta[] type number",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            "b",
+            4
+          ],
+          "sampledRowIndices": [
+            0,
+            3
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.index-negative",
+      "constraint": "sampledRowIndices[] minimum 0",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            -1,
+            3
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.index-fraction",
+      "constraint": "sampledRowIndices[] type integer",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            0.5,
+            3
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.semantic.duplicate-index",
+      "constraint": "의미 — 표본 행 중복",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            1,
+            1
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.semantic.index-out-of-range",
+      "constraint": "의미 — 표본 행 [0, N) 밖",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            0.5,
+            4
+          ],
+          "sampledRowIndices": [
+            4
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "regressionDiagnostics.semantic.beta-length",
+      "constraint": "의미 — beta 길이 ≠ columnNames",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            1
+          ],
+          "sampledRowIndices": [
+            0,
+            3
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.missing-y",
+      "constraint": "prediction required y",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.missing-X",
+      "constraint": "prediction required X",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.missing-columnNames",
+      "constraint": "prediction required columnNames",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.missing-groups",
+      "constraint": "prediction required groups",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.missing-outerFoldCount",
+      "constraint": "prediction required outerFoldCount",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.missing-outerFolds",
+      "constraint": "prediction required outerFolds",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.missing-config",
+      "constraint": "prediction required config",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.extra-key",
+      "constraint": "prediction additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          },
+          "family": "binomial"
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.group-empty",
+      "constraint": "groups[] minLength 1",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.outerFoldCount-zero",
+      "constraint": "outerFoldCount minimum 1",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 0,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.outerFoldCount-fraction",
+      "constraint": "outerFoldCount type integer",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2.5,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.outerFold-negative",
+      "constraint": "outerFolds[][] minimum 0",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              -1,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.outerFold-fraction",
+      "constraint": "outerFolds[][] type integer",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0.5,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-missing-innerFolds",
+      "constraint": "config required innerFolds",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-missing-lambdaGrid",
+      "constraint": "config required lambdaGrid",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-missing-bootstrapReplicates",
+      "constraint": "config required bootstrapReplicates",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-missing-bootstrapMinValidRate",
+      "constraint": "config required bootstrapMinValidRate",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-missing-cvMinValidRepeats",
+      "constraint": "config required cvMinValidRepeats",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-missing-aucCiReplicates",
+      "constraint": "config required aucCiReplicates",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-missing-samplerSeed",
+      "constraint": "config required samplerSeed",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-missing-representativeRepeat",
+      "constraint": "config required representativeRepeat",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1"
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-extra-key",
+      "constraint": "config additionalProperties false",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1,
+            "maxIter": 100
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-innerFolds-zero",
+      "constraint": "config.innerFolds minimum 1",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 0,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-innerFolds-fraction",
+      "constraint": "config.innerFolds type integer",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 1.5,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-lambdaGrid-empty",
+      "constraint": "config.lambdaGrid minItems 1",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-lambda-zero",
+      "constraint": "config.lambdaGrid[] exclusiveMinimum 0",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-lambda-string",
+      "constraint": "config.lambdaGrid[] type number",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              "0.1",
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-bootstrapReplicates-negative",
+      "constraint": "config.bootstrapReplicates minimum 0",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": -1,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-rate-above-one",
+      "constraint": "config.bootstrapMinValidRate maximum 1",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 1.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-rate-negative",
+      "constraint": "config.bootstrapMinValidRate minimum 0",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": -0.1,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-rate-bounds",
+      "constraint": "config.bootstrapMinValidRate 0 · 1 경계",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 1,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "prediction.config-cvMinValidRepeats-negative",
+      "constraint": "config.cvMinValidRepeats minimum 0",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": -1,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-aucCiReplicates-fraction",
+      "constraint": "config.aucCiReplicates type integer",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0.5,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-samplerSeed-empty",
+      "constraint": "config.samplerSeed minLength 1",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.config-representativeRepeat-zero",
+      "constraint": "config.representativeRepeat minimum 1",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 0
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.semantic.y-not-binary",
+      "constraint": "의미 — 예측 y는 0/1만",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0.5,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.semantic.representative-out-of-range",
+      "constraint": "의미 — representativeRepeat > 반복 수",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 3
+          }
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.semantic.fold-out-of-range",
+      "constraint": "의미 — fold 번호 [0, outerFoldCount) 밖",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              2,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    },
+    {
+      "name": "prediction.semantic.groups-length",
+      "constraint": "의미 — groups 길이 ≠ y",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "accept",
+      "final": "INVALID_INPUT"
+    }
+  ]
+}
