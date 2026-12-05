@@ -893,7 +893,12 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | A5 | P4-15 | bcrypt 6(허용 목록의 server `tar` 항목 정리) | ✅ #609 (2026-12-05) |
 | | P4-16 | 구간 A 문서 | ✅ #621 (2026-12-06) |
 | ◆ | — | 계획 세션 독립 확인 | |
-| B K3 | P4-17 ~ 22 | 팔꿈치 · 손목 특성화 골든 → extractors → legacyNormalize → derived → 클라이언트 상수 미러 → 구간 B 문서 · Phase 4 마감 | |
+| B K3 | P4-17 | 팔꿈치 · 손목 특성화 골든(`packages/analytics-core/__tests__/upperLimb.characterization.test.ts` · 픽스처 `fixtures/upperLimbCases.json` · 골든 `__goldens__/upper-limb-{elbow,wrist}.json`) | ✅ #622 (2026-12-06) |
+| | P4-18 | extractors → `modules/upperLimb/createExtractors.ts` | |
+| | P4-19 | legacyNormalize → `modules/upperLimb/legacyNormalize.ts` | |
+| | P4-20 | derived → `modules/upperLimb/derived.ts` | |
+| | P4-21 | 클라이언트 상수 미러(`src/modules/{elbow,wrist}/utils/dataConfig.ts`) | |
+| | P4-22 | 구간 B 문서 · Phase 4 마감 | |
 | ◆ | — | 계획 세션 독립 확인 | |
 | 릴리스 | P4-23 · 24 | 종료 릴리스 R4(예정 7.3.6, 서버 전용) — 릴리스 계획 따로 | |
 
