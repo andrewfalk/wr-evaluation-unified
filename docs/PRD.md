@@ -1093,6 +1093,7 @@ server/                                  # API 백엔드 — Node 22 + TS + Expr
 
 services/stats-engine/                   # 통계 Python 엔진 (v7.0.0) — analyze.py/protocol.py +
 │                                        # descriptive/bivariate/correlation_matrix/regression/prediction.py
+│                                        # schema/*.json — shared/contracts 통계 엔진 계약에서 생성(gen:engine-schema)
 packages/analytics-core/                 # @wr/analytics-core (v7.0.0) — 공유 계산·카탈로그·completion
 services/backup-monitor/                 # 백업 stale 감지 + alert 컨테이너
 ├── Dockerfile
@@ -1540,7 +1541,7 @@ v5.0.0 인트라넷 백엔드 도입 후 실제 운영에서 드러난 권한 �
 2. **스냅샷**: `REPEATABLE READ`·`READ ONLY` 트랜잭션으로 조직 격리·soft-delete 배제 스냅샷을 읽고(`snapshotAsOf`), 레코드 구형식을 결정적으로 마이그레이션한 뒤 변수 계산 → 필터(AND) 순으로 데이터셋을 조립한다(`statsDatasetBuilder.ts`).
 3. **공유 계산 패키지 `@wr/analytics-core`** (`packages/analytics-core`): 6개 평가 모듈의 공식·변수 추출·완료 판정을 클라이언트와 서버가 같은 코드로 import한다. 서버 이미지에는 `node_modules/@wr/analytics-core`로 vendoring된다. 레코드 완료 여부는 서버가 직접 재검증한다(`completion.ts` → `patient_records.server_verified_modules_complete_at`).
 4. **canonical digest**: 키 정렬·NFC 정규화·-0/NaN 처리를 고정한 직렬화(`canonicalSerializer.ts`)로 recipe/source/result digest를 만들어 `stats_runs`에 manifest와 함께 저장한다(재현성·캐시 키).
-5. **Python 통계 엔진**: app 이미지 안의 별도 venv(`/opt/stats-venv`)를 `execFile`로 spawn하는 단일 프로세스 트리(별도 컨테이너 없음). stdin/stdout JSON 프로토콜(`protocol.py`, `ENGINE_PROTOCOL_VERSION=6`), 기본 동시 1건·30초 타임아웃·SIGTERM→SIGKILL 유예 2초, 안전 타이머 초과 시 엔진을 degraded로 격리. 회귀 공분산(HC3·person-cluster CR1)·분리 판정(Konis LP)·rank 판정(one-sided Jacobi SVD)은 statsmodels가 아니라 `regression.py`가 직접 계산하고, statsmodels는 로지스틱 MLE·적합도 지표에만 쓴다. 예측은 numpy로 L2 로지스틱을 직접 구현한다(scikit-learn 미도입).
+5. **Python 통계 엔진**: app 이미지 안의 별도 venv(`/opt/stats-venv`)를 `execFile`로 spawn하는 단일 프로세스 트리(별도 컨테이너 없음). stdin/stdout JSON 프로토콜(`protocol.py`, `ENGINE_PROTOCOL_VERSION=6` — 요청 구조·상한·버전의 정본은 `shared/contracts/statsEngineProtocol.ts`·`statsEngineConstants.ts`, Python은 생성된 `schema/*.json`을 읽는다, ADR 0004), 기본 동시 1건·30초 타임아웃·SIGTERM→SIGKILL 유예 2초, 안전 타이머 초과 시 엔진을 degraded로 격리. 회귀 공분산(HC3·person-cluster CR1)·분리 판정(Konis LP)·rank 판정(one-sided Jacobi SVD)은 statsmodels가 아니라 `regression.py`가 직접 계산하고, statsmodels는 로지스틱 MLE·적합도 지표에만 쓴다. 예측은 numpy로 L2 로지스틱을 직접 구현한다(scikit-learn 미도입).
 6. **의존성 고정**: `services/stats-engine/requirements.txt` — numpy 1.26.4 · scipy 1.13.0 · jsonschema 4.22.0 · statsmodels 0.14.2 · pandas 2.2.3 (pandas 상한 미고정 시 statsmodels와 충돌해 핀 고정).
 
 ### 12.C.5 데이터 모델 — 카탈로그와 grain
