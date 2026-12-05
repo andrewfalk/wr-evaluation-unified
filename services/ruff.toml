@@ -1,0 +1,25 @@
+# Python lint for services/ (REFACTORING_ROADMAP Phase 4, P4-10). One config for every service.
+#
+# `npm run check:full` runs `ruff check` in the stats-engine test image (Dockerfile.test, ruff pinned in
+# requirements-dev.txt) with services/ mounted read-only — the same Python 3.11 as production.
+# The first rule set is small on purpose: code that cannot run (syntax errors), names that do not exist,
+# and imports nobody uses. Widen it in its own PR.
+target-version = "py311"
+
+# Files that exist only on a developer PC (each service's .gitignore lists them). The check runs on a
+# mounted folder without git, so ruff cannot read .gitignore there — list them here as well.
+extend-exclude = [
+  "pose-inference/_*.py",
+  "pose-inference/out",
+  "pose-inference/samples",
+]
+
+[lint]
+select = [
+  "E9",   # syntax errors, files that cannot be read
+  "F7",   # statements in the wrong place (break outside a loop, return outside a function, ...)
+  "F821", # undefined name
+  "F822", # undefined name in __all__
+  "F823", # local variable used before assignment
+  "F401", # unused import
+]
