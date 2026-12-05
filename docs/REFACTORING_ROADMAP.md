@@ -890,12 +890,14 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | A4 pose · 보안 | P4-12 | pose 인자 빌더 한 곳 · argparse 대조 | |
 | | P4-13 | 서버 쪽 값 검증(flagged — 분석 프로필 · 추론 출력) | |
 | | P4-14 | Python 쪽 범위 검사(flagged — 실행 인자 · 통계 엔진 입력 크기) | |
-| A5 | P4-15 | bcrypt 6(허용 목록의 server `tar` 항목 정리) | |
+| A5 | P4-15 | bcrypt 6(허용 목록의 server `tar` 항목 정리) | ✅ #609 (2026-12-05) |
 | | P4-16 | 구간 A 문서 | |
 | ◆ | — | 계획 세션 독립 확인 | |
 | B K3 | P4-17 ~ 22 | 팔꿈치 · 손목 특성화 골든 → extractors → legacyNormalize → derived → 클라이언트 상수 미러 → 구간 B 문서 · Phase 4 마감 | |
 | ◆ | — | 계획 세션 독립 확인 | |
 | 릴리스 | P4-23 · 24 | 종료 릴리스 R4(예정 7.3.6, 서버 전용) — 릴리스 계획 따로 | |
+
+**구현 중 순서 변경(2026-12-05)**: P4-15(bcrypt 6)를 P4-03 앞으로 당겼다 — 기준 main의 `check:full`이 의존성 감사에서 실패했고(서버 `tar` · `glob` 새 권고, 경로는 bcrypt 5 하나뿐), P4-15는 나머지와 독립이다. 새 순서: P4-00 → 01 → 02 → 15 → 03 → … → 14 → 16. PR 내용 · 완료 기준은 그대로.
 
 **7.3.6 안내서에 실을 flagged(예정)**: P4-13(목록 밖 분석 프로필은 요청에서 거부, 모양이 맞지 않는 추론 출력은 작업 오류로) · P4-14(범위 밖 실행 인자와 한도를 넘는 입력을 Python도 거부 — 서버가 이미 막던 값이라 정상 사용에는 변화 없음). 동작은 같지만 적을 것: bcrypt 6 · 통계 엔진 스키마 파일 · analytics-core ESM 산출물 구성(되면).
 
@@ -988,10 +990,10 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | html2pdf.js | **제거됨(2026-11-06)** — 해당 없음(**도달 불가 코드**) + 잠재 결함 1건 수정 | html2pdf.js를 쓰는 곳은 모듈별 `exportHandlers`의 `pdf` 4개뿐인데, 모듈별 `exportHandlers`(`excelSingle`·`pdf`)는 `registerModule`에 등록만 되고 **앱 어디에서도 호출되지 않는다**(앱의 내보내기 메뉴는 `src/App.jsx` → `exportService.js` 공통 함수만 사용, 2026-11-06 확인). 그 안의 어깨 PDF가 생년월일·재해일자·키·몸무게를 이스케이프 없이 넣던 것은 #194에서 고쳤고 4개 모듈 이스케이프를 테스트로 고정(`pdfExportEscaping.test.js`, 코드 제거와 함께 삭제) — **정정: #194 당시 "실제 저장형 XSS 경로"라고 적었으나 실행되지 않는 코드의 잠재 결함이었다** |
 | jspdf, dompurify, fflate | **제거됨(2026-11-06, html2pdf.js 하위 의존성)** — 해당 없음 | 위 도달 불가 PDF 코드에서만 쓰임. 쓰이더라도 html2pdf가 캔버스 이미지를 넣는 데만 씀 — 파일 읽기는 Node 전용, AcroForm·addJS·새 창 출력·BMP/GIF·`html()`(DOMPurify)·unzip 미사용 |
 | electron-updater, builder-util-runtime | 기존 결정(D8) | Authenticode 서명 없음 → 피드 Ed25519 서명·sha512 검증(HF8)으로 보호, 피드에 토큰 없음. 업그레이드하지 않음 |
-| tar, @mapbox/node-pre-gyp | 해당 없음 | bcrypt 5 설치(이미지 빌드) 때만 사용, 실행 중 미사용 |
+| tar, @mapbox/node-pre-gyp | **조치 완료(P4-15, 2026-12-05)** | bcrypt 6으로 올려 서버 운영 의존성에서 빠짐(bcrypt 6은 미리 빌드된 바이너리를 npm 묶음 안에 싣고 `node-gyp-build`로 고른다 — 설치 때 내려받지 않음). 허용 목록의 server `tar` 항목(22건) 삭제 |
 | zod(루트·서버) | **후속** | 수정은 zod 4(메이저, 공유 계약 전체). 완화: `express.json` 10 MB 제한·대부분 인증 필요. zod 3 해당 여부 미확인 |
 
-**후속(각각 착수 시 계획)**: zod 4 이전 · ✅ **미사용 모듈별 `exportHandlers`(`excelSingle`·`pdf`, 6개 모듈)와 `html2pdf.js` 의존성 제거 — 완료(2026-11-06, 사용자 결정)**(앱이 호출하지 않음 — 지우면 html2pdf.js·jsPDF·DOMPurify·fflate advisory가 함께 사라지고 번들도 줄어듦. 등록 계약(`registerModule`의 `exportHandlers` 키)과 기존 테스트 정리 포함, 사용자 결정 필요) — 남긴다면 html2pdf 0.14(jsPDF 4) 업그레이드(트랙 P-7 printToPDF와 함께 판단) · bcrypt 6(node-pre-gyp·tar 제거) · **서버 Docker 이미지가 개발 의존성까지 담는 문제**(`server/Dockerfile`의 `npm ci` 결과를 그대로 복사 — eslint·vitest 등이 운영 이미지에 들어감. `npm prune --omit=dev`가 정석이나 운영의 `seed:admin`이 `tsx`를 쓰므로 함께 설계).
+**후속(각각 착수 시 계획)**: zod 4 이전 · ✅ **미사용 모듈별 `exportHandlers`(`excelSingle`·`pdf`, 6개 모듈)와 `html2pdf.js` 의존성 제거 — 완료(2026-11-06, 사용자 결정)**(앱이 호출하지 않음 — 지우면 html2pdf.js·jsPDF·DOMPurify·fflate advisory가 함께 사라지고 번들도 줄어듦. 등록 계약(`registerModule`의 `exportHandlers` 키)과 기존 테스트 정리 포함, 사용자 결정 필요) — 남긴다면 html2pdf 0.14(jsPDF 4) 업그레이드(트랙 P-7 printToPDF와 함께 판단) · ✅ bcrypt 6(node-pre-gyp·tar 제거 — P4-15) · **서버 Docker 이미지가 개발 의존성까지 담는 문제**(`server/Dockerfile`의 `npm ci` 결과를 그대로 복사 — eslint·vitest 등이 운영 이미지에 들어감. `npm prune --omit=dev`가 정석이나 운영의 `seed:admin`이 `tsx`를 쓰므로 함께 설계).
 
 ---
 
