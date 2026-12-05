@@ -25,6 +25,8 @@ export const CHECK_STEPS = [
   ['css rules (src/styles order · tokens)', 'npm run verify:css-rules'],
   ['migrations immutable (vs origin/main)', 'npm run verify:migrations-immutable'],
   ['catalog version bump (vs origin/main)', 'npm run verify:catalog-version'],
+  // 계약 dist는 0단계에서 막 만들었으므로 생성기를 바로 부른다(npm run verify:engine-schema는 먼저 다시 빌드한다).
+  ['engine schema (generated = contract)', 'node scripts/gen-engine-schema.mjs --check'],
   ['version consistency (package·lock·README·PRD)', 'npm run verify:version'],
   ['typecheck (root)', 'npm run typecheck'],
   ['ts ratchet (@ts-nocheck baseline)', 'npm run verify:ts-ratchet'],

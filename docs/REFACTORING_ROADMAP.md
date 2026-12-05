@@ -882,7 +882,7 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | A1 K4 | P4-04 | shared 엔트리 glob · 두 패키지 dist 스모크 · 레지스트리 잠금 | ✅ #610 (2026-12-05) |
 | | P4-05 | analytics-core ESM splitting(시도 — 안 되면 사유를 적고 닫는다) | ✅ #611 (2026-12-06) — 초기 JS −59.7 KB(gzip −18.4 KB), ESM 레지스트리 1벌 |
 | A2 K1 | P4-06 | 상수 파일 · 계약 파일(`zod/v4`, 시험과 생성기만) · 서버 재수출 · 하드코딩 1곳 | ✅ #612 (2026-12-06) — 정수 · 문자열 길이는 표식으로(생성기가 키워드로 바꾼다) |
-| | P4-07 | 생성기 `scripts/gen-engine-schema.mjs` · `verify:engine-schema` · dict와의 동등성 증명(키 순서 · 오류 문구까지) | |
+| | P4-07 | 생성기 `scripts/gen-engine-schema.mjs` · `verify:engine-schema` · dict와의 동등성 증명(키 순서 · 오류 문구까지) | ✅ #613 (2026-12-06) — 차이 0, 거부 161건 (코드, 문구) 같음 |
 | | P4-08 | Python 전환 — `protocol.py` dict 0 · 버전 리터럴 1곳 · ADR | |
 | | P4-09 | 시험 속 버전 리터럴을 상수로 | |
 | A3 K5 | P4-10 | ruff · pytest 설정 | |

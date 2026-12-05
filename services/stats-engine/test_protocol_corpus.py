@@ -3,6 +3,7 @@
 fixtures/protocol-corpus.json의 사례마다 두 판정을 본다.
   - structure: REQUEST_SCHEMA로 jsonschema 구조 검증만 했을 때 통과(accept)/거부(reject).
   - final: parse_and_validate_request(구조 + 의미 검증)의 결과 — accept 또는 ProtocolError 코드.
+    거부면 detail(ProtocolError 문구)도 글자까지 본다(P4-07).
 요청의 구조 약속을 한 벌로 옮기는 동안(계약 → 생성 스키마 → Python) 판정이 바뀌지 않음을 지키는
 안전망이다. 사례는 더하기만 하고 기존 사례의 판정은 바꾸지 않는다. 큰 배열이 필요한 상한 사례는
 test_protocol_*.py · test_descriptive.py에 있다.
@@ -32,12 +33,16 @@ def _structure_verdict(payload) -> str:
     return "accept"
 
 
-def _final_verdict(payload) -> str:
+def _final_outcome(payload) -> tuple[str, str | None]:
     try:
         parse_and_validate_request(json.dumps(payload, ensure_ascii=False))
     except ProtocolError as exc:
-        return exc.code
-    return "accept"
+        return exc.code, exc.detail
+    return "accept", None
+
+
+def _final_verdict(payload) -> str:
+    return _final_outcome(payload)[0]
 
 
 def test_corpus_case_names_are_unique():
@@ -67,7 +72,13 @@ def test_structure_verdict_matches_corpus(case):
 
 @pytest.mark.parametrize("case", _CASES, ids=[c["name"] for c in _CASES])
 def test_final_verdict_matches_corpus(case):
-    assert _final_verdict(case["payload"]) == case["final"]
+    # 거부면 문구(detail)도 글자까지 같아야 한다(P4-07) — 검증기가 고른 오류 문구가 그대로 나가는 값이다.
+    assert _final_outcome(case["payload"]) == (case["final"], case.get("detail"))
+
+
+def test_every_rejected_case_records_its_detail():
+    for case in _CASES:
+        assert ("detail" in case) == (case["final"] != "accept"), case["name"]
 
 
 # 배열 길이 상한(maxItems = MAX_VALUES_PER_VARIABLE)은 큰 배열이 필요해 말뭉치 파일에 싣지 않고 여기서
