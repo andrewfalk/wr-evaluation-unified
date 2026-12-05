@@ -17,6 +17,7 @@ from pathlib import Path
 
 import cv2
 
+from arg_checks import nonnegative_finite_float
 from model_loader import build_body
 
 
@@ -50,7 +51,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True)
     ap.add_argument("--output", required=True)
-    ap.add_argument("--at-ms", type=float, default=None, help="대표 프레임 시각(ms). 미지정 시 클립 중앙.")
+    ap.add_argument("--at-ms", type=nonnegative_finite_float, default=None, help="대표 프레임 시각(ms, 0 이상). 미지정 시 클립 중앙.")
     ap.add_argument("--thumbnail", default=None,
                     help="(정책 예외) 대표 프레임 다운스케일 JPEG 저장 경로. 미지정 시 생성 안 함(privacy_first).")
     args = ap.parse_args()
