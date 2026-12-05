@@ -60,6 +60,8 @@
     "verify:browser-compat": "node scripts/verify-browser-compat.mjs",
     "verify:css-rules": "node scripts/verify-css-rules.mjs",
     "verify:migrations-immutable": "node scripts/check-migrations-immutable.mjs",
+    "verify:catalog-version": "node scripts/check-catalog-version.mjs",
+    "catalog:snapshot": "node scripts/catalog-snapshot.mjs",
     "verify:version": "node scripts/check-version-consistency.mjs",
     "verify:audit": "node scripts/verify-audit.mjs",
     "verify:secrets": "node scripts/verify-secrets.mjs",
