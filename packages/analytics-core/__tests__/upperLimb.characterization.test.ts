@@ -253,6 +253,7 @@ const GRADE_FLAG_SETS: Record<string, Record<string, boolean>> = {
   none: {},
   'core+high(패턴 없음)': { core_exposure_present: true, daily_share_high: true },
   'core+패턴(높음 없음)': { core_exposure_present: true, bk2101_pattern_supported: true },
+  'high+패턴(core 없음)': { daily_share_high: true, bk2101_pattern_supported: true },
   ...Object.fromEntries(PATTERN_FLAGS.map((p) => [`관문:${p}`, { core_exposure_present: true, daily_share_high: true, [p]: true }])),
 };
 function gradeTable(gradeFn: (count: number, flags: Record<string, boolean>) => string) {
