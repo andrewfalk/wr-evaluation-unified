@@ -31,6 +31,7 @@ import {
   StatsEngineResultInvalidError,
   __resetStatsEngineForTests,
 } from '..';
+import { ENGINE_PROTOCOL_VERSION } from '../protocol';
 
 class FakeChildProcess extends EventEmitter {
   stdin = Object.assign(new EventEmitter(), { end: vi.fn(), write: vi.fn() });
@@ -58,7 +59,7 @@ function baseMetric(value: number) {
 
 function validPayload(oofRepresentative: Array<{ row: number; p: number }>) {
   return JSON.stringify({
-    protocolVersion: 6,
+    protocolVersion: ENGINE_PROTOCOL_VERSION,
     prediction: {
       estimation: 'ok',
       nonEstimableReason: null,

@@ -37,6 +37,7 @@ import {
   type CorrelationMatrixEngineRequest,
 } from '..';
 import { MAX_TOTAL_VALUES, MAX_VALUES_PER_VARIABLE } from '../engineLimits';
+import { ENGINE_PROTOCOL_VERSION } from '../protocol';
 
 class FakeChildProcess extends EventEmitter {
   stdin = Object.assign(new EventEmitter(), { end: vi.fn(), write: vi.fn() });
@@ -62,7 +63,7 @@ function validCorrelationMatrixStdout(variables: CorrelationMatrixEngineRequest[
     }
   }
   return JSON.stringify({
-    protocolVersion: 6,
+    protocolVersion: ENGINE_PROTOCOL_VERSION,
     correlationMatrix: { method: 'pearson_correlation', cells },
   });
 }
@@ -120,7 +121,7 @@ describe('runCorrelationMatrixStatsEngine — §8 입력 상한 (3종 분리 테
     const variables = makeVariables(k, rows, (i) => i + 0.123456789);
     const request: CorrelationMatrixEngineRequest = { method: 'pearson_correlation', variables };
 
-    const payloadBytes = Buffer.byteLength(JSON.stringify({ protocolVersion: 6, correlationMatrix: request }), 'utf8');
+    const payloadBytes = Buffer.byteLength(JSON.stringify({ protocolVersion: ENGINE_PROTOCOL_VERSION, correlationMatrix: request }), 'utf8');
     expect(k * rows).toBeLessThan(MAX_TOTAL_VALUES);
     expect(payloadBytes).toBeLessThan(config.stats.maxInputBytes);
 
