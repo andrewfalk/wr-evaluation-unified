@@ -890,7 +890,7 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | A4 pose · 보안 | P4-12 | pose 인자 빌더 한 곳 · argparse 대조 | |
 | | P4-13 | 서버 쪽 값 검증(flagged — 분석 프로필 · 추론 출력) | |
 | | P4-14 | Python 쪽 범위 검사(flagged — 실행 인자 · 통계 엔진 입력 크기) | |
-| A5 | P4-15 | bcrypt 6(허용 목록의 server `tar` 항목 정리) | |
+| A5 | P4-15 | bcrypt 6(허용 목록의 server `tar` 항목 정리) | ✅ #609 (2026-12-05) |
 | | P4-16 | 구간 A 문서 | |
 | ◆ | — | 계획 세션 독립 확인 | |
 | B K3 | P4-17 ~ 22 | 팔꿈치 · 손목 특성화 골든 → extractors → legacyNormalize → derived → 클라이언트 상수 미러 → 구간 B 문서 · Phase 4 마감 | |
