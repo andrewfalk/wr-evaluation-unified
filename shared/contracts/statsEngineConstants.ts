@@ -4,9 +4,9 @@
 // engineLimits.ts가 같은 이름으로 다시 내보낸다), 요청 구조(statsEngineProtocol.ts — `zod/v4`)는 스키마
 // 생성기와 시험만 읽는다. 둘 다 index 배럴에 넣지 않는다.
 //
-// 값을 바꿀 때는 이 파일과 statsEngineProtocol.ts를 함께 고치고 Python 쪽(services/stats-engine/protocol.py)과
-// 맞춘다 — Python이 생성 스키마를 읽게 되기 전(P4-08)까지는 stats/engine/__tests__/engineLimits.consistency.test.ts가
-// 두 쪽의 상한 값을 대조한다.
+// 값을 바꿀 때는 이 파일과 statsEngineProtocol.ts를 함께 고치고 `npm run gen:engine-schema`로 Python 엔진이
+// 읽는 services/stats-engine/schema/*.json을 다시 만든다(docs/adr/0004 — 바꾸는 순서). 생성물 = 계약은
+// `npm run verify:engine-schema`가 본다.
 
 /** 요청 · 응답 봉투의 `protocolVersion`. */
 export const STATS_ENGINE_PROTOCOL_VERSION = 6;
