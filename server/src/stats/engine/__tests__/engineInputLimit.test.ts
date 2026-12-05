@@ -51,7 +51,7 @@ const setMaxInputBytes = (n: number) => { (config.stats as { maxInputBytes: numb
 const req: StatsEngineRequest = {
   variables: [
     { key: 'v1', kind: 'continuous', values: [1, 2, 3] },
-    { key: 'v2', kind: 'categorical', values: ['남', '여', '여'] },
+    { key: 'v2', kind: 'discrete', values: ['남', '여', '여'] },
   ],
 };
 const reqBytes = Buffer.byteLength(JSON.stringify({ protocolVersion: ENGINE_PROTOCOL_VERSION, variables: req.variables }), 'utf8');
