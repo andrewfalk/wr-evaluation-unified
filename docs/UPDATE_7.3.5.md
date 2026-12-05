@@ -182,6 +182,7 @@ curl.exe -sk -o NUL -w "%{http_code}`n" "$url/updates/update-policy.json"   # �
 ```powershell
 cd $pkg
 $envFile = '<운영 .env.production 절대경로>'      # 이후 모든 명령에 이 변수를 쓴다
+$newUpd = Join-Path $pkg 'updates'                # 새 폴더의 updates\ — F · H · 급히 멈추기 · 롤백에서 쓴다
 
 # 1. updates\ — 이전 폴더에서 설치 파일·blockmap만 새 폴더로 복사한다(되돌리기용 7.3.4·7.3.2 설치 파일).
 #    새 패키지의 latest.yml·.sig(7.3.5)는 그대로 두고, 스위치 파일은 가져오지 않는다. 이전 폴더는 건드리지 않는다(복사).
@@ -288,8 +289,22 @@ Get-Content "$env:APPDATA\wr-evaluation-unified\updater.log" | Select-Object -La
 ### H. 스위치 끄기 — 다 받은 뒤
 
 ```powershell
-Remove-Item "$newUpd\update-policy.json"
+if (Test-Path "$newUpd\update-policy.json") { Remove-Item "$newUpd\update-policy.json" }
 Test-Path "$newUpd\update-policy.json"                     # → False
+```
+
+### 경로 다시 구하기 — 급히 멈추기·롤백 전에
+
+아래 "급히 멈추기"와 "롤백 절차"는 `$newUpd`(새 폴더의 `updates\`) · `$keep`(피드 사본) · `$pkg` · `$envFile`을 쓴다. **다른 PowerShell 창에서 하거나, E가 실패해 F 전에 되돌릴 때는 먼저 이것을 실행한다**(변수가 비어 있으면 명령이 드라이브 맨 위 폴더를 가리킨다):
+
+```powershell
+$cur = (docker inspect wr-prod-app-1 --format '{{json .Config.Labels}}' | ConvertFrom-Json).'com.docker.compose.project.working_dir'
+$cur                                                                     # → 7.3.5 패키지 폴더(서버를 7.3.3으로 되돌린 뒤에도 같은 폴더)
+$pkg = $cur
+$newUpd = Join-Path $cur 'updates'
+$keep = '<7.3.3 패키지 폴더>\feed-backup-7.3.4'                           # 사전 준비 2의 사본
+$envFile = '<운영 .env.production 절대경로>'
+Test-Path "$newUpd\latest.yml"; Test-Path "$keep\latest.yml"             # → True · True (하나라도 False면 멈춘다)
 ```
 
 ### 급히 멈추기 — F 뒤에 문제가 드러났을 때
@@ -332,7 +347,7 @@ Test-Path "$newUpd\update-policy.json"                     # → False
 
 ### 서버 → 7.3.3 (DB 복원 없음)
 
-**먼저 스위치가 꺼졌는지 확인한다**(`Test-Path "$newUpd\update-policy.json"` → False). 7.3.5와 7.3.3은 DB·compose가 같다. **7.3.5 폴더를 그대로 두고** 이미지만 7.3.3으로 돌린다.
+위 "경로 다시 구하기"로 변수를 확인한 뒤, **먼저 스위치가 꺼졌는지 확인한다**(`Test-Path "$newUpd\update-policy.json"` → False). 7.3.5와 7.3.3은 DB·compose가 같다. **7.3.5 폴더를 그대로 두고** 이미지만 7.3.3으로 돌린다.
 
 ```powershell
 cd $pkg                                                                    # 7.3.5 폴더
@@ -351,6 +366,7 @@ docker exec wr-prod-postgres-1 psql -U wr_user -d wr_evaluation -tAc "select cou
 
 ### 인트라넷 설치본 → 7.3.4
 
+0. 위 "경로 다시 구하기"로 변수를 확인한다(E가 실패해 F 전에 되돌릴 때도).
 1. **스위치 끄기**(H) — 켠 채 두면 다시 올라간다.
 2. **피드를 7.3.4로**(위 "급히 멈추기" 2의 명령).
 3. 되돌릴 PC에서 설치본을 끝내고 **7.3.4 설치 파일로 다시 설치**한다(7.3.5 폴더의 `updates\`에 A-1에서 복사해 둔 것, 또는 7.3.4 패키지의 `electron\`).
