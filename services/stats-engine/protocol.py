@@ -1,10 +1,12 @@
 """stats-engine 프로토콜 — 입력 검증 + 상한 상수.
 
-상한 3종(MAX_VALUES_PER_VARIABLE/MAX_TOTAL_VALUES/MAX_STRING_LENGTH)은
-server/src/stats/engine/engineLimits.ts의 같은 이름 상수와 값이 반드시 일치해야 한다
-(PR1 계획 §1.1/§7.3 — 두 값이 갈리면 Node가 통과시킨 요청을 Python이 거부하는
-결함이 생긴다). 이 세 값은 PR1에서 환경변수로 바꿀 수 없다 — 바꾸려면 이 파일과
-stats/engine/engineLimits.ts를 함께 코드 변경+재배포해야 한다.
+요청 구조(REQUEST_SCHEMA) · 상한 · 프로토콜 버전은 공유 계약에서 생성한 schema/*.json을 읽는다
+(REFACTORING_ROADMAP Phase 4, P4-08 — docs/adr/0004-stats-engine-protocol-single-source.md). 서버
+(server/src/stats/engine/engineLimits.ts · protocol.ts)도 같은 상수 파일을 쓰므로 두 쪽 값이 갈리지 않는다
+(갈리면 Node가 통과시킨 요청을 Python이 거부하는 결함이 생긴다). 이 파일에 남는 것은 구조로 표현할 수 없는
+의미 검증(교차 필드 · 상한 합계 등)이다.
+
+아래 PR별 단락은 shape이 늘어난 이력이다(지금 스키마는 생성물에 있다).
 
 PR3-A — protocolVersion을 2로 상향하고 이변량 요청 shape(`bivariate`)을
 `variables`와 상호배타(oneOf)로 추가했다(계획서 § "Node→Python 3-shape").
@@ -42,309 +44,42 @@ from __future__ import annotations
 
 import json
 import math
+from pathlib import Path
 from typing import Any
 
 import jsonschema
 
-MAX_VALUES_PER_VARIABLE = 50000
-MAX_TOTAL_VALUES = 350000
-MAX_STRING_LENGTH = 200
-# PR4-A2 — spline 부분효과 그리드 상한(§2 "예측 그리드(약 40점)"). server/src/
-# stats/engine/engineLimits.ts의 같은 이름 상수와 값이 반드시 일치해야 한다(위 세
-# 상수와 같은 원칙 — stats/engine/__tests__/engineLimits.consistency.test.ts가 대조한다).
-MAX_SPLINE_CONTRAST_POINTS = 60
+# 요청 구조 · 상한 · 프로토콜 버전은 이 파일에 적지 않는다(REFACTORING_ROADMAP Phase 4, P4-08 — docs/adr/0004).
+# 공유 계약(shared/contracts/statsEngineProtocol.ts · statsEngineConstants.ts)에서 `npm run gen:engine-schema`가
+# 만든 schema/*.json을 import 때 한 번 읽는다. 바꾸려면 계약과 상수를 고치고 → 다시 생성하고 →
+# `npm run verify:engine-schema`로 확인한다(생성물을 손으로 고치지 않는다).
+_SCHEMA_DIR = Path(__file__).resolve().parent / "schema"
 
-BIVARIATE_METHODS = (
-    "welch_t", "mann_whitney", "anova", "kruskal_wallis",
-    "chi_square", "fisher_exact",
-    "pearson_correlation", "spearman_correlation",
-)
+
+def _load_schema_file(name: str) -> Any:
+    return json.loads((_SCHEMA_DIR / name).read_text(encoding="utf-8"))
+
+
+# 요청 봉투 6종(variables · bivariate · correlationMatrix · regression · regressionDiagnostics · prediction)의
+# oneOf. 봉투는 서로 필수 키가 달라 하나에만 맞는다.
+REQUEST_SCHEMA: dict[str, Any] = _load_schema_file("request.schema.json")
+
+# 입력 상한 — server/src/stats/engine/engineLimits.ts가 같은 상수 파일 값을 쓴다. 환경 변수로 바꿀 수 없다.
+_LIMITS: dict[str, int] = _load_schema_file("limits.json")
+MAX_VALUES_PER_VARIABLE: int = _LIMITS["MAX_VALUES_PER_VARIABLE"]
+MAX_TOTAL_VALUES: int = _LIMITS["MAX_TOTAL_VALUES"]
+MAX_STRING_LENGTH: int = _LIMITS["MAX_STRING_LENGTH"]
+# spline 부분효과 그리드 상한(PR4-A2 §2 "예측 그리드(약 40점)").
+MAX_SPLINE_CONTRAST_POINTS: int = _LIMITS["MAX_SPLINE_CONTRAST_POINTS"]
+
+# 요청 · 응답 봉투의 protocolVersion(analyze.py가 응답에 쓴다).
+PROTOCOL_VERSION: int = _load_schema_file("version.json")["protocolVersion"]
+
+# 의미 검증(_validate_bivariate_semantics)이 method에 따라 요청 모양을 고르는 묶음. 세 묶음의 합 = 요청 스키마의
+# bivariate.method enum(test_protocol_schema_files.py가 본다).
 _GROUP_COMPARISON_METHODS = ("welch_t", "mann_whitney", "anova", "kruskal_wallis")
 _CONTINGENCY_METHODS = ("chi_square", "fisher_exact")
 _CORRELATION_METHODS = ("pearson_correlation", "spearman_correlation")
-
-_LABEL_SCHEMA = {"anyOf": [{"type": "string"}, {"type": "boolean"}]}
-
-_VARIABLES_REQUEST_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "required": ["protocolVersion", "variables"],
-    "additionalProperties": False,
-    "properties": {
-        "protocolVersion": {"const": 6},
-        "variables": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "required": ["key", "kind", "values"],
-                "additionalProperties": False,
-                "properties": {
-                    "key": {"type": "string", "minLength": 1},
-                    "kind": {"enum": ["continuous", "discrete"]},
-                    "values": {
-                        "type": "array",
-                        "maxItems": MAX_VALUES_PER_VARIABLE,
-                        "items": {
-                            "anyOf": [
-                                {"type": "number"},
-                                {"type": "string", "maxLength": MAX_STRING_LENGTH},
-                                {"type": "boolean"},
-                            ]
-                        },
-                    },
-                    # histogram bin 개수(Freedman-Diaconis/Sturges) 계산 전용 힌트 — Node가
-                    # values(행 수, 브로드캐스트면 중복 포함)와 별도로 실제 서로 다른 인원 수를
-                    # 계산해 넘긴다(continuous에서만, server/src/stats/engine/protocol.ts 참고). person
-                    # 신원 자체는 여전히 모른다 — 개수 하나만 받는다.
-                    "personCount": {"type": "integer", "minimum": 0},
-                },
-            },
-        },
-    },
-}
-
-_BIVARIATE_REQUEST_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "required": ["protocolVersion", "bivariate"],
-    "additionalProperties": False,
-    "properties": {
-        "protocolVersion": {"const": 6},
-        "bivariate": {
-            "type": "object",
-            "required": ["method"],
-            "additionalProperties": False,
-            "properties": {
-                "method": {"enum": list(BIVARIATE_METHODS)},
-                "groups": {
-                    "type": "array",
-                    "minItems": 2,
-                    "items": {
-                        "type": "object",
-                        "required": ["label", "values"],
-                        "additionalProperties": False,
-                        "properties": {
-                            "label": _LABEL_SCHEMA,
-                            "values": {"type": "array", "items": {"type": "number"}},
-                        },
-                    },
-                },
-                "table": {
-                    "type": "array",
-                    "items": {"type": "array", "items": {"type": "integer", "minimum": 0}},
-                },
-                "rowLabels": {"type": "array", "items": _LABEL_SCHEMA},
-                "colLabels": {"type": "array", "items": _LABEL_SCHEMA},
-                "x": {"type": "array", "items": {"type": "number"}},
-                "y": {"type": "array", "items": {"type": "number"}},
-            },
-        },
-    },
-}
-
-_CORRELATION_MATRIX_METHODS = ("pearson_correlation", "spearman_correlation")
-
-_CORRELATION_MATRIX_REQUEST_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "required": ["protocolVersion", "correlationMatrix"],
-    "additionalProperties": False,
-    "properties": {
-        "protocolVersion": {"const": 6},
-        "correlationMatrix": {
-            "type": "object",
-            "required": ["method", "variables"],
-            "additionalProperties": False,
-            "properties": {
-                "method": {"enum": list(_CORRELATION_MATRIX_METHODS)},
-                "variables": {
-                    "type": "array",
-                    "minItems": 3,
-                    "items": {
-                        "type": "object",
-                        "required": ["key", "values"],
-                        "additionalProperties": False,
-                        "properties": {
-                            "key": {"type": "string", "minLength": 1},
-                            "values": {
-                                # row-aligned — 결측은 null(pairwise-complete
-                                # 필터링은 Python이 pair마다 수행한다).
-                                "type": "array",
-                                "maxItems": MAX_VALUES_PER_VARIABLE,
-                                "items": {"anyOf": [{"type": "number"}, {"type": "null"}]},
-                            },
-                        },
-                    },
-                },
-            },
-        },
-    },
-}
-
-_REGRESSION_FAMILIES = ("gaussian", "binomial")
-_REGRESSION_COVARIANCE_TYPES = ("hc3", "cluster")
-
-# PR4-A1 — 회귀 요청 shape. y/X는 완전사례(결측 없음)로 이미 걸러진 숫자 배열 —
-# Node가 더미 인코딩·기준 레벨 해석까지 전부 끝낸 뒤 보낸다. covariance.groups는
-# cluster일 때만 필수(person 클러스터 키를 Node가 익명 라벨로 바꿔 보낸다 —
-# 이 파일은 person 신원을 모른다는 원칙 그대로, 그냥 그룹 등가류 라벨일 뿐).
-_REGRESSION_REQUEST_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "required": ["protocolVersion", "regression"],
-    "additionalProperties": False,
-    "properties": {
-        "protocolVersion": {"const": 6},
-        "regression": {
-            "type": "object",
-            "required": ["family", "y", "X", "columnNames", "covariance"],
-            "additionalProperties": False,
-            "properties": {
-                "family": {"enum": list(_REGRESSION_FAMILIES)},
-                "y": {
-                    "type": "array",
-                    "maxItems": MAX_VALUES_PER_VARIABLE,
-                    "items": {"type": "number"},
-                },
-                "X": {
-                    "type": "array",
-                    "maxItems": MAX_VALUES_PER_VARIABLE,
-                    "items": {"type": "array", "items": {"type": "number"}},
-                },
-                "columnNames": {"type": "array", "items": {"type": "string", "minLength": 1}},
-                "covariance": {
-                    "type": "object",
-                    "required": ["type"],
-                    "additionalProperties": False,
-                    "properties": {
-                        "type": {"enum": list(_REGRESSION_COVARIANCE_TYPES)},
-                        "groups": {"type": "array", "items": {"type": "string"}},
-                    },
-                },
-                # PR4-A2 — spline predictor별 대비행렬(§3 "spline 부분효과"). 생략
-                # 가능(빈 배열과 동치) — v1은 spline 없는 회귀가 훨씬 많다.
-                "splineContrasts": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "required": ["variableKey", "contrastMatrix"],
-                        "additionalProperties": False,
-                        "properties": {
-                            "variableKey": {"type": "string", "minLength": 1},
-                            "contrastMatrix": {
-                                "type": "array",
-                                "maxItems": MAX_SPLINE_CONTRAST_POINTS,
-                                "items": {"type": "array", "items": {"type": "number"}},
-                            },
-                        },
-                    },
-                },
-            },
-        },
-    },
-}
-
-# PR4-A2 — 경량 진단 전용 요청(재적합 없음). X·y·columnNames는 회귀 shape과
-# 같은 규칙이지만 covariance는 필요 없다(공분산은 이미 최초 적합에서 나온
-# 값을 쓰지 않고, 이 경로 자체가 diagnostics만 계산한다 — h/잔차/Cook's D는
-# β만 있으면 된다). sampledRowIndices는 Node가 미리 정한 표본 — 계산은 X
-# 전체로 하되 출력은 이 행만 직렬화한다(계획서 §4 "출력은 sampledRowIndices
-# 행만 직렬화").
-_REGRESSION_DIAGNOSTICS_REQUEST_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "required": ["protocolVersion", "regressionDiagnostics"],
-    "additionalProperties": False,
-    "properties": {
-        "protocolVersion": {"const": 6},
-        "regressionDiagnostics": {
-            "type": "object",
-            "required": ["family", "y", "X", "columnNames", "beta", "sampledRowIndices"],
-            "additionalProperties": False,
-            "properties": {
-                "family": {"enum": list(_REGRESSION_FAMILIES)},
-                "y": {
-                    "type": "array",
-                    "maxItems": MAX_VALUES_PER_VARIABLE,
-                    "items": {"type": "number"},
-                },
-                "X": {
-                    "type": "array",
-                    "maxItems": MAX_VALUES_PER_VARIABLE,
-                    "items": {"type": "array", "items": {"type": "number"}},
-                },
-                "columnNames": {"type": "array", "items": {"type": "string", "minLength": 1}},
-                "beta": {"type": "array", "items": {"type": "number"}},
-                "sampledRowIndices": {
-                    "type": "array",
-                    "items": {"type": "integer", "minimum": 0},
-                },
-            },
-        },
-    },
-}
-
-# PR4-B2 — 예측 요청 shape(계획서 §4단계 "요청"). y/X는 회귀와 같은 완전사례
-# 원칙(결측 없음, full one-hot·절편 미포함)이지만 covariance가 없고 대신
-# groups(cohortPersonKey 그대로)·outerFolds(R×N)·config가 있다. maxItems
-# 상한은 회귀와 동일한 MAX_VALUES_PER_VARIABLE/MAX_TOTAL_VALUES를 재사용한다
-# (계획서가 별도 상한 상수를 요구하지 않음).
-_PREDICTION_REQUEST_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "required": ["protocolVersion", "prediction"],
-    "additionalProperties": False,
-    "properties": {
-        "protocolVersion": {"const": 6},
-        "prediction": {
-            "type": "object",
-            "required": ["y", "X", "columnNames", "groups", "outerFoldCount", "outerFolds", "config"],
-            "additionalProperties": False,
-            "properties": {
-                "y": {
-                    "type": "array",
-                    "maxItems": MAX_VALUES_PER_VARIABLE,
-                    "items": {"type": "number"},
-                },
-                "X": {
-                    "type": "array",
-                    "maxItems": MAX_VALUES_PER_VARIABLE,
-                    "items": {"type": "array", "items": {"type": "number"}},
-                },
-                "columnNames": {"type": "array", "items": {"type": "string", "minLength": 1}},
-                "groups": {"type": "array", "items": {"type": "string", "minLength": 1}},
-                "outerFoldCount": {"type": "integer", "minimum": 1},
-                "outerFolds": {
-                    "type": "array",
-                    "items": {"type": "array", "items": {"type": "integer", "minimum": 0}},
-                },
-                "config": {
-                    "type": "object",
-                    "required": [
-                        "innerFolds", "lambdaGrid", "bootstrapReplicates", "bootstrapMinValidRate",
-                        "cvMinValidRepeats", "aucCiReplicates", "samplerSeed", "representativeRepeat",
-                    ],
-                    "additionalProperties": False,
-                    "properties": {
-                        "innerFolds": {"type": "integer", "minimum": 1},
-                        "lambdaGrid": {"type": "array", "minItems": 1, "items": {"type": "number", "exclusiveMinimum": 0}},
-                        "bootstrapReplicates": {"type": "integer", "minimum": 0},
-                        "bootstrapMinValidRate": {"type": "number", "minimum": 0, "maximum": 1},
-                        "cvMinValidRepeats": {"type": "integer", "minimum": 0},
-                        "aucCiReplicates": {"type": "integer", "minimum": 0},
-                        "samplerSeed": {"type": "string", "minLength": 1},
-                        "representativeRepeat": {"type": "integer", "minimum": 1},
-                    },
-                },
-            },
-        },
-    },
-}
-
-REQUEST_SCHEMA: dict[str, Any] = {
-    "oneOf": [
-        _VARIABLES_REQUEST_SCHEMA,
-        _BIVARIATE_REQUEST_SCHEMA,
-        _CORRELATION_MATRIX_REQUEST_SCHEMA,
-        _REGRESSION_REQUEST_SCHEMA,
-        _REGRESSION_DIAGNOSTICS_REQUEST_SCHEMA,
-        _PREDICTION_REQUEST_SCHEMA,
-    ],
-}
 
 
 class ProtocolError(Exception):

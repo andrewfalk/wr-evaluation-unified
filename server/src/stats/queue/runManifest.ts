@@ -29,6 +29,8 @@ import { INTEGRATED_CATALOG_VERSION } from '../catalog/version';
 // 4→5로 다시 올라간다 — 엔진 버전도 함께 범프.
 // PR4-B2 — prediction shape 추가로 protocolVersion이 5→6으로 다시 올라간다 —
 // 엔진 버전도 함께 범프.
+// Phase 4 P4-08부터 프로토콜 버전은 shared/contracts/statsEngineConstants.ts 한 곳에서 정한다(docs/adr/0004) —
+// 그 값을 올릴 때 이 엔진 버전도 함께 올린다.
 export const STATS_ENGINE_VERSION = 'v7-prediction';
 
 export interface BuildRunManifestInput {

@@ -28,14 +28,10 @@ import regression as regression_module  # noqa: E402
 from boxplot import compute_boxplot  # noqa: E402
 from descriptive import compute_continuous, compute_discrete  # noqa: E402
 from histogram import compute_histogram  # noqa: E402
-from protocol import ProtocolError, parse_and_validate_request  # noqa: E402
+# PROTOCOL_VERSION은 공유 계약에서 생성한 schema/version.json 값(protocol.py가 읽는다 — P4-08, docs/adr/0004).
+from protocol import PROTOCOL_VERSION, ProtocolError, parse_and_validate_request  # noqa: E402
 
 _IMPORTS_DONE = time.perf_counter()
-
-# PR4-A2 — splineContrasts/regressionDiagnostics shape 추가로 4→5. 계획서
-# §3 "spline 부분효과"/§4 "limited_row 진단값".
-# PR4-B2 — prediction shape 추가로 5→6(계획서 §4단계).
-PROTOCOL_VERSION = 6
 
 _BIVARIATE_DISPATCH = {
     "welch_t": lambda b: bivariate.welch_t(b["groups"]),
