@@ -7360,7 +7360,7 @@
     },
     {
       "name": "prediction.config-rate-bounds",
-      "constraint": "config.bootstrapMinValidRate 0 · 1 경계",
+      "constraint": "config.bootstrapMinValidRate maximum 1 경계(1 수용)",
       "payload": {
         "protocolVersion": 6,
         "prediction": {
@@ -7421,6 +7421,79 @@
             ],
             "bootstrapReplicates": 0,
             "bootstrapMinValidRate": 1,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "prediction.config-rate-zero",
+      "constraint": "config.bootstrapMinValidRate minimum 0 경계(0 수용)",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0,
             "cvMinValidRepeats": 0,
             "aucCiReplicates": 0,
             "samplerSeed": "seed-1",

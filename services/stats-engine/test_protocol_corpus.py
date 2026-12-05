@@ -71,14 +71,21 @@ def test_final_verdict_matches_corpus(case):
 
 
 # 배열 길이 상한(maxItems = MAX_VALUES_PER_VARIABLE)은 큰 배열이 필요해 말뭉치 파일에 싣지 않고 여기서
-# 만든다 — 상한 값 자체는 같은 이름 상수로(말뭉치와 같이 구조 판정만 본다). 다른 필드는 말뭉치의
-# 정상 요청 그대로다.
+# 만든다 — 경계는 지금 값(50000)으로 따로 고정하고 상수가 그 값인지도 본다(말뭉치와 같이 구조 판정만
+# 본다). 다른 필드는 말뭉치의 정상 요청 그대로다.
 def _valid_payload(name: str):
     return json.loads(json.dumps(next(c["payload"] for c in _CASES if c["name"] == name)))
 
 
+_FROZEN_MAX_ITEMS = 50000  # 지금 판정의 상한 — 상수와 스키마가 함께 바뀌어도 여기서 잡힌다
+
+
+def test_max_items_limit_is_unchanged():
+    assert MAX_VALUES_PER_VARIABLE == _FROZEN_MAX_ITEMS
+
+
 def _max_items_cases():
-    limit = MAX_VALUES_PER_VARIABLE
+    limit = _FROZEN_MAX_ITEMS
 
     def variables_values(n):
         p = _valid_payload("valid.variables")
