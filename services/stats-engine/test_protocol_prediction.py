@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 import prediction as pred
-from protocol import ProtocolError, parse_and_validate_request
+from protocol import PROTOCOL_VERSION, ProtocolError, parse_and_validate_request
 
 
 def _grouped_request(n_person=30, rows_per_person=1, repeats=2, outer_fold_count=3, seed=1):
@@ -35,7 +35,7 @@ def _grouped_request(n_person=30, rows_per_person=1, repeats=2, outer_fold_count
         outer_folds.append(fold.tolist())
 
     return {
-        "protocolVersion": 6,
+        "protocolVersion": PROTOCOL_VERSION,
         "prediction": {
             "y": y.tolist(),
             "X": x.tolist(),
@@ -64,7 +64,7 @@ def test_valid_request_parses():
 
 def test_wrong_protocol_version_rejected():
     request = _grouped_request()
-    request["protocolVersion"] = 5
+    request["protocolVersion"] = PROTOCOL_VERSION - 1
     with pytest.raises(ProtocolError) as exc_info:
         parse_and_validate_request(json.dumps(request))
     assert exc_info.value.code == "INVALID_INPUT"
@@ -200,12 +200,12 @@ def test_analyze_process_prediction_success():
     assert proc.returncode == 0
     assert proc.stderr == ""
     payload = json.loads(proc.stdout)
-    assert payload["protocolVersion"] == 6
+    assert payload["protocolVersion"] == PROTOCOL_VERSION
     assert payload["prediction"]["estimation"] in ("ok", "non_estimable")
 
 
 def test_analyze_process_prediction_invalid_shape_emits_marker_and_exit1():
-    bad_request = {"protocolVersion": 6, "prediction": {"y": [1.0, 0.0]}}
+    bad_request = {"protocolVersion": PROTOCOL_VERSION, "prediction": {"y": [1.0, 0.0]}}
     proc = _run_analyze(json.dumps(bad_request))
     assert proc.returncode == 1
     assert proc.stdout == ""

@@ -32,6 +32,7 @@ import {
   __resetStatsEngineForTests,
   type StatsEngineRequest,
 } from '..';
+import { ENGINE_PROTOCOL_VERSION } from '../protocol';
 
 class FakeChildProcess extends EventEmitter {
   stdin = Object.assign(new EventEmitter(), { end: vi.fn(), write: vi.fn() });
@@ -44,7 +45,7 @@ const req: StatsEngineRequest = { variables: [{ key: 'v1', kind: 'continuous', v
 
 function validStdoutPayload() {
   return JSON.stringify({
-    protocolVersion: 6,
+    protocolVersion: ENGINE_PROTOCOL_VERSION,
     continuous: [{
       variableKey: 'v1', n: 3, mean: 2, sd: 1, median: 2, q1: 1.5, q3: 2.5, iqr: 1,
       skewness: null, kurtosis: null, min: 1, max: 3, nullReasons: {}, histogram: null, boxplot: null,

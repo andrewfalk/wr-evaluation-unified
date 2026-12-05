@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 
 import analyze
+from protocol import PROTOCOL_VERSION
 
 _REQUEST = {
-    "protocolVersion": 6,
+    "protocolVersion": PROTOCOL_VERSION,
     "variables": [
         {"key": "t.continuous", "kind": "continuous", "values": [1.0, 2.0, 3.0, 4.0, 5.0]},
         {"key": "t.discrete", "kind": "discrete", "values": ["a", "b", "a"]},
@@ -60,7 +61,7 @@ def test_timing_on_adds_one_marker_line_and_keeps_stdout_identical():
 
 
 def test_timing_on_failure_emits_only_the_error_marker():
-    proc = _run("1", {"protocolVersion": 6, "bivariate": {"method": "welch_t", "groups": []}})
+    proc = _run("1", {"protocolVersion": PROTOCOL_VERSION, "bivariate": {"method": "welch_t", "groups": []}})
     assert proc.returncode == 1
     assert proc.stdout == ""
     assert "STATS_ENGINE_ERROR" in proc.stderr

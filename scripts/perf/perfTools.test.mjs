@@ -143,11 +143,12 @@ describe('api-latency', () => {
 
 describe('engine-timing', () => {
   it('wraps golden request bodies the way the server does', () => {
-    expect(wrapEngineRequest({ variables: [] }, 6)).toEqual({ protocolVersion: 6, variables: [] });
-    expect(wrapEngineRequest({ method: 'welch_t', groups: [] }, 6)).toEqual({ protocolVersion: 6, bivariate: { method: 'welch_t', groups: [] } });
-    expect(wrapEngineRequest({ family: 'ols', y: [] }, 6)).toMatchObject({ regression: { family: 'ols' } });
-    expect(wrapEngineRequest({ outerFolds: [] }, 6)).toMatchObject({ prediction: { outerFolds: [] } });
-    expect(() => wrapEngineRequest({ x: 1 }, 6)).toThrow(/unknown engine request shape/);
+    const version = STATS_ENGINE_PROTOCOL_VERSION;
+    expect(wrapEngineRequest({ variables: [] }, version)).toEqual({ protocolVersion: version, variables: [] });
+    expect(wrapEngineRequest({ method: 'welch_t', groups: [] }, version)).toEqual({ protocolVersion: version, bivariate: { method: 'welch_t', groups: [] } });
+    expect(wrapEngineRequest({ family: 'ols', y: [] }, version)).toMatchObject({ regression: { family: 'ols' } });
+    expect(wrapEngineRequest({ outerFolds: [] }, version)).toMatchObject({ prediction: { outerFolds: [] } });
+    expect(() => wrapEngineRequest({ x: 1 }, version)).toThrow(/unknown engine request shape/);
   });
 
   it('defaults to the protocol version of the shared constants file (the one the server sends)', () => {

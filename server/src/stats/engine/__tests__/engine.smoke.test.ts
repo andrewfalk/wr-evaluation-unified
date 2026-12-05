@@ -21,6 +21,7 @@ import { describe, expect, it, beforeAll } from 'vitest';
 import { execFileSync } from 'child_process';
 import path from 'path';
 import { buildOriginalHistogram, resolveDisclosableHistogram, type PersonKeyed } from '../../disclosure/chartDisclosure';
+import { ENGINE_PROTOCOL_VERSION } from '../protocol';
 
 const PYTHON = process.env.STATS_ENGINE_PYTHON_FOR_TEST || 'python';
 const SCRIPTS_DIR = path.resolve(__dirname, '../../../../../services/stats-engine');
@@ -71,7 +72,7 @@ describe.skipIf(!AVAILABLE)('statsEngine <-> analyze.py 실제 프로세스 (smo
 
   it('실제 stdin JSON을 받아 실제 stdout JSON을 반환한다(mock 없음)', () => {
     const request = {
-      protocolVersion: 6,
+      protocolVersion: ENGINE_PROTOCOL_VERSION,
       variables: [
         { key: 'v1', kind: 'continuous', values: [10, 20, 30, 40, 50] },
         { key: 'v2', kind: 'discrete', values: ['a', 'b', 'a'] },
@@ -88,7 +89,7 @@ describe.skipIf(!AVAILABLE)('statsEngine <-> analyze.py 실제 프로세스 (smo
 
   it('한글 ordinal 값이 UTF-8로 손상 없이 왕복한다(§9-item3 요구)', () => {
     const request = {
-      protocolVersion: 6,
+      protocolVersion: ENGINE_PROTOCOL_VERSION,
       variables: [{ key: 'grade', kind: 'discrete', values: ['중등도', '경도', '고도', '중등도'] }],
     };
     const { code, stdout } = runReal(JSON.stringify(request));
@@ -115,7 +116,7 @@ describe.skipIf(!AVAILABLE)('statsEngine <-> analyze.py 실제 프로세스 (smo
   // 프로세스와 왕복하는지(mock 없음).
   it('연속형 결과에 histogram/boxplot이 실제로 배선된다', () => {
     const request = {
-      protocolVersion: 6,
+      protocolVersion: ENGINE_PROTOCOL_VERSION,
       variables: [{ key: 'v1', kind: 'continuous', values: [1, 2, 3, 4, 5, 100] }],
     };
     const { code, stdout, stderr } = runReal(JSON.stringify(request));
@@ -134,8 +135,8 @@ describe.skipIf(!AVAILABLE)('statsEngine <-> analyze.py 실제 프로세스 (smo
   it('personCount를 포함한 실제 요청은 생략한 요청보다 histogram bin이 더 적게 나온다(200명×3행 브로드캐스트 재현)', () => {
     const base = Array.from({ length: 200 }, (_, i) => (i / 199) * 100);
     const values = base.flatMap((v) => [v, v, v]);
-    const withoutPersonCount = { protocolVersion: 6, variables: [{ key: 'v1', kind: 'continuous', values }] };
-    const withPersonCount = { protocolVersion: 6, variables: [{ key: 'v1', kind: 'continuous', values, personCount: 200 }] };
+    const withoutPersonCount = { protocolVersion: ENGINE_PROTOCOL_VERSION, variables: [{ key: 'v1', kind: 'continuous', values }] };
+    const withPersonCount = { protocolVersion: ENGINE_PROTOCOL_VERSION, variables: [{ key: 'v1', kind: 'continuous', values, personCount: 200 }] };
 
     const r1 = runReal(JSON.stringify(withoutPersonCount));
     const r2 = runReal(JSON.stringify(withPersonCount));
@@ -162,7 +163,7 @@ describe.skipIf(!AVAILABLE)('statsEngine <-> analyze.py 실제 프로세스 (smo
   // 재분할보다 먼저 원본 해상도의 끝 병합이 통과한다(첫 두 bin이 하나로 합쳐짐).
   it('실제 Python이 만든 float bin 경계로도 공개 판정(resolveDisclosableHistogram)이 올바르게 동작한다', () => {
     const values = Array.from({ length: 300 }, (_v, i) => i); // 0..299, 균일 분포
-    const request = { protocolVersion: 6, variables: [{ key: 'v1', kind: 'continuous', values, personCount: 300 }] };
+    const request = { protocolVersion: ENGINE_PROTOCOL_VERSION, variables: [{ key: 'v1', kind: 'continuous', values, personCount: 300 }] };
     const { code, stdout, stderr } = runReal(JSON.stringify(request));
     expect(stderr).toBe('');
     expect(code).toBe(0);
@@ -200,7 +201,7 @@ describe.skipIf(!AVAILABLE)('statsEngine <-> analyze.py 실제 프로세스 (smo
     ];
     for (const { values, persons } of datasets) {
       const personCount = new Set(persons ?? values.map((_v, i) => i)).size;
-      const request = { protocolVersion: 6, variables: [{ key: 'v1', kind: 'continuous', values, personCount }] };
+      const request = { protocolVersion: ENGINE_PROTOCOL_VERSION, variables: [{ key: 'v1', kind: 'continuous', values, personCount }] };
       const { code, stdout, stderr } = runReal(JSON.stringify(request));
       expect(stderr).toBe('');
       expect(code).toBe(0);
@@ -213,7 +214,7 @@ describe.skipIf(!AVAILABLE)('statsEngine <-> analyze.py 실제 프로세스 (smo
 
   it('상관행렬 요청이 실제 Python 프로세스를 왕복해 모든 쌍을 반환한다', () => {
     const request = {
-      protocolVersion: 6,
+      protocolVersion: ENGINE_PROTOCOL_VERSION,
       correlationMatrix: {
         method: 'pearson_correlation',
         variables: [
@@ -245,7 +246,7 @@ describe.skipIf(!AVAILABLE)('statsEngine <-> analyze.py 실제 프로세스 (smo
   function runCorrelationMatrixPerf(label: string, variables: Array<{ key: string; values: number[] }>) {
     const k = variables.length;
     const rows = variables[0].values.length;
-    const request = { protocolVersion: 6, correlationMatrix: { method: 'spearman_correlation', variables } };
+    const request = { protocolVersion: ENGINE_PROTOCOL_VERSION, correlationMatrix: { method: 'spearman_correlation', variables } };
     const stdin = JSON.stringify(request);
     const byteLength = Buffer.byteLength(stdin, 'utf8');
     expect(k * rows).toBeLessThanOrEqual(350_000); // MAX_TOTAL_VALUES
