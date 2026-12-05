@@ -1,0 +1,537 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": [
+        "protocolVersion",
+        "variables"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 6
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "kind",
+              "values"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "enum": [
+                  "continuous",
+                  "discrete"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "maxItems": 50000,
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                }
+              },
+              "personCount": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "protocolVersion",
+        "bivariate"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 6
+        },
+        "bivariate": {
+          "type": "object",
+          "required": [
+            "method"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "method": {
+              "enum": [
+                "welch_t",
+                "mann_whitney",
+                "anova",
+                "kruskal_wallis",
+                "chi_square",
+                "fisher_exact",
+                "pearson_correlation",
+                "spearman_correlation"
+              ]
+            },
+            "groups": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "object",
+                "required": [
+                  "label",
+                  "values"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "label": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "boolean"
+                      }
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            },
+            "table": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "rowLabels": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            "colLabels": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            },
+            "x": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "y": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "protocolVersion",
+        "correlationMatrix"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 6
+        },
+        "correlationMatrix": {
+          "type": "object",
+          "required": [
+            "method",
+            "variables"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "method": {
+              "enum": [
+                "pearson_correlation",
+                "spearman_correlation"
+              ]
+            },
+            "variables": {
+              "type": "array",
+              "minItems": 3,
+              "items": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "values"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "values": {
+                    "type": "array",
+                    "maxItems": 50000,
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "protocolVersion",
+        "regression"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 6
+        },
+        "regression": {
+          "type": "object",
+          "required": [
+            "family",
+            "y",
+            "X",
+            "columnNames",
+            "covariance"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "family": {
+              "enum": [
+                "gaussian",
+                "binomial"
+              ]
+            },
+            "y": {
+              "type": "array",
+              "maxItems": 50000,
+              "items": {
+                "type": "number"
+              }
+            },
+            "X": {
+              "type": "array",
+              "maxItems": 50000,
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "columnNames": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "covariance": {
+              "type": "object",
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "enum": [
+                    "hc3",
+                    "cluster"
+                  ]
+                },
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "splineContrasts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "variableKey",
+                  "contrastMatrix"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "variableKey": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "contrastMatrix": {
+                    "type": "array",
+                    "maxItems": 60,
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "protocolVersion",
+        "regressionDiagnostics"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 6
+        },
+        "regressionDiagnostics": {
+          "type": "object",
+          "required": [
+            "family",
+            "y",
+            "X",
+            "columnNames",
+            "beta",
+            "sampledRowIndices"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "family": {
+              "enum": [
+                "gaussian",
+                "binomial"
+              ]
+            },
+            "y": {
+              "type": "array",
+              "maxItems": 50000,
+              "items": {
+                "type": "number"
+              }
+            },
+            "X": {
+              "type": "array",
+              "maxItems": 50000,
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "columnNames": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "beta": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "sampledRowIndices": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "required": [
+        "protocolVersion",
+        "prediction"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 6
+        },
+        "prediction": {
+          "type": "object",
+          "required": [
+            "y",
+            "X",
+            "columnNames",
+            "groups",
+            "outerFoldCount",
+            "outerFolds",
+            "config"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "y": {
+              "type": "array",
+              "maxItems": 50000,
+              "items": {
+                "type": "number"
+              }
+            },
+            "X": {
+              "type": "array",
+              "maxItems": 50000,
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            },
+            "columnNames": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "groups": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "outerFoldCount": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "outerFolds": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "config": {
+              "type": "object",
+              "required": [
+                "innerFolds",
+                "lambdaGrid",
+                "bootstrapReplicates",
+                "bootstrapMinValidRate",
+                "cvMinValidRepeats",
+                "aucCiReplicates",
+                "samplerSeed",
+                "representativeRepeat"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "innerFolds": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "lambdaGrid": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "bootstrapReplicates": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "bootstrapMinValidRate": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "cvMinValidRepeats": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "aucCiReplicates": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "samplerSeed": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "representativeRepeat": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

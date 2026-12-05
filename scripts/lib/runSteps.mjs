@@ -25,6 +25,7 @@ export const CHECK_STEPS = [
   ['css rules (src/styles order · tokens)', 'npm run verify:css-rules'],
   ['migrations immutable (vs origin/main)', 'npm run verify:migrations-immutable'],
   ['catalog version bump (vs origin/main)', 'npm run verify:catalog-version'],
+  ['engine schema (generated = contract)', 'npm run verify:engine-schema'],
   ['version consistency (package·lock·README·PRD)', 'npm run verify:version'],
   ['typecheck (root)', 'npm run typecheck'],
   ['ts ratchet (@ts-nocheck baseline)', 'npm run verify:ts-ratchet'],

@@ -1,5 +1,5 @@
 {
-  "description": "통계 엔진 요청 말뭉치(REFACTORING_ROADMAP Phase 4, P4-03). structure = jsonschema 구조 판정(REQUEST_SCHEMA), final = parse_and_validate_request의 결과(accept 또는 ProtocolError 코드). 사례를 더할 수는 있어도 기존 사례의 판정을 바꾸지 않는다. 큰 배열이 필요한 상한 사례는 test_protocol_*.py · test_descriptive.py에 있다.",
+  "description": "통계 엔진 요청 말뭉치(REFACTORING_ROADMAP Phase 4, P4-03). structure = jsonschema 구조 판정(REQUEST_SCHEMA), final = parse_and_validate_request의 결과(accept 또는 ProtocolError 코드), detail = 거부일 때 ProtocolError의 문구 글자 그대로(P4-07 — 스키마를 한 벌로 옮긴 뒤에도 오류 문구까지 같은지 본다). 사례를 더할 수는 있어도 기존 사례의 판정을 바꾸지 않는다. 큰 배열이 필요한 상한 사례는 test_protocol_*.py · test_descriptive.py에 있다.",
   "cases": [
     {
       "name": "valid.variables",
@@ -558,7 +558,8 @@
       "constraint": "최상위 oneOf — 아무 shape도 없음",
       "payload": {},
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {} is not valid under any of the given schemas"
     },
     {
       "name": "envelope.not-object",
@@ -599,7 +600,8 @@
         }
       ],
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: [{'protocolVersion': 6, 'variables': [{'key': 'age', 'kind': 'continuous', 'values': [41, 52.5, 38], 'personCount': 3}, {'key': 'sex', 'kind': 'discrete', 'values': ['M', 'F', 'M']}, {'key': 'knee', 'kind': 'discrete', 'values': [True, False, True]}]}] is not valid under any of the given schemas"
     },
     {
       "name": "envelope.version-old",
@@ -638,7 +640,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {'protocolVersion': 5, 'variables': [{'key': 'age', 'kind': 'continuous', 'values': [41, 52.5, 38], 'personCount': 3}, {'key': 'sex', 'kind': 'discrete', 'values': ['M', 'F', 'M']}, {'key': 'knee', 'kind': 'discrete', 'values': [True, False, True]}]} is not valid under any of the given schemas"
     },
     {
       "name": "envelope.version-next",
@@ -670,7 +673,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {'protocolVersion': 7, 'bivariate': {'method': 'welch_t', 'groups': [{'label': False, 'values': [1, 2, 3, 4]}, {'label': True, 'values': [5, 6, 7.5, 8]}]}} is not valid under any of the given schemas"
     },
     {
       "name": "envelope.version-string",
@@ -714,7 +718,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {'protocolVersion': '6', 'regression': {'family': 'gaussian', 'y': [1.5, 2, 3.5, 4], 'X': [[1, 0.2], [1, 0.4], [1, 0.6], [1, 0.9]], 'columnNames': ['(Intercept)', 'x1'], 'covariance': {'type': 'hc3'}, 'splineContrasts': []}} is not valid under any of the given schemas"
     },
     {
       "name": "envelope.version-missing",
@@ -754,7 +759,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {'correlationMatrix': {'method': 'spearman_correlation', 'variables': [{'key': 'a', 'values': [1, 2, None, 4]}, {'key': 'b', 'values': [2, None, 3, 5]}, {'key': 'c', 'values': [0.5, 1, 1.5, 2]}]}} is not valid under any of the given schemas"
     },
     {
       "name": "envelope.two-shapes",
@@ -816,7 +822,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {'protocolVersion': 6, 'variables': [{'key': 'age', 'kind': 'continuous', 'values': [41, 52.5, 38], 'personCount': 3}, {'key': 'sex', 'kind': 'discrete', 'values': ['M', 'F', 'M']}, {'key': 'knee', 'kind': 'discrete', 'values': [True, False, True]}], 'bivariate': {'method': 'welch_t', 'groups': [{'label': False, 'values': [1, 2, 3, 4]}, {'label': True, 'values': [5, 6, 7.5, 8]}]}} is not valid under any of the given schemas"
     },
     {
       "name": "envelope.extra-key",
@@ -890,7 +897,8 @@
         "extra": 1
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {'protocolVersion': 6, 'prediction': {'y': [0, 1, 0, 1], 'X': [[1, 0], [2, 1], [3, 0], [4, 1]], 'columnNames': ['x1', 'x2'], 'groups': ['g1', 'g2', 'g3', 'g4'], 'outerFoldCount': 2, 'outerFolds': [[0, 0, 1, 1], [1, 1, 0, 0]], 'config': {'innerFolds': 2, 'lambdaGrid': [0.1, 1], 'bootstrapReplicates': 0, 'bootstrapMinValidRate': 0.5, 'cvMinValidRepeats': 0, 'aucCiReplicates': 0, 'samplerSeed': 'seed-1', 'representativeRepeat': 1}}, 'extra': 1} is not valid under any of the given schemas"
     },
     {
       "name": "variables.not-array",
@@ -900,7 +908,8 @@
         "variables": {}
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {} is not of type 'array'"
     },
     {
       "name": "variables.item-missing-key",
@@ -938,7 +947,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'key' is a required property"
     },
     {
       "name": "variables.item-missing-kind",
@@ -976,7 +986,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'kind' is a required property"
     },
     {
       "name": "variables.item-missing-values",
@@ -1010,7 +1021,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'values' is a required property"
     },
     {
       "name": "variables.item-extra-key",
@@ -1050,7 +1062,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('label' was unexpected)"
     },
     {
       "name": "variables.key-empty",
@@ -1089,7 +1102,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '' should be non-empty"
     },
     {
       "name": "variables.key-not-string",
@@ -1128,7 +1142,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 7 is not of type 'string'"
     },
     {
       "name": "variables.kind-outside-enum",
@@ -1167,7 +1182,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'ordinal' is not one of ['continuous', 'discrete']"
     },
     {
       "name": "variables.values-not-array",
@@ -1202,7 +1218,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'x' is not of type 'array'"
     },
     {
       "name": "variables.value-object",
@@ -1243,7 +1260,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {'v': 1} is not valid under any of the given schemas"
     },
     {
       "name": "variables.value-null",
@@ -1282,7 +1300,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: None is not valid under any of the given schemas"
     },
     {
       "name": "variables.value-string-too-long",
@@ -1321,7 +1340,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' is too long"
     },
     {
       "name": "variables.value-string-max",
@@ -1438,7 +1458,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀' is too long"
     },
     {
       "name": "variables.personCount-negative",
@@ -1477,7 +1498,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: -1 is less than the minimum of 0"
     },
     {
       "name": "variables.personCount-fraction",
@@ -1516,7 +1538,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 1.5 is not of type 'integer'"
     },
     {
       "name": "variables.personCount-string",
@@ -1555,7 +1578,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '3' is not of type 'integer'"
     },
     {
       "name": "variables.personCount-boolean",
@@ -1594,7 +1618,8 @@
         ]
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: True is not of type 'integer'"
     },
     {
       "name": "bivariate.not-object",
@@ -1604,7 +1629,8 @@
         "bivariate": []
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: [] is not of type 'object'"
     },
     {
       "name": "bivariate.method-missing",
@@ -1635,7 +1661,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'method' is a required property"
     },
     {
       "name": "bivariate.method-outside-enum",
@@ -1667,7 +1694,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'paired_t' is not one of ['welch_t', 'mann_whitney', 'anova', 'kruskal_wallis', 'chi_square', 'fisher_exact', 'pearson_correlation', 'spearman_correlation']"
     },
     {
       "name": "bivariate.extra-key",
@@ -1702,7 +1730,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('weights' was unexpected)"
     },
     {
       "name": "bivariate.groups-one",
@@ -1725,7 +1754,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: [{'label': False, 'values': [1, 2, 3, 4]}] is too short"
     },
     {
       "name": "bivariate.group-missing-label",
@@ -1756,7 +1786,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'label' is a required property"
     },
     {
       "name": "bivariate.group-missing-values",
@@ -1782,7 +1813,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'values' is a required property"
     },
     {
       "name": "bivariate.group-extra-key",
@@ -1815,7 +1847,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('n' was unexpected)"
     },
     {
       "name": "bivariate.group-label-number",
@@ -1847,7 +1880,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 1 is not valid under any of the given schemas"
     },
     {
       "name": "bivariate.group-value-string",
@@ -1879,7 +1913,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '1' is not of type 'number'"
     },
     {
       "name": "bivariate.group-value-boolean",
@@ -1911,7 +1946,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: True is not of type 'number'"
     },
     {
       "name": "bivariate.table-cell-negative",
@@ -1941,7 +1977,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: -1 is less than the minimum of 0"
     },
     {
       "name": "bivariate.table-cell-fraction",
@@ -1971,7 +2008,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 1.5 is not of type 'integer'"
     },
     {
       "name": "bivariate.table-cell-string",
@@ -2001,7 +2039,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '12' is not of type 'integer'"
     },
     {
       "name": "bivariate.table-cell-2pow53",
@@ -2031,7 +2070,8 @@
         }
       },
       "structure": "accept",
-      "final": "LIMIT_EXCEEDED"
+      "final": "LIMIT_EXCEEDED",
+      "detail": "table 셀 합계(9007199254741012)가 상한(50000)을 초과"
     },
     {
       "name": "bivariate.table-row-not-array",
@@ -2058,7 +2098,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 10 is not of type 'array'"
     },
     {
       "name": "bivariate.rowLabel-number",
@@ -2088,7 +2129,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 0 is not valid under any of the given schemas"
     },
     {
       "name": "bivariate.colLabel-null",
@@ -2118,7 +2160,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: None is not valid under any of the given schemas"
     },
     {
       "name": "bivariate.x-value-string",
@@ -2142,7 +2185,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'a' is not of type 'number'"
     },
     {
       "name": "bivariate.y-value-null",
@@ -2166,7 +2210,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: None is not of type 'number'"
     },
     {
       "name": "bivariate.semantic.groups-with-x",
@@ -2201,7 +2246,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "method 'welch_t'는 groups만 받는다"
     },
     {
       "name": "bivariate.semantic.welch-three-groups",
@@ -2236,7 +2282,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "method 'welch_t'는 groups가 정확히 2개여야 한다"
     },
     {
       "name": "bivariate.semantic.duplicate-labels",
@@ -2268,7 +2315,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "groups의 label이 중복된다"
     },
     {
       "name": "bivariate.semantic.table-rows-mismatch",
@@ -2297,7 +2345,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "table 행 수가 rowLabels 길이와 다르다"
     },
     {
       "name": "bivariate.semantic.table-not-rectangular",
@@ -2326,7 +2375,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "table이 직사각형이 아니다(각 행 길이가 colLabels 길이와 달라야 함)"
     },
     {
       "name": "bivariate.semantic.fisher-not-2x2",
@@ -2361,7 +2411,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "fisher_exact는 2×2 표만 지원한다"
     },
     {
       "name": "bivariate.semantic.table-missing-labels",
@@ -2387,7 +2438,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "method 'chi_square'는 table+rowLabels+colLabels만 받는다"
     },
     {
       "name": "bivariate.semantic.xy-length",
@@ -2409,7 +2461,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "x와 y의 길이가 다르다"
     },
     {
       "name": "bivariate.semantic.correlation-with-groups",
@@ -2453,7 +2506,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "method 'pearson_correlation'는 x+y만 받는다"
     },
     {
       "name": "correlationMatrix.method-missing",
@@ -2493,7 +2547,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'method' is a required property"
     },
     {
       "name": "correlationMatrix.method-outside-enum",
@@ -2534,7 +2589,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'kendall_tau' is not one of ['pearson_correlation', 'spearman_correlation']"
     },
     {
       "name": "correlationMatrix.extra-key",
@@ -2576,7 +2632,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('labels' was unexpected)"
     },
     {
       "name": "correlationMatrix.two-variables",
@@ -2608,7 +2665,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: [{'key': 'a', 'values': [1, 2, None, 4]}, {'key': 'b', 'values': [2, None, 3, 5]}] is too short"
     },
     {
       "name": "correlationMatrix.variable-missing-values",
@@ -2643,7 +2701,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'values' is a required property"
     },
     {
       "name": "correlationMatrix.variable-extra-key",
@@ -2685,7 +2744,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('kind' was unexpected)"
     },
     {
       "name": "correlationMatrix.key-empty",
@@ -2726,7 +2786,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '' should be non-empty"
     },
     {
       "name": "correlationMatrix.value-string",
@@ -2767,7 +2828,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '1' is not valid under any of the given schemas"
     },
     {
       "name": "correlationMatrix.value-boolean",
@@ -2808,7 +2870,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: False is not valid under any of the given schemas"
     },
     {
       "name": "correlationMatrix.missing-variables",
@@ -2820,7 +2883,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'variables' is a required property"
     },
     {
       "name": "correlationMatrix.variable-missing-key",
@@ -2860,7 +2924,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'key' is a required property"
     },
     {
       "name": "correlationMatrix.semantic.duplicate-key",
@@ -2901,7 +2966,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "correlationMatrix.variables의 key가 중복된다"
     },
     {
       "name": "correlationMatrix.semantic.length-mismatch",
@@ -2940,7 +3006,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "correlationMatrix.variables의 값 배열 길이가 서로 다르다"
     },
     {
       "name": "regression.missing-family",
@@ -2983,7 +3050,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'family' is a required property"
     },
     {
       "name": "regression.missing-y",
@@ -3021,7 +3089,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'y' is a required property"
     },
     {
       "name": "regression.missing-X",
@@ -3047,7 +3116,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'X' is a required property"
     },
     {
       "name": "regression.missing-columnNames",
@@ -3087,7 +3157,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'columnNames' is a required property"
     },
     {
       "name": "regression.missing-covariance",
@@ -3128,7 +3199,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'covariance' is a required property"
     },
     {
       "name": "regression.extra-key",
@@ -3178,7 +3250,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('weights' was unexpected)"
     },
     {
       "name": "regression.family-outside-enum",
@@ -3222,7 +3295,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'poisson' is not one of ['gaussian', 'binomial']"
     },
     {
       "name": "regression.y-value-string",
@@ -3266,7 +3340,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '1.5' is not of type 'number'"
     },
     {
       "name": "regression.X-row-not-array",
@@ -3307,7 +3382,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 1 is not of type 'array'"
     },
     {
       "name": "regression.X-value-null",
@@ -3351,7 +3427,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: None is not of type 'number'"
     },
     {
       "name": "regression.columnName-empty",
@@ -3395,7 +3472,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '' should be non-empty"
     },
     {
       "name": "regression.covariance-type-outside-enum",
@@ -3439,7 +3517,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'hc1' is not one of ['hc3', 'cluster']"
     },
     {
       "name": "regression.covariance-missing-type",
@@ -3481,7 +3560,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'type' is a required property"
     },
     {
       "name": "regression.covariance-extra-key",
@@ -3526,7 +3606,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('df' was unexpected)"
     },
     {
       "name": "regression.covariance-group-number",
@@ -3590,7 +3671,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 1 is not of type 'string'"
     },
     {
       "name": "regression.spline-missing-matrix",
@@ -3644,7 +3726,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'contrastMatrix' is a required property"
     },
     {
       "name": "regression.spline-extra-key",
@@ -3711,7 +3794,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('grid' was unexpected)"
     },
     {
       "name": "regression.spline-variableKey-empty",
@@ -3775,7 +3859,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '' should be non-empty"
     },
     {
       "name": "regression.spline-value-string",
@@ -3839,7 +3924,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'a' is not of type 'number'"
     },
     {
       "name": "regression.spline-missing-variableKey",
@@ -3902,7 +3988,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'variableKey' is a required property"
     },
     {
       "name": "regression.spline-points-max",
@@ -4498,7 +4585,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: [[0, 0], [0, 0.1], [0, 0.2], [0, 0.3], [0, 0.4], [0, 0.5], [0, 0.6], [0, 0.7], [0, 0.8], [0, 0.9], [0, 1], [0, 1.1], [0, 1.2], [0, 1.3], [0, 1.4], [0, 1.5], [0, 1.6], [0, 1.7], [0, 1.8], [0, 1.9], [0, 2], [0, 2.1], [0, 2.2], [0, 2.3], [0, 2.4], [0, 2.5], [0, 2.6], [0, 2.7], [0, 2.8], [0, 2.9], [0, 3], [0, 3.1], [0, 3.2], [0, 3.3], [0, 3.4], [0, 3.5], [0, 3.6], [0, 3.7], [0, 3.8], [0, 3.9], [0, 4], [0, 4.1], [0, 4.2], [0, 4.3], [0, 4.4], [0, 4.5], [0, 4.6], [0, 4.7], [0, 4.8], [0, 4.9], [0, 5], [0, 5.1], [0, 5.2], [0, 5.3], [0, 5.4], [0, 5.5], [0, 5.6], [0, 5.7], [0, 5.8], [0, 5.9], [0, 6]] is too long"
     },
     {
       "name": "regression.semantic.cluster-without-groups",
@@ -4542,7 +4630,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "regression.covariance.groups 길이가 y 길이와 같아야 한다(cluster 타입 필수)"
     },
     {
       "name": "regression.semantic.binomial-y",
@@ -4606,7 +4695,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "regression.family가 binomial이면 y는 0/1만 허용한다"
     },
     {
       "name": "regression.semantic.X-row-length",
@@ -4649,7 +4739,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "regression.X의 각 행 길이가 columnNames 길이와 달라야 한다"
     },
     {
       "name": "regression.semantic.spline-row-length",
@@ -4712,7 +4803,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "splineContrasts.contrastMatrix의 각 행 길이가 columnNames 길이와 달라야 한다"
     },
     {
       "name": "regressionDiagnostics.missing-family",
@@ -4759,7 +4851,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'family' is a required property"
     },
     {
       "name": "regressionDiagnostics.missing-y",
@@ -4801,7 +4894,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'y' is a required property"
     },
     {
       "name": "regressionDiagnostics.missing-X",
@@ -4831,7 +4925,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'X' is a required property"
     },
     {
       "name": "regressionDiagnostics.missing-columnNames",
@@ -4875,7 +4970,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'columnNames' is a required property"
     },
     {
       "name": "regressionDiagnostics.missing-beta",
@@ -4919,7 +5015,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'beta' is a required property"
     },
     {
       "name": "regressionDiagnostics.missing-sampledRowIndices",
@@ -4963,7 +5060,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'sampledRowIndices' is a required property"
     },
     {
       "name": "regressionDiagnostics.extra-key",
@@ -5014,7 +5112,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('covariance' was unexpected)"
     },
     {
       "name": "regressionDiagnostics.family-outside-enum",
@@ -5062,7 +5161,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'poisson' is not one of ['gaussian', 'binomial']"
     },
     {
       "name": "regressionDiagnostics.beta-value-string",
@@ -5110,7 +5210,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'b' is not of type 'number'"
     },
     {
       "name": "regressionDiagnostics.index-negative",
@@ -5158,7 +5259,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: -1 is less than the minimum of 0"
     },
     {
       "name": "regressionDiagnostics.index-fraction",
@@ -5206,7 +5308,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 0.5 is not of type 'integer'"
     },
     {
       "name": "regressionDiagnostics.semantic.duplicate-index",
@@ -5254,7 +5357,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "regressionDiagnostics.sampledRowIndices에 중복이 있다"
     },
     {
       "name": "regressionDiagnostics.semantic.index-out-of-range",
@@ -5301,7 +5405,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "regressionDiagnostics.sampledRowIndices가 [0, N) 범위를 벗어난다"
     },
     {
       "name": "regressionDiagnostics.semantic.beta-length",
@@ -5348,7 +5453,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "regressionDiagnostics.beta 길이가 columnNames 길이와 달라야 한다"
     },
     {
       "name": "prediction.missing-y",
@@ -5415,7 +5521,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'y' is a required property"
     },
     {
       "name": "prediction.missing-X",
@@ -5470,7 +5577,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'X' is a required property"
     },
     {
       "name": "prediction.missing-columnNames",
@@ -5539,7 +5647,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'columnNames' is a required property"
     },
     {
       "name": "prediction.missing-groups",
@@ -5606,7 +5715,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'groups' is a required property"
     },
     {
       "name": "prediction.missing-outerFoldCount",
@@ -5678,7 +5788,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'outerFoldCount' is a required property"
     },
     {
       "name": "prediction.missing-outerFolds",
@@ -5737,7 +5848,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'outerFolds' is a required property"
     },
     {
       "name": "prediction.missing-config",
@@ -5797,7 +5909,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'config' is a required property"
     },
     {
       "name": "prediction.extra-key",
@@ -5871,7 +5984,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('family' was unexpected)"
     },
     {
       "name": "prediction.group-empty",
@@ -5944,7 +6058,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '' should be non-empty"
     },
     {
       "name": "prediction.outerFoldCount-zero",
@@ -6017,7 +6132,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 0 is less than the minimum of 1"
     },
     {
       "name": "prediction.outerFoldCount-fraction",
@@ -6090,7 +6206,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 2.5 is not of type 'integer'"
     },
     {
       "name": "prediction.outerFold-negative",
@@ -6163,7 +6280,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: -1 is less than the minimum of 0"
     },
     {
       "name": "prediction.outerFold-fraction",
@@ -6236,7 +6354,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 0.5 is not of type 'integer'"
     },
     {
       "name": "prediction.config-missing-innerFolds",
@@ -6308,7 +6427,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'innerFolds' is a required property"
     },
     {
       "name": "prediction.config-missing-lambdaGrid",
@@ -6377,7 +6497,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'lambdaGrid' is a required property"
     },
     {
       "name": "prediction.config-missing-bootstrapReplicates",
@@ -6449,7 +6570,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'bootstrapReplicates' is a required property"
     },
     {
       "name": "prediction.config-missing-bootstrapMinValidRate",
@@ -6521,7 +6643,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'bootstrapMinValidRate' is a required property"
     },
     {
       "name": "prediction.config-missing-cvMinValidRepeats",
@@ -6593,7 +6716,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'cvMinValidRepeats' is a required property"
     },
     {
       "name": "prediction.config-missing-aucCiReplicates",
@@ -6665,7 +6789,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'aucCiReplicates' is a required property"
     },
     {
       "name": "prediction.config-missing-samplerSeed",
@@ -6737,7 +6862,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'samplerSeed' is a required property"
     },
     {
       "name": "prediction.config-missing-representativeRepeat",
@@ -6809,7 +6935,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'representativeRepeat' is a required property"
     },
     {
       "name": "prediction.config-extra-key",
@@ -6883,7 +7010,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: Additional properties are not allowed ('maxIter' was unexpected)"
     },
     {
       "name": "prediction.config-innerFolds-zero",
@@ -6956,7 +7084,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 0 is less than the minimum of 1"
     },
     {
       "name": "prediction.config-innerFolds-fraction",
@@ -7029,7 +7158,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 1.5 is not of type 'integer'"
     },
     {
       "name": "prediction.config-lambdaGrid-empty",
@@ -7099,7 +7229,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: [] should be non-empty"
     },
     {
       "name": "prediction.config-lambda-zero",
@@ -7172,7 +7303,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 0 is less than or equal to the minimum of 0"
     },
     {
       "name": "prediction.config-lambda-string",
@@ -7245,7 +7377,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '0.1' is not of type 'number'"
     },
     {
       "name": "prediction.config-bootstrapReplicates-negative",
@@ -7318,7 +7451,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: -1 is less than the minimum of 0"
     },
     {
       "name": "prediction.config-rate-above-one",
@@ -7391,7 +7525,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 1.5 is greater than the maximum of 1"
     },
     {
       "name": "prediction.config-rate-negative",
@@ -7464,7 +7599,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: -0.1 is less than the minimum of 0"
     },
     {
       "name": "prediction.config-rate-bounds",
@@ -7683,7 +7819,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: -1 is less than the minimum of 0"
     },
     {
       "name": "prediction.config-aucCiReplicates-fraction",
@@ -7756,7 +7893,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 0.5 is not of type 'integer'"
     },
     {
       "name": "prediction.config-samplerSeed-empty",
@@ -7829,7 +7967,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '' should be non-empty"
     },
     {
       "name": "prediction.config-representativeRepeat-zero",
@@ -7902,7 +8041,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 0 is less than the minimum of 1"
     },
     {
       "name": "prediction.columnName-empty",
@@ -7975,7 +8115,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '' should be non-empty"
     },
     {
       "name": "prediction.config-innerFolds-string",
@@ -8048,7 +8189,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '2' is not of type 'integer'"
     },
     {
       "name": "prediction.config-bootstrapReplicates-fraction",
@@ -8121,7 +8263,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 0.5 is not of type 'integer'"
     },
     {
       "name": "prediction.config-cvMinValidRepeats-fraction",
@@ -8194,7 +8337,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 1.5 is not of type 'integer'"
     },
     {
       "name": "prediction.config-aucCiReplicates-negative",
@@ -8267,7 +8411,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: -1 is less than the minimum of 0"
     },
     {
       "name": "prediction.config-representativeRepeat-fraction",
@@ -8340,7 +8485,8 @@
         }
       },
       "structure": "reject",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 1.5 is not of type 'integer'"
     },
     {
       "name": "prediction.semantic.y-not-binary",
@@ -8413,7 +8559,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "prediction.y는 0/1만 허용한다"
     },
     {
       "name": "prediction.semantic.representative-out-of-range",
@@ -8486,7 +8633,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "prediction.config.representativeRepeat(3)가 [1, 2] 범위를 벗어난다"
     },
     {
       "name": "prediction.semantic.fold-out-of-range",
@@ -8559,7 +8707,8 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "prediction.outerFolds[0]에 [0, outerFoldCount) 범위 밖 값이 있다"
     },
     {
       "name": "prediction.semantic.groups-length",
@@ -8629,7 +8778,509 @@
         }
       },
       "structure": "accept",
-      "final": "INVALID_INPUT"
+      "final": "INVALID_INPUT",
+      "detail": "prediction.groups 길이가 y 길이와 달라야 한다"
+    },
+    {
+      "name": "envelope.multi.version-and-extra-key",
+      "constraint": "봉투 — protocolVersion 다름 + 모르는 최상위 키",
+      "payload": {
+        "protocolVersion": 5,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ],
+        "extra": true
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {'protocolVersion': 5, 'variables': [{'key': 'age', 'kind': 'continuous', 'values': [41, 52.5, 38], 'personCount': 3}, {'key': 'sex', 'kind': 'discrete', 'values': ['M', 'F', 'M']}, {'key': 'knee', 'kind': 'discrete', 'values': [True, False, True]}], 'extra': True} is not valid under any of the given schemas"
+    },
+    {
+      "name": "variables.multi.key-empty-and-value-object",
+      "constraint": "variables[].key minLength 1 + values[] 객체",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              {},
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {} is not valid under any of the given schemas"
+    },
+    {
+      "name": "variables.multi.kind-and-personCount",
+      "constraint": "variables[].kind enum + personCount 음수",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "ordinal",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": -1
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "M",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'ordinal' is not one of ['continuous', 'discrete']"
+    },
+    {
+      "name": "bivariate.multi.method-and-x-string",
+      "constraint": "bivariate.method enum + x[] 문자열",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "kendall",
+          "x": [
+            "a",
+            2,
+            3,
+            4
+          ],
+          "y": [
+            2,
+            4.5,
+            6,
+            8
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'a' is not of type 'number'"
+    },
+    {
+      "name": "bivariate.multi.table-cell-and-label",
+      "constraint": "table[][] 소수 + rowLabels[] 숫자",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              1.5,
+              5
+            ],
+            [
+              3,
+              12
+            ]
+          ],
+          "rowLabels": [
+            1,
+            true
+          ],
+          "colLabels": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 1.5 is not of type 'integer'"
+    },
+    {
+      "name": "correlationMatrix.multi.too-few-and-value-string",
+      "constraint": "variables minItems 3 + values[] 문자열",
+      "payload": {
+        "protocolVersion": 6,
+        "correlationMatrix": {
+          "method": "spearman_correlation",
+          "variables": [
+            {
+              "key": "a",
+              "values": [
+                "x",
+                2,
+                null,
+                4
+              ]
+            },
+            {
+              "key": "b",
+              "values": [
+                2,
+                null,
+                3,
+                5
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'x' is not valid under any of the given schemas"
+    },
+    {
+      "name": "regression.multi.family-and-y-string",
+      "constraint": "regression.family enum + y[] 문자열",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "poisson",
+          "y": [
+            "a",
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc3"
+          },
+          "splineContrasts": []
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'a' is not of type 'number'"
+    },
+    {
+      "name": "regression.multi.covariance-and-spline",
+      "constraint": "covariance.type enum + splineContrasts[].variableKey 빈 문자열",
+      "payload": {
+        "protocolVersion": 6,
+        "regression": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "covariance": {
+            "type": "hc1"
+          },
+          "splineContrasts": [
+            {
+              "variableKey": "",
+              "contrastMatrix": [
+                [
+                  1
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: '' should be non-empty"
+    },
+    {
+      "name": "regressionDiagnostics.multi.beta-and-index",
+      "constraint": "beta[] 문자열 + sampledRowIndices[] 음수",
+      "payload": {
+        "protocolVersion": 6,
+        "regressionDiagnostics": {
+          "family": "gaussian",
+          "y": [
+            1.5,
+            2,
+            3.5,
+            4
+          ],
+          "X": [
+            [
+              1,
+              0.2
+            ],
+            [
+              1,
+              0.4
+            ],
+            [
+              1,
+              0.6
+            ],
+            [
+              1,
+              0.9
+            ]
+          ],
+          "columnNames": [
+            "(Intercept)",
+            "x1"
+          ],
+          "beta": [
+            "b",
+            4
+          ],
+          "sampledRowIndices": [
+            -1,
+            3
+          ]
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 'b' is not of type 'number'"
+    },
+    {
+      "name": "prediction.multi.innerFolds-and-lambda",
+      "constraint": "config.innerFolds 0 + lambdaGrid[] 0",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "groups": [
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 0,
+            "lambdaGrid": [
+              0,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          }
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: 0 is less than or equal to the minimum of 0"
+    },
+    {
+      "name": "prediction.multi.missing-and-extra",
+      "constraint": "prediction 필수 키 없음(groups) + 모르는 키",
+      "payload": {
+        "protocolVersion": 6,
+        "prediction": {
+          "y": [
+            0,
+            1,
+            0,
+            1
+          ],
+          "X": [
+            [
+              1,
+              0
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              4,
+              1
+            ]
+          ],
+          "columnNames": [
+            "x1",
+            "x2"
+          ],
+          "outerFoldCount": 2,
+          "outerFolds": [
+            [
+              0,
+              0,
+              1,
+              1
+            ],
+            [
+              1,
+              1,
+              0,
+              0
+            ]
+          ],
+          "config": {
+            "innerFolds": 2,
+            "lambdaGrid": [
+              0.1,
+              1
+            ],
+            "bootstrapReplicates": 0,
+            "bootstrapMinValidRate": 0.5,
+            "cvMinValidRepeats": 0,
+            "aucCiReplicates": 0,
+            "samplerSeed": "seed-1",
+            "representativeRepeat": 1
+          },
+          "extra": 1
+        }
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT",
+      "detail": "입력 스키마 위반: {'protocolVersion': 6, 'prediction': {'y': [0, 1, 0, 1], 'X': [[1, 0], [2, 1], [3, 0], [4, 1]], 'columnNames': ['x1', 'x2'], 'outerFoldCount': 2, 'outerFolds': [[0, 0, 1, 1], [1, 1, 0, 0]], 'config': {'innerFolds': 2, 'lambdaGrid': [0.1, 1], 'bootstrapReplicates': 0, 'bootstrapMinValidRate': 0.5, 'cvMinValidRepeats': 0, 'aucCiReplicates': 0, 'samplerSeed': 'seed-1', 'representativeRepeat': 1}, 'extra': 1}} is not valid under any of the given schemas"
     }
   ]
 }
