@@ -41,6 +41,9 @@ const positiveInt = (fallback: number) => raw.transform((v, ctx) => {
   return n;
 });
 
+/** VIDEO_POSE_TIER가 받는 값 — infer_clip.py `--pose-tier`의 choices 안('high'는 개발 CLI 전용, workers/poseArgs.ts). */
+export const VIDEO_POSE_TIERS = ['standard', 'auto'] as const;
+
 function oneOf<T extends string>(values: readonly T[], fallback: T, message: (got: string) => string) {
   return raw.transform((v, ctx): T => {
     const value = v || fallback;
@@ -136,7 +139,7 @@ export const EnvSchema = z.object({
   VIDEO_ANALYSIS_OVERLAY_FRAMES: flag(),
   VIDEO_ANALYSIS_CLIP_TTL_HOURS: positiveInt(24),
   VIDEO_ANALYSIS_ALLOW_UNVERIFIED_RECIPE: flag(),
-  VIDEO_POSE_TIER: oneOf(['standard', 'auto'] as const, 'standard',
+  VIDEO_POSE_TIER: oneOf(VIDEO_POSE_TIERS, 'standard',
     (got) => `VIDEO_POSE_TIER must be 'standard' or 'auto' ('high' is dev CLI-only), got '${got}'`),
   VIDEO_DET_INTERVAL_SEC: detIntervalSec,
   VIDEO_ANALYSIS_JOB_DEADLINE_MS: positiveInt(600000),

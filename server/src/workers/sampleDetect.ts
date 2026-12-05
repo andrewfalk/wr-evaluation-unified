@@ -6,6 +6,7 @@ import os from 'os';
 import path from 'path';
 import { SampleDetectResultSchema, type SampleDetectResult } from '@wr/contracts';
 import config from '../config';
+import { buildSampleDetectArgs } from './poseArgs';
 
 // ---------------------------------------------------------------------------
 // sample-detect 러너 (6.0-6b, PR D2b, §8.7). 대표 프레임 person box 후보 탐지(dev fixture).
@@ -23,9 +24,8 @@ export async function runSampleDetect(
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'va-sd-'));
   try {
     const outPath = path.join(work, 'cand.json');
-    const args = [path.join(config.video.scriptsDir, 'sample_detect.py'), '--input', clipPath, '--output', outPath];
     // 정책 예외: 대표 프레임 썸네일 생성(부가기능). Python이 실패해도 JSON은 정상 → 본기능 무영향.
-    if (opts.thumbnailPath) args.push('--thumbnail', opts.thumbnailPath);
+    const args = buildSampleDetectArgs(config.video.scriptsDir, clipPath, outPath, opts.thumbnailPath);
     await execFileAsync(config.video.python, args, { timeout: SAMPLE_DETECT_TIMEOUT_MS, env: buildChildEnv() });
     const raw = fs.readFileSync(outPath, 'utf-8');
     // 출력 = 신뢰 경계. JSON/계약 검증 실패는 "깨진 출력"으로 태깅(라우트가 INVALID_SAMPLE_DETECT 명시 응답으로 매핑).

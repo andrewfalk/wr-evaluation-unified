@@ -11,6 +11,10 @@ import config from '../config';
 import { resolveFixtureClip, resolveUploadedClipPath, resolveSampleFramePath } from './fixturePath';
 import { execFileAbortable } from './abortableExec';
 import { buildChildEnv } from '../process/childEnv';
+import { POSE_DEVICES, POSE_SCRIPTS, buildFeatureCalcArgs, buildInferArgs, type PoseDevice, type PoseVariant } from './poseArgs';
+
+// 인자 빌더는 poseArgs.ts로 옮겼다(P4-12) — 기존 import 경로를 지키려 다시 내보낸다.
+export { buildInferArgs };
 
 // ---------------------------------------------------------------------------
 // 작업 영상 분석 job 워커 (6.0-6b, PR D1). dev-only fixture 영상을 입력으로 실제 추론을 돌려
@@ -29,7 +33,7 @@ const PROFILE_FPS: Record<string, number> = {
 };
 // pose variant: hand-wrist 클립만 wholebody(133→trimmed 59) on-demand, 나머지는 body17(6.0-10).
 // 무거운 비용(CPU ~7x·RAM 2.2x)을 손목 클립에만 부과 — 추론은 클립당 별도 subprocess라 모델 매번 새 로드.
-const PROFILE_POSE_VARIANT: Record<string, string> = {
+const PROFILE_POSE_VARIANT: Record<string, PoseVariant> = {
   'posture-basic': 'body',
   'repetition-upper-limb': 'body',
   'hand-wrist': 'wholebody',
@@ -121,22 +125,6 @@ export function mapTargetTrack(kpDoc: { frames?: KpFrame[] }, sel: TargetSelecti
   return best.trackId;
 }
 
-// infer_clip spawn 인자 조립 — 테스트로 고정(config 노브 --pose-tier/--det-interval-sec 전달 누락 방지).
-export function buildInferArgs(
-  scripts: string, clipPath: string, kpPath: string, fps: number, poseVariant: string, device: string,
-  framesDir?: string | null,
-): string[] {
-  const args = [path.join(scripts, 'infer_clip.py'), '--input', clipPath, '--output', kpPath,
-    '--fps', String(fps), '--pose-variant', poseVariant, '--device', device,
-    // pose 티어(6.0-14): standard|auto만 운영 허용(config가 검증). 티어 결정은 python이 device와 함께 해석.
-    '--pose-tier', config.video.poseTier];
-  // det 빈도 감소(6.0-15): 활성(>0)일 때만 전달 — 미전달이면 python이 feature_config 기본(0=off) 사용.
-  if (config.video.detIntervalSec > 0) args.push('--det-interval-sec', String(config.video.detIntervalSec));
-  // overlay 검수 게이트(privacy 예외): 샘플 프레임을 frameIndex별 JPEG로 저장(infer_clip best-effort).
-  if (framesDir) args.push('--frames-dir', framesDir);
-  return args;
-}
-
 // 기본 추론기: infer_clip.py → keypoints, (선택)박스→트랙 매핑, feature_calc.py → clip_features. ClipFeatureSetSchema 검증.
 async function defaultRunInference(
   clipPath: string, profile: string | null, targetSelection: TargetSelection | null, options?: RunInferenceOptions,
@@ -174,10 +162,8 @@ async function defaultRunInference(
     if (remainingMs <= FEATURE_PHASE_MIN_MS) {
       throw Object.assign(new Error('job deadline exceeded before feature calculation'), { code: 'DEADLINE_EXCEEDED' });
     }
-    const featureArgs = [path.join(scripts, 'feature_calc.py'), '--keypoints', kpPath, '--output', cfPath];
-    if (targetSelection) {
-      featureArgs.push('--target-track', mapTargetTrack(kpDoc, targetSelection));
-    }
+    const featureArgs = buildFeatureCalcArgs(scripts, kpPath, cfPath,
+      targetSelection ? mapTargetTrack(kpDoc, targetSelection) : null);
     await execFileAbortable(config.video.python, featureArgs, { timeout: remainingMs, env: buildChildEnv() }, options?.signal);
     const cfRaw = fs.readFileSync(cfPath, 'utf-8');
     const clipFeatures = ClipFeatureSetSchema.parse(JSON.parse(cfRaw)); // 신뢰 경계 — 계약 검증
@@ -395,7 +381,7 @@ export async function pollOnce(
     // overlay 프레임 게이트(privacy 예외): on이면 추론이 프레임을 이 dir에 저장. 실패/error 시 즉시 정리 대상.
     const framesDir = overlayFramesDir(job.id);
     pendingFramesDir = framesDir;
-    const device = (['auto', 'cpu', 'cuda'].includes(job.inference_device) ? job.inference_device : 'auto') as 'auto' | 'cpu' | 'cuda';
+    const device = ((POSE_DEVICES as readonly string[]).includes(job.inference_device) ? job.inference_device : 'auto') as PoseDevice;
     const result = await deps.runInference(clip.resolvedPath, job.analysis_profile, targetSelection, { framesDir, device, signal: shutdown });
 
     // keypoints artifact 영속화(overlay 검수 입력, M3-7b). uploadDir 구성 시에만(좌표만, 원본 프레임 없음).
@@ -440,7 +426,7 @@ export async function pollOnce(
     const killed = (err as { killed?: unknown })?.killed === true;
     const signal = (err as { signal?: unknown })?.signal;
     const cmd = String((err as { cmd?: unknown })?.cmd ?? '');
-    const phase = cmd.includes('feature_calc.py') ? 'feature_calc' : cmd.includes('infer_clip.py') ? 'infer_clip' : 'unknown';
+    const phase = cmd.includes(POSE_SCRIPTS.featureCalc) ? 'feature_calc' : cmd.includes(POSE_SCRIPTS.infer) ? 'infer_clip' : 'unknown';
     const code = stderr.includes('__CUDA_UNAVAILABLE__')
       ? 'CUDA_UNAVAILABLE'
       : killed
