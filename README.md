@@ -424,9 +424,12 @@ wr-evaluation-unified/
 │   │   ├── Dockerfile
 │   │   ├── index.js
 │   │   └── __tests__/isStale.test.js
+│   ├── ruff.toml                       # Python lint 최소 규칙 (check:full)
 │   ├── pose-inference/                 # 영상 분석 Python 추론 (app 이미지 내 /opt/pose-venv)
 │   └── stats-engine/                   # 통계 Python 엔진 (v7.0.0, app 이미지 내 /opt/stats-venv)
 │       ├── analyze.py, protocol.py     # stdin/stdout JSON 프로토콜 (--selfcheck 지원)
+│       ├── schema/                     # request.schema·limits·version.json — shared/contracts에서 생성 (gen:engine-schema)
+│       ├── fixtures/                   # R 기준값 · 프로토콜 말뭉치 (protocol-corpus.json)
 │       ├── descriptive.py, bivariate.py, correlation_matrix.py, regression.py, prediction.py
 │       └── requirements.txt            # numpy/scipy/statsmodels/pandas 고정 버전
 │

@@ -21,6 +21,8 @@ npm run build:web        # → dist/web/        (build:electron → dist/electro
 npm run electron:dev     # 독립형 Electron 개발 실행 (인트라넷 셸은 electron:dev:intranet)
 npm run verify:asar      # 설치본 asar 내용 검사(두 타깃 --dir 빌드, release/ 밖) — 패키징·의존성을 바꾼 PR에서
 npm run verify:electron-smoke  # 두 타깃 개발 실행 기동 스모크(Playwright) — electron/ 메인 프로세스를 바꾼 PR에서
+npm run gen:engine-schema      # 통계 엔진 계약(zod) → services/stats-engine/schema/*.json 다시 생성(verify:engine-schema는 같은지 검사, check에 포함)
+npm run catalog:snapshot       # 카탈로그 지문 catalog.digest.json 다시 쓰기 — CATALOG_VERSION을 올린 PR에서만(verify:catalog-version이 check에서 대조)
 ```
 
 서버 스크립트는 `server/package.json`(`dev`·`migrate`·`seed:admin`·`retention` 등), 그 밖의 스크립트는 루트 `package.json`을 본다.
@@ -34,10 +36,11 @@ src/modules/<id>/         # 평가 모듈 6개, 등록 순서는 src/modules/ind
 src/platform/             # 웹/Electron 분기(bridge.ts) — window.electron은 여기서만
 src/styles/               # 전역 스타일 조각(tokens.css + base·screen·override) — 진입점 src/index.css
 packages/analytics-core/  # @wr/analytics-core — 모듈 계산·변수 카탈로그(클라이언트·서버 공유)
-shared/contracts/         # @wr/contracts — 클라이언트·서버 공유 zod 스키마
-server/src/routes/        # 인트라넷 서버 라우터 (통계는 server/src/stats/)
+shared/contracts/         # @wr/contracts — 클라이언트·서버 공유 zod 스키마 (통계 엔진 요청 계약: statsEngineConstants.ts·statsEngineProtocol.ts)
+server/src/routes/        # 인트라넷 서버 라우터 (통계는 server/src/stats/, 엔진 호출은 server/src/stats/engine/)
 server/migrations/        # DB 마이그레이션
-services/stats-engine/    # 통계 Python 엔진
+services/stats-engine/    # 통계 Python 엔진 — 요청 구조·상한·버전은 생성된 schema/*.json을 읽는다(손으로 고치지 않는다)
+services/pose-inference/  # 영상 분석 Python 추론 — 서버가 넘기는 인자는 server/src/workers/poseArgs.ts 한 곳
 electron/                 # main.js(시작부) + main/**(창·메뉴·IPC 묶음·업데이터·독립형 저장소 fs/·백업 backup/·키 secrets/) + preload 2종 + emr-helper/
 api/analyze.js            # Vercel 서버리스(AI 프록시)
 ```
@@ -102,6 +105,8 @@ Patient = { id, phase, data: {
 - **관리 키 쓰기·삭제는 저장소 통로로**: 환자 데이터(자동저장·저장 목록·옛 앱 목록)·설정·프리셋·세션 키는 `src/core/storage/localDataGate.ts`를 거쳐 쓰고 지운다(낡은 탭 거부·삭제 세대가 여기서 지켜진다 — ADR 0002). 환자 기록은 세대 태그를 넣어 쓰고 읽을 때 뗀다(`localDataEpoch.ts`). 새 관리 키는 `MANAGED_KEYS`에 올린다.
 - **구조 래칫** (`scripts/arch-baseline.json` ↔ `src/__tests__/architecture.ratchet.test.js`): 값은 줄어들기만 한다. 올리지 말고, 줄였으면 `node scripts/arch-metrics.mjs --lower`. core→modules import·`window.electron` 직접 참조·raw `fetch`는 0이다.
 - **TS 점진 전환**(로드맵 D3): 새 파일과 분할·수정하는 파일은 `.ts`/`.tsx`로. 새 `@ts-nocheck`는 `scripts/ts-ratchet.mjs`가 막는다.
+- **통계 엔진 프로토콜은 계약 한 곳에서**: 요청 구조·상한·프로토콜 버전은 `shared/contracts/statsEngineProtocol.ts`·`statsEngineConstants.ts`만 고치고 `npm run gen:engine-schema`로 `services/stats-engine/schema/`를 다시 만든다. `protocol.py`에 스키마 dict·숫자 상한·버전 숫자를 다시 적지 않는다(ADR 0004). 교차 필드 검증은 양쪽(서버 `limits.ts`·`protocol.py`)에 남는다.
+- **카탈로그 버전**: 카탈로그 메타데이터나 추출 결과가 바뀌면 `CATALOG_VERSION`을 올리고 `npm run catalog:snapshot`으로 지문을 다시 쓴다. 이력은 `docs/CATALOG_CHANGELOG.md`(소스 주석이 아니다).
 - **마이그레이션**: 머지된 `server/migrations/*.sql`은 고치지 않고 다음 번호로 추가한다(`verify:migrations-immutable`).
 - **스타일 조각 순서**: 전역 스타일은 `src/styles/`의 조각이고 순서는 `src/index.css`의 `@import` 목록이 정한다. 순서가 결과를 정하는 곳(반응형 블록 뒤의 기본 정의, 두 번 정의된 선택자)이 있으니 조각 순서를 바꾸거나 규칙을 다른 조각으로 옮기지 않는다(`verify:css-rules`). 화면 앞뒤 비교는 `npm run capture:ui`.
 - **색은 토큰으로**: 전역 색 토큰 정의는 `src/styles/tokens.css`에만 두고 CSS에는 `var(--역할)`로 쓴다. 직접 쓴 hex·`var()` fallback·`[data-theme]` 후손 규칙·정의 없는 변수는 래칫(`cssRawHex`·`cssVarFallbacks`·`cssThemeScopedRules`·`cssUndefinedVars`)이 늘지 못하게 막는다.

@@ -118,3 +118,43 @@ graph TB
     class EXPORT,CALC1,COMPUTE,MIGRATE,STORAGE util
     class MAIN,EMR,API_HANDLER infra
 ```
+
+## 통계 엔진 · 영상 분석 Python 경계 (Phase 4 구간 A)
+
+위 그림은 클라이언트 쪽만 그린다. 서버가 Python 자식 프로세스를 부르는 두 경로의 "한 곳" 규칙은 아래와 같다(ADR 0004).
+
+```mermaid
+graph LR
+    subgraph CONTRACTS["shared/contracts (@wr/contracts)"]
+        CONST["statsEngineConstants.ts<br/>프로토콜 버전 · 상한"]
+        PROTO["statsEngineProtocol.ts<br/>요청 봉투 6종 (zod/v4)"]
+    end
+
+    GEN["scripts/gen-engine-schema.mjs<br/>(gen:engine-schema / verify:engine-schema)"]
+    SCHEMA["services/stats-engine/schema/<br/>request.schema · limits · version.json"]
+
+    subgraph SERVER["server/src"]
+        ENGINE["stats/engine/<br/>protocol.ts · limits.ts · subprocess.ts"]
+        POSEARGS["workers/poseArgs.ts<br/>pose 스크립트 인자 빌더"]
+        POSEOUT["workers/poseOutputs.ts<br/>keypoints · probe 출력 검사"]
+    end
+
+    subgraph PY["services (Python)"]
+        ANALYZE["stats-engine/analyze.py · protocol.py"]
+        POSE["pose-inference/<br/>infer_clip · feature_calc · sample_detect · probe_device"]
+    end
+
+    CONST --> PROTO
+    PROTO --> GEN
+    CONST --> GEN
+    GEN --> SCHEMA
+    SCHEMA --> ANALYZE
+    CONST --> ENGINE
+    ENGINE -->|"stdin JSON + STATS_ENGINE_MAX_INPUT_BYTES"| ANALYZE
+    POSEARGS -->|argv| POSE
+    POSE -->|"keypoints.json · stdout"| POSEOUT
+```
+
+- 요청 구조 · 상한 · 버전은 계약 파일만 고친다. 생성된 JSON과 계약이 다르면 `check`의 `engine schema` 단계가 실패한다. 서버 운영 경로는 `statsEngineConstants.ts`만 읽는다(`zod/v4`는 시험 · 생성기 전용).
+- 입력 바이트 상한은 서버가 먼저 검사하고, 같은 값을 환경 변수로 넘겨 `analyze.py`도 그만큼만 읽는다.
+- pose 스크립트 인자는 `poseArgs.ts` 한 곳에서 만들고 시험이 각 스크립트의 argparse 정의와 대조한다. Python 쪽도 범위 밖 값을 argparse에서 거부한다(`arg_checks.py`).
