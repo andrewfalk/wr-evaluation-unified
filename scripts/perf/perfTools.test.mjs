@@ -5,7 +5,8 @@ import { initialAssetsFromHtml, measureFile } from './bundle-size.mjs';
 import { parseAccessLine, aggregate } from './access-log-latency.mjs';
 import { summarizeNetwork } from './page-load.mjs';
 import { readCookie, summarizeSamples, patientRevision, findWorkspaceId } from './api-latency.mjs';
-import { parseTiming, wrapEngineRequest, readProtocolVersion } from './engine-timing.mjs';
+import { parseTiming, wrapEngineRequest } from './engine-timing.mjs';
+import { STATS_ENGINE_PROTOCOL_VERSION } from '@wr/contracts/statsEngineConstants';
 
 describe('perfLib', () => {
   it('percentile uses linear interpolation and ignores input order', () => {
@@ -149,9 +150,8 @@ describe('engine-timing', () => {
     expect(() => wrapEngineRequest({ x: 1 }, 6)).toThrow(/unknown engine request shape/);
   });
 
-  it('reads the protocol version from the server source', () => {
-    expect(readProtocolVersion('foo\nexport const ENGINE_PROTOCOL_VERSION = 6;\n')).toBe(6);
-    expect(() => readProtocolVersion('nothing')).toThrow();
+  it('defaults to the protocol version of the shared constants file (the one the server sends)', () => {
+    expect(wrapEngineRequest({ variables: [] })).toEqual({ protocolVersion: STATS_ENGINE_PROTOCOL_VERSION, variables: [] });
   });
 
   it('parses the timing marker relative to the driver spawn time', () => {

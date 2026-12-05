@@ -1363,6 +1363,84 @@
       "final": "accept"
     },
     {
+      "name": "variables.value-string-max-astral",
+      "constraint": "variables[].values[] string maxLength 200 경계 — 코드 포인트로 셈(이모지 200개 = UTF-16 400단위)",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "accept",
+      "final": "accept"
+    },
+    {
+      "name": "variables.value-string-too-long-astral",
+      "constraint": "variables[].values[] string maxLength 200 — 이모지 201개",
+      "payload": {
+        "protocolVersion": 6,
+        "variables": [
+          {
+            "key": "age",
+            "kind": "continuous",
+            "values": [
+              41,
+              52.5,
+              38
+            ],
+            "personCount": 3
+          },
+          {
+            "key": "sex",
+            "kind": "discrete",
+            "values": [
+              "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+              "F",
+              "M"
+            ]
+          },
+          {
+            "key": "knee",
+            "kind": "discrete",
+            "values": [
+              true,
+              false,
+              true
+            ]
+          }
+        ]
+      },
+      "structure": "reject",
+      "final": "INVALID_INPUT"
+    },
+    {
       "name": "variables.personCount-negative",
       "constraint": "personCount minimum 0",
       "payload": {
@@ -1924,6 +2002,36 @@
       },
       "structure": "reject",
       "final": "INVALID_INPUT"
+    },
+    {
+      "name": "bivariate.table-cell-2pow53",
+      "constraint": "table[][] type integer — 2^53(안전 정수 밖이지만 정수 값, 상한 없음)",
+      "payload": {
+        "protocolVersion": 6,
+        "bivariate": {
+          "method": "chi_square",
+          "table": [
+            [
+              9007199254740992,
+              5
+            ],
+            [
+              3,
+              12
+            ]
+          ],
+          "rowLabels": [
+            false,
+            true
+          ],
+          "colLabels": [
+            "a",
+            "b"
+          ]
+        }
+      },
+      "structure": "accept",
+      "final": "LIMIT_EXCEEDED"
     },
     {
       "name": "bivariate.table-row-not-array",

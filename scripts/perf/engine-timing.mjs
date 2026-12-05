@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { markdownTable, median, parseArgs, round } from './lib/perfLib.mjs';
+// 프로토콜 버전은 서버와 같은 상수 파일(@wr/contracts dist)에서 읽는다(REFACTORING_ROADMAP Phase 4, P4-06).
+import { STATS_ENGINE_PROTOCOL_VERSION } from '@wr/contracts/statsEngineConstants';
 
 // 컨테이너·로컬 공용 드라이버(CommonJS) — `node -e`로 넘기므로 파일 내용을 문자열로 읽는다.
 export const DRIVER_SOURCE = fs.readFileSync(fileURLToPath(new URL('./lib/engineDriver.cjs', import.meta.url)), 'utf8');
@@ -42,18 +44,11 @@ function runDriver({ container, python, script }, body) {
   return JSON.parse(cmd.stdout);
 }
 
-/** server/src/stats/engine/protocol.ts의 ENGINE_PROTOCOL_VERSION(소스에서 읽어 서버와 어긋나지 않게). */
-export function readProtocolVersion(source) {
-  const m = String(source).match(/export const ENGINE_PROTOCOL_VERSION = (\d+);/);
-  if (!m) throw new Error('ENGINE_PROTOCOL_VERSION not found in server/src/stats/engine/protocol.ts');
-  return Number(m[1]);
-}
-
 /**
  * G6 골든은 runStatsEngine 류 함수에 넘기는 요청 본문이다. 서버 buildStdinPayload와 같은 봉투로 감싼다:
  * 기술통계 {variables} 그대로 · 이변량 {bivariate} · 회귀 {regression} · 예측 {prediction}.
  */
-export function wrapEngineRequest(request, protocolVersion) {
+export function wrapEngineRequest(request, protocolVersion = STATS_ENGINE_PROTOCOL_VERSION) {
   if (Array.isArray(request?.variables)) return { protocolVersion, variables: request.variables };
   if (typeof request?.method === 'string') return { protocolVersion, bivariate: request };
   if (typeof request?.family === 'string') return { protocolVersion, regression: request };
@@ -71,12 +66,11 @@ async function main() {
     ? { container, python: String(args.python ?? '/opt/stats-venv/bin/python'), script: String(args.script ?? '/app/stats-engine/analyze.py') }
     : { container: null, python: String(args.python ?? 'python'), script: path.resolve(String(args.script ?? 'services/stats-engine/analyze.py')) };
   const goldens = JSON.parse(fs.readFileSync(path.resolve('server/src/stats/engine/__tests__/__goldens__/stats-engine-requests.json'), 'utf8'));
-  const protocolVersion = readProtocolVersion(fs.readFileSync(path.resolve('server/src/stats/engine/protocol.ts'), 'utf8'));
 
   const results = [];
   for (const [name, entry] of Object.entries(goldens)) {
     const list = [];
-    for (let i = 0; i < runs; i += 1) list.push(parseTiming(runDriver(target, wrapEngineRequest(entry.request, protocolVersion))));
+    for (let i = 0; i < runs; i += 1) list.push(parseTiming(runDriver(target, wrapEngineRequest(entry.request))));
     const good = list.filter(r => r.ok && r.markerFound);
     const med = Object.fromEntries(FIELDS.map(f => [f, round(median(good.map(r => r[f])))]));
     results.push({ name, mode: good[0]?.mode ?? null, ok: good.length, failed: list.length - good.length, median: med, runs: list });

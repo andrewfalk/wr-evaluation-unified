@@ -25,6 +25,8 @@ import {
 } from '../correlationMatrix';
 import { buildPairedDataset } from '../bivariate';
 import { MAX_TOTAL_VALUES, MAX_VALUES_PER_VARIABLE } from '../../engine/engineLimits';
+import { ENGINE_PROTOCOL_VERSION } from '../../engine/protocol';
+import config from '../../../config';
 import type { DatasetRow } from '../builder';
 import type { ExtractedValue } from '@wr/analytics-core';
 
@@ -174,5 +176,34 @@ describe('evaluateCorrelationMatrixInputLimits — §8 세 상한을 순회 전�
     const withSpearman = evaluateCorrelationMatrixInputLimits(rows, keys, 'spearman_correlation');
     expect(withoutMethod).toEqual(withSpearman);
     expect(withoutMethod).toEqual({ ok: false, violation: 'SERIALIZED_BYTES_EXCEEDED' });
+  });
+});
+
+// REFACTORING_ROADMAP Phase 4, P4-06 — 바이트 사전 검사의 봉투가 실제로 보내는 봉투(runners/correlationMatrix.ts ·
+// engine/limits.ts — protocolVersion은 ENGINE_PROTOCOL_VERSION)와 바이트 단위로 같다. 실제 봉투가 정확히 상한과
+// 같은 크기면 통과하고, 1바이트 넘으면 거부한다(버전 숫자를 하드코딩하던 때 자릿수가 같아 결과가 같았던 것을
+// 상수 참조로 바꾼 뒤에도 그대로임을 고정한다).
+describe('evaluateCorrelationMatrixInputLimits — byte estimate equals the real envelope', () => {
+  it('passes at exactly maxInputBytes of the real envelope and fails one byte over', () => {
+    const limit = config.stats.maxInputBytes;
+    const rowCount = 7000;
+    const baseKeys = Array.from({ length: 20 }, (_, i) => `v${i}`);
+    const envelopeBytes = (keys: string[]) => {
+      const rows = makeManyVariableRows(rowCount, keys);
+      const variables = keys.map((key) => ({ key, values: rows.map((r) => (r.values[key] as { value: number }).value) }));
+      return Buffer.byteLength(
+        JSON.stringify({ protocolVersion: ENGINE_PROTOCOL_VERSION, correlationMatrix: { method: 'pearson_correlation', variables } }),
+        'utf8',
+      );
+    };
+    const pad = limit - envelopeBytes(baseKeys);
+    expect(pad).toBeGreaterThan(0); // 전제: 패딩 없는 봉투는 상한보다 작다
+    const keysAt = (extra: number) => baseKeys.map((k, i) => (i === 0 ? `${k}${'x'.repeat(extra)}` : k));
+    expect(envelopeBytes(keysAt(pad))).toBe(limit);
+
+    const atLimit = evaluateCorrelationMatrixInputLimits(makeManyVariableRows(rowCount, keysAt(pad)), keysAt(pad), 'pearson_correlation');
+    expect(atLimit.ok).toBe(true);
+    const overLimit = evaluateCorrelationMatrixInputLimits(makeManyVariableRows(rowCount, keysAt(pad + 1)), keysAt(pad + 1), 'pearson_correlation');
+    expect(overLimit).toEqual({ ok: false, violation: 'SERIALIZED_BYTES_EXCEEDED' });
   });
 });

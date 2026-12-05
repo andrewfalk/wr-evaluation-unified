@@ -24,7 +24,7 @@
       "workspace": "root",
       "package": "zod",
       "category": "deferred",
-      "reason": "Fix is zod 4 (major, all shared contracts). Client-side zod validates server responses only. Mitigation on the server: express.json 10 MB limit and authentication on almost every route. Whether zod 3 is affected is unconfirmed (advisory range <4.6.6).",
+      "reason": "Fix is zod 4 (major, all shared contracts). Client-side zod validates server responses only. Mitigation on the server: express.json 10 MB limit and authentication on almost every route. Whether zod 3 is affected is unconfirmed (advisory range <4.6.6). The bundled `zod/v4` is used only by the stats-engine schema generator and tests (shared/contracts/statsEngineProtocol.ts), never at runtime.",
       "advisories": [
         "GHSA-mrhx-c7xc-m3w5"
       ]
@@ -33,7 +33,7 @@
       "workspace": "server",
       "package": "zod",
       "category": "deferred",
-      "reason": "Fix is zod 4 (major, all shared contracts). Mitigation: express.json body limit 10 MB (JSON_BODY_LIMIT) and authentication on almost every route. Whether zod 3 is affected is unconfirmed (advisory range <4.6.6).",
+      "reason": "Fix is zod 4 (major, all shared contracts). Mitigation: express.json body limit 10 MB (JSON_BODY_LIMIT) and authentication on almost every route. Whether zod 3 is affected is unconfirmed (advisory range <4.6.6). The bundled `zod/v4` is used only by the stats-engine schema generator and tests (shared/contracts/statsEngineProtocol.ts), never at runtime.",
       "advisories": [
         "GHSA-mrhx-c7xc-m3w5"
       ]

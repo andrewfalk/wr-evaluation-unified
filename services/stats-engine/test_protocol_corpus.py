@@ -124,3 +124,26 @@ def _max_items_cases():
 @pytest.mark.parametrize(("build", "n", "expected"), _max_items_cases())
 def test_max_items_limits(build, n, expected):
     assert _structure_verdict(build(n)) == expected
+
+
+# 동등성 범위 밖 사례(REFACTORING_ROADMAP Phase 4, P4-06) — JavaScript가 읽으면 무한대가 되는 아주 큰 정수 토큰.
+# 서버가 만들 수 없는 요청이라 TS 계약과의 대조 대상이 아니고 말뭉치 파일에도 싣지 않는다. Python의 판정
+# (상한 없는 integer → 구조 통과)이 스키마를 한 벌로 옮긴 뒤에도 그대로인지만 여기서 본다.
+_HUGE_INTEGER_TOKEN = "1" + "0" * 400
+
+
+def _huge_integer_table_request() -> str:
+    payload = _valid_payload("valid.bivariate.table")
+    sentinel = 987654321
+    payload["bivariate"]["table"][0][0] = sentinel
+    raw = json.dumps(payload, ensure_ascii=False)
+    assert raw.count(str(sentinel)) == 1
+    return raw.replace(str(sentinel), _HUGE_INTEGER_TOKEN)
+
+
+def test_huge_integer_token_is_outside_the_contract_range_and_python_verdict_is_frozen():
+    raw = _huge_integer_table_request()
+    assert _structure_verdict(json.loads(raw)) == "accept"
+    with pytest.raises(ProtocolError) as exc:
+        parse_and_validate_request(raw)
+    assert exc.value.code == "LIMIT_EXCEEDED"

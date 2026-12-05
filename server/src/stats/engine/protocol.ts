@@ -1,10 +1,10 @@
 // Stats engine protocol: version constant and the request shapes sent to the Python engine.
 // Split out of stats/engine/index.ts (S6 P1-34); handler bodies unchanged.
 
-// PR4-B2 — services/stats-engine 프로토콜 버전 단일 상수(계획서 §5단계). z.literal·
-// stdin envelope·byte 사전검사 envelope 15곳(5+5+5) 전부 이 상수를 참조한다 —
-// 리터럴 숫자를 흩어두면 다음 프로토콜 변경 때 한 곳을 빠뜨리기 쉽다(1차 리뷰 #3).
-export const ENGINE_PROTOCOL_VERSION = 6;
+// services/stats-engine 프로토콜 버전. 값은 @wr/contracts/statsEngineConstants(STATS_ENGINE_PROTOCOL_VERSION)
+// 한 곳에서 정하고 여기서는 같은 이름으로 다시 내보낸다(REFACTORING_ROADMAP Phase 4, P4-06). 응답 스키마의
+// z.literal · stdin 봉투 · 바이트 사전 검사 봉투가 모두 이 이름을 참조한다.
+export { STATS_ENGINE_PROTOCOL_VERSION as ENGINE_PROTOCOL_VERSION } from '@wr/contracts/statsEngineConstants';
 
 export type StatsEngineVariableKind = 'continuous' | 'discrete';
 
