@@ -877,7 +877,7 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 |---|---|---|---|
 | A0 안전망 | P4-00 | 로드맵 반영(이 절 · 위 표 · 트랙 P의 P-6 행) | ✅ #605 (2026-12-05) |
 | | P4-01 | K2 카탈로그 가드 — `catalog.digest.json` · `catalogVersion.guard.test.ts` · `npm run catalog:snapshot` · `verify:catalog-version`(`check` 단계) | ✅ #606 (2026-12-05) |
-| | P4-02 | 변경 이력 주석 → `docs/CATALOG_CHANGELOG.md` | |
+| | P4-02 | 변경 이력 주석 → `docs/CATALOG_CHANGELOG.md` | ✅ #607 (2026-12-05) |
 | | P4-03 | 프로토콜 말뭉치 `services/stats-engine/fixtures/protocol-corpus.json` · `test_protocol_corpus.py` · 요청 골든 확장(새 파일 `stats-engine-requests-extra.json`) | |
 | A1 K4 | P4-04 | shared 엔트리 glob · 두 패키지 dist 스모크 · 레지스트리 잠금 | |
 | | P4-05 | analytics-core ESM splitting(시도 — 안 되면 사유를 적고 닫는다) | |
