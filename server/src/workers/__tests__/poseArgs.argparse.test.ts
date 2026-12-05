@@ -42,24 +42,31 @@ function skipString(src: string, i: number): number {
   throw new Error(`unterminated string at ${i}`);
 }
 
-// `open`(여는 괄호 위치)에 짝인 닫는 괄호까지 — 문자열 안의 괄호는 세지 않는다.
+// i의 `#`에서 시작하는 Python 주석의 끝(줄바꿈 위치).
+function commentEnd(src: string, i: number): number {
+  const nl = src.indexOf('\n', i);
+  return nl < 0 ? src.length : nl;
+}
+
+// `open`(여는 괄호 위치)에 짝인 닫는 괄호까지 — 문자열 · 주석 안의 괄호는 세지 않는다.
 function matchingClose(src: string, open: number): number {
   let depth = 0;
   for (let i = open; i < src.length; i += 1) {
     const c = src[i];
     if (c === '"' || c === "'") { i = skipString(src, i) - 1; continue; }
+    if (c === '#') { i = commentEnd(src, i) - 1; continue; }
     if (c === '(' || c === '[' || c === '{') depth += 1;
     if (c === ')' || c === ']' || c === '}') { depth -= 1; if (depth === 0) return i; }
   }
   throw new Error(`unbalanced bracket at ${open}`);
 }
 
-// 문자열 내용을 공백으로 가린 사본(같은 길이) — 키워드 인자를 찾을 때 help 문구에 속지 않게.
+// 문자열 내용과 주석을 공백으로 가린 사본(같은 길이) — help 문구나 주석 처리된 호출에 속지 않게.
 function maskStrings(src: string): string {
   let out = '';
   for (let i = 0; i < src.length;) {
-    if (src[i] === '"' || src[i] === "'") {
-      const end = skipString(src, i);
+    if (src[i] === '"' || src[i] === "'" || src[i] === '#') {
+      const end = src[i] === '#' ? commentEnd(src, i) : skipString(src, i);
       out += src.slice(i, end).replace(/[^\n]/g, ' ');
       i = end;
     } else { out += src[i]; i += 1; }
@@ -146,6 +153,17 @@ describe('parseArgparse — the reading rules themselves', () => {
     expect(specs.get('--input')).toEqual({ required: true, choices: null });
     expect(specs.get('--variant')).toEqual({ required: false, choices: ['body', 'wholebody'] });
     expect(specs.get('--device')).toEqual({ required: false, choices: ['auto', 'cpu'] });
+  });
+
+  it('ignores commented-out add_argument calls and comments inside a call', () => {
+    const specs = parseArgparse([
+      '# ap.add_argument("--device", choices=["auto", "cpu", "cuda"])',
+      'ap.add_argument("--input",  # the clip (mp4)',
+      '                required=True)',
+      'x = 1  # ap.add_argument("--fps")',
+    ].join('\n'));
+    expect([...specs.keys()]).toEqual(['--input']);
+    expect(specs.get('--input')).toEqual({ required: true, choices: null });
   });
 
   it('fails on a choices expression it has no rule for', () => {
