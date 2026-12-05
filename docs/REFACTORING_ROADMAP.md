@@ -885,7 +885,7 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | | P4-07 | 생성기 `scripts/gen-engine-schema.mjs` · `verify:engine-schema` · dict와의 동등성 증명(키 순서 · 오류 문구까지) | ✅ #613 (2026-12-06) — 차이 0, 거부 161건 (코드, 문구) 같음 |
 | | P4-08 | Python 전환 — `protocol.py` dict 0 · 버전 리터럴 1곳 · ADR | ✅ #614 (2026-12-06) |
 | | P4-09 | 시험 속 버전 리터럴을 상수로 | ✅ #615 (2026-12-06) |
-| A3 K5 | P4-10 | ruff · pytest 설정 | |
+| A3 K5 | P4-10 | ruff · pytest 설정 | ✅ #616 (2026-12-06) |
 | | P4-11 | pose 가벼운 시험을 `check:full`에(시도) | |
 | A4 pose · 보안 | P4-12 | pose 인자 빌더 한 곳 · argparse 대조 | |
 | | P4-13 | 서버 쪽 값 검증(flagged — 분석 프로필 · 추론 출력) | |
