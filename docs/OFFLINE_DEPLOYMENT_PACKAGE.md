@@ -1405,7 +1405,7 @@ docker run --rm --network none `
 계산(한글 값 포함)까지 확인하려면:
 
 ```powershell
-'{"protocolVersion":1,"variables":[{"key":"v1","kind":"continuous","values":[10,20,30]},{"key":"g","kind":"discrete","values":["\uacbd\ub3c4","\uace0\ub3c4"]}]}' | `
+'{"protocolVersion":6,"variables":[{"key":"v1","kind":"continuous","values":[10,20,30]},{"key":"g","kind":"discrete","values":["\uacbd\ub3c4","\uace0\ub3c4"]}]}' | `
   docker run --rm -i --network none wr-app-server:<version> `
   /opt/stats-venv/bin/python /app/stats-engine/analyze.py
 ```
