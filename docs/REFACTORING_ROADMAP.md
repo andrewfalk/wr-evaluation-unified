@@ -892,15 +892,15 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | | P4-14 | Python 쪽 범위 검사(flagged — 실행 인자 · 통계 엔진 입력 크기) | ✅ #620 (2026-12-06) |
 | A5 | P4-15 | bcrypt 6(허용 목록의 server `tar` 항목 정리) | ✅ #609 (2026-12-05) |
 | | P4-16 | 구간 A 문서 | ✅ #621 (2026-12-06) |
-| ◆ | — | 계획 세션 독립 확인 | |
+| ◆ | — | 계획 세션 독립 확인 | ✅ 통과 (2026-12-06) |
 | B K3 | P4-17 | 팔꿈치 · 손목 특성화 골든(`packages/analytics-core/__tests__/upperLimb.characterization.test.ts` · 픽스처 `fixtures/upperLimbCases.json` · 골든 `__goldens__/upper-limb-{elbow,wrist}.json`) | ✅ #622 (2026-12-06) |
 | | P4-18 | extractors → `modules/upperLimb/createExtractors.ts` | ✅ #623 (2026-12-06) |
 | | P4-19 | legacyNormalize → `modules/upperLimb/legacyNormalize.ts` | ✅ #624 (2026-12-06) |
 | | P4-20 | derived → `modules/upperLimb/derived.ts` | ✅ #625 (2026-12-06) |
 | | P4-21 | 클라이언트 상수 미러(`src/modules/{elbow,wrist}/utils/dataConfig.ts`) | ✅ #626 (2026-12-06) |
 | | P4-22 | 구간 B 문서 · Phase 4 마감 | ✅ #627 (2026-12-06) |
-| ◆ | — | 계획 세션 독립 확인 | |
-| 릴리스 | P4-23 · 24 | 종료 릴리스 R4(예정 7.3.6, 서버 전용) — 릴리스 계획 따로 | |
+| ◆ | — | 계획 세션 독립 확인 | ✅ 통과 (2026-12-06) |
+| 릴리스 | P4-23 · 24 | 종료 릴리스 R4 = 7.3.6 — 릴리스 계획 따로(서버 전용, 설치본은 7.3.5 그대로, 7.3.5 서버에서 올린다) | 진행 중 — P4-23 버전 범프 |
 
 **구현 중 순서 변경(2026-12-05)**: P4-15(bcrypt 6)를 P4-03 앞으로 당겼다 — 기준 main의 `check:full`이 의존성 감사에서 실패했고(서버 `tar` · `glob` 새 권고, 경로는 bcrypt 5 하나뿐), P4-15는 나머지와 독립이다. 새 순서: P4-00 → 01 → 02 → 15 → 03 → … → 14 → 16. PR 내용 · 완료 기준은 그대로.
 
