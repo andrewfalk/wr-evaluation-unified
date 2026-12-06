@@ -853,15 +853,15 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 
 ---
 
-## Phase 4 — 계약·Python
+## Phase 4 — 계약·Python — ✅ 코드 완료(2026-12-06, P4-00 ~ P4-22; 종료 릴리스 R4 = 예정 7.3.6 서버 전용은 따로)
 
 | # | 목표 | 파일/내용 | 선행 | 위험/크기 |
 |---|---|---|---|---|
-| K1 | **Node↔Python 프로토콜 단일 소스(zod → JSON Schema 생성)** | ① 서버 쪽은 `server/src/stats/engine/`(`protocol.ts` 요청 타입 · `responseSchemas.ts` 응답 zod · `engineLimits.ts` 상한 · `subprocess.ts` · `runners/`)로 이미 갈라져 있고, **요청에는 zod가 없다**(TS `interface`뿐). 새 계약 = `shared/contracts/statsEngineConstants.ts`(버전 · 상한, zod 없음 — 서버가 읽는 유일한 파일) + `shared/contracts/statsEngineProtocol.ts`(요청 봉투 6종, `zod/v4` — 시험과 생성기만). 응답 zod는 옮기지 않는다(응답은 이미 한 벌) ② `scripts/gen-engine-schema.mjs`(설치된 zod의 `zod/v4` `toJSONSchema` — 새 의존성 없음) → `services/stats-engine/schema/{request.schema,limits,version}.json` 커밋, `npm run verify:engine-schema`(`--check`)를 `check`에 ③ `protocol.py:66–347` 요청 dict 6개 + 최상위 `oneOf` + `_LABEL_SCHEMA`, 상한 `:49–55` → JSON 로드(`jsonschema` 이미 의존), `analyze.py:38` `PROTOCOL_VERSION = 6` + `{"const": 6}` 6곳 → `version.json`. TS 쪽 하드코딩 1곳(`dataset/correlationMatrix.ts:127`, 값 5)도 상수로 ④ `server/src/stats/engine/__tests__/engineLimits.consistency.test.ts`(정규식 비교) → `limits.json`·`version.json` 대조 ⑤ pose: `buildInferArgs()`는 이미 있다(`workers/videoAnalysisWorker.ts:125–138`) — `feature_calc`·`sample_detect` 인자와 함께 한 모듈로 모으고 argparse 플래그 · `choices` 대조 시험, `videoAnalysisWorker.ts:159–171` 타입 단언 → 워커가 읽는 필드만 담은 좁은 스키마 | G6, P0-12 | L(④까지 테스트만)/M |
-| K2 | `CATALOG_VERSION` 범프 가드 | `__tests__/catalogVersion.guard.test.ts`(메타데이터 지문 + 고정 입력에 대한 추출 결과 지문 ↔ `catalog.digest.json`, `npm run catalog:snapshot`) + 기준 커밋과 견주는 `npm run verify:catalog-version`(지문이 달라졌는데 버전이 같으면 실패), `catalog.ts:118–304` 187줄 변경 이력 주석 → `docs/CATALOG_CHANGELOG.md` | – | L/S |
-| K3 | analytics-core elbow/wrist 통합 | 특성화 골든 먼저 → 로직이 같은 것만 `modules/upperLimb/` 팩토리로(extractors · legacyNormalize · derived 공통 골격), 값 표(constants · metadata · 문구)와 순서가 있는 목록은 모듈마다 그대로. `legacyNormalize`는 core 2벌 → 1벌(클라이언트 쪽 `src/modules/_shared/upperLimb/dataFactories.ts`는 G8에 경계 동작 차이가 얼어 있어 그대로). 클라이언트 상수 미러(`src/modules/{elbow,wrist}/utils/dataConfig.ts:7–85 / 7–76`) → analytics-core 재수출. "metadata-driven extractor 맵"은 하지 않는다 | G8, C6 | M/L(구간 B 6 PR) |
-| K4 | tsup 엔트리 glob + 레지스트리 싱글턴 | `shared/tsup.config.ts` `entry`를 `contracts/*.ts` glob으로(빠진 5개 `clipFeatures`·`poseKeypoints`·`videoAnalysis`·`videoAnnotation`·`videoRecipe` 해소), dist 스모크를 두 패키지의 엔트리 전부로, 레지스트리 조회 함수를 패키지 밖에서 쓰지 않음을 시험으로 잠금, analytics-core ESM만 `splitting` 시도. 서브패스 import(`src` 약 60곳 · `server/src` 24곳)는 설계상 의도라 금지 lint는 하지 않는다 | P0-7 | L/S |
-| K5 | Python 위생 | ruff · pytest 설정, 프로토콜 리터럴 개수 시험, pose 가벼운 시험을 `check:full`에 연결(시도). "3.11"과 "pose 핀"은 P0-12에서 끝났다 | P0-12 | L/S |
+| K1 | ✅ **Node↔Python 프로토콜 단일 소스(zod → JSON Schema 생성)** | ① 서버 쪽은 `server/src/stats/engine/`(`protocol.ts` 요청 타입 · `responseSchemas.ts` 응답 zod · `engineLimits.ts` 상한 · `subprocess.ts` · `runners/`)로 이미 갈라져 있고, **요청에는 zod가 없다**(TS `interface`뿐). 새 계약 = `shared/contracts/statsEngineConstants.ts`(버전 · 상한, zod 없음 — 서버가 읽는 유일한 파일) + `shared/contracts/statsEngineProtocol.ts`(요청 봉투 6종, `zod/v4` — 시험과 생성기만). 응답 zod는 옮기지 않는다(응답은 이미 한 벌) ② `scripts/gen-engine-schema.mjs`(설치된 zod의 `zod/v4` `toJSONSchema` — 새 의존성 없음) → `services/stats-engine/schema/{request.schema,limits,version}.json` 커밋, `npm run verify:engine-schema`(`--check`)를 `check`에 ③ `protocol.py:66–347` 요청 dict 6개 + 최상위 `oneOf` + `_LABEL_SCHEMA`, 상한 `:49–55` → JSON 로드(`jsonschema` 이미 의존), `analyze.py:38` `PROTOCOL_VERSION = 6` + `{"const": 6}` 6곳 → `version.json`. TS 쪽 하드코딩 1곳(`dataset/correlationMatrix.ts:127`, 값 5)도 상수로 ④ `server/src/stats/engine/__tests__/engineLimits.consistency.test.ts`(정규식 비교) → `limits.json`·`version.json` 대조 ⑤ pose: `buildInferArgs()`는 이미 있다(`workers/videoAnalysisWorker.ts:125–138`) — `feature_calc`·`sample_detect` 인자와 함께 한 모듈로 모으고 argparse 플래그 · `choices` 대조 시험, `videoAnalysisWorker.ts:159–171` 타입 단언 → 워커가 읽는 필드만 담은 좁은 스키마 | G6, P0-12 | L(④까지 테스트만)/M |
+| K2 | ✅ `CATALOG_VERSION` 범프 가드 | `__tests__/catalogVersion.guard.test.ts`(메타데이터 지문 + 고정 입력에 대한 추출 결과 지문 ↔ `catalog.digest.json`, `npm run catalog:snapshot`) + 기준 커밋과 견주는 `npm run verify:catalog-version`(지문이 달라졌는데 버전이 같으면 실패), `catalog.ts:118–304` 187줄 변경 이력 주석 → `docs/CATALOG_CHANGELOG.md` | – | L/S |
+| K3 | ✅ analytics-core elbow/wrist 통합 | 특성화 골든 먼저 → 로직이 같은 것만 `modules/upperLimb/` 팩토리로(extractors · legacyNormalize · derived 공통 골격), 값 표(constants · metadata · 문구)와 순서가 있는 목록은 모듈마다 그대로. `legacyNormalize`는 core 2벌 → 1벌(클라이언트 쪽 `src/modules/_shared/upperLimb/dataFactories.ts`는 G8에 경계 동작 차이가 얼어 있어 그대로). 클라이언트 상수 미러(`src/modules/{elbow,wrist}/utils/dataConfig.ts:7–85 / 7–76`) → analytics-core 재수출. "metadata-driven extractor 맵"은 하지 않는다 | G8, C6 | M/L(구간 B 6 PR) |
+| K4 | ✅ tsup 엔트리 glob + 레지스트리 싱글턴 | `shared/tsup.config.ts` `entry`를 `contracts/*.ts` glob으로(빠진 5개 `clipFeatures`·`poseKeypoints`·`videoAnalysis`·`videoAnnotation`·`videoRecipe` 해소), dist 스모크를 두 패키지의 엔트리 전부로, 레지스트리 조회 함수를 패키지 밖에서 쓰지 않음을 시험으로 잠금, analytics-core ESM만 `splitting` 시도. 서브패스 import(`src` 약 60곳 · `server/src` 24곳)는 설계상 의도라 금지 lint는 하지 않는다 | P0-7 | L/S |
+| K5 | ✅ Python 위생 | ruff · pytest 설정, 프로토콜 리터럴 개수 시험, pose 가벼운 시험을 `check:full`에 연결(시도). "3.11"과 "pose 핀"은 P0-12에서 끝났다 | P0-12 | L/S |
 
 보안 bundle(Phase 4): pose CLI 인자 단일 소스, 입력 상한 Python 측 parity, 서브프로세스 인자 검증.
 
@@ -904,13 +904,29 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 
 **구현 중 순서 변경(2026-12-05)**: P4-15(bcrypt 6)를 P4-03 앞으로 당겼다 — 기준 main의 `check:full`이 의존성 감사에서 실패했고(서버 `tar` · `glob` 새 권고, 경로는 bcrypt 5 하나뿐), P4-15는 나머지와 독립이다. 새 순서: P4-00 → 01 → 02 → 15 → 03 → … → 14 → 16. PR 내용 · 완료 기준은 그대로.
 
-**7.3.6 안내서에 실을 flagged(구간 A 기준 — 확정은 P4-22)**:
+**7.3.6 안내서에 실을 flagged(확정 — P4-22, 2026-12-06)**: 아래 두 항목이 전부다. 구간 B(P4-17 ~ 21)는 화면 · 계산 결과가 바뀌지 않아 flagged가 없다.
 1. **영상 분석 요청 · 추론 출력 검사(P4-13)** — 영상 분석 작업을 만들 때 분석 프로필은 앱이 보내는 세 값(`posture-basic` · `repetition-upper-limb` · `hand-wrist`)만 받고, 목록 밖 값은 요청 단계에서 거부한다(400). 값이 없거나 `null`인 요청은 지금처럼 받는다. DB에 이미 있는 목록 밖 값은 기본 설정(5fps · body)으로 돈다. 추론 출력(keypoints)의 모양이 맞지 않으면 그 작업은 추론 오류로 끝나고, GPU 감지 출력이 맞지 않으면 "감지 불가"로 보인다.
 2. **Python 쪽 범위 검사(P4-14)** — 영상 추론 스크립트는 범위 밖 실행 인자(0 이하 fps, 음수, 숫자가 아니거나 무한인 값)를 시작 단계에서 거부한다. 통계 엔진은 서버가 넘긴 입력 크기 상한을 넘는 입력을 `LIMIT_EXCEEDED`로 거부한다. 둘 다 서버가 이미 막던 값이라 정상 사용에는 변화가 없다.
 
-동작은 같지만 안내서에 적을 것: bcrypt 6(P4-15) · 통계 엔진 스키마 파일(`services/stats-engine/schema/`, P4-08) · analytics-core ESM 산출물 구성(P4-05 — 됨, 초기 JS 약 60 KB 감소).
+동작은 같지만 안내서에 적을 것: bcrypt 6(P4-15) · 통계 엔진 스키마 파일(`services/stats-engine/schema/`, P4-08) · analytics-core ESM 산출물 구성(P4-05 — 됨, 초기 JS 약 60 KB 감소) · 팔꿈치 · 손목 계산 코드 정리(P4-17 ~ 21 — 공개 웹에는 머지 때 이미 나갔고 서버 이미지에는 7.3.6으로 들어간다, 결과 같음).
 
 **구간 A 진행 기록(2026-12-05 ~ 06)**: P4-00 ~ P4-16 17 PR 모두 머지(#605 ~ #621), 시도 PR 둘(P4-05 ESM splitting · P4-11 pose 가벼운 시험 연결) 모두 됨. 기존 골든 · 스냅샷 갱신 0, `catalog.digest.json`은 P4-01 뒤로 불변, `protocol.py`의 스키마 dict 0, 제품 코드의 프로토콜 버전 숫자는 `shared/contracts/statsEngineConstants.ts` 한 곳(생성물 제외), 프로토콜 버전 6과 `CATALOG_VERSION`은 그대로. 계획과 다르게 한 점(각 PR 본문에 적음): 순서 변경(위) · P4-01 범프 검사 비교 규칙을 내보내 단위 시험 추가 · P4-06 문자열 길이 표식 추가 · P4-09 "버전 − 1" 적용 범위 해석 · P4-10 `infer_clip.py`의 import 1곳 `# noqa: F401`(import 때 모델 라이브러리를 읽는 효과가 있어 남김) · P4-15 `DUMMY_HASH` 내보냄(시험용).
+
+**구간 B 진행 기록(2026-12-06)**: P4-17 ~ P4-22 6 PR 모두 머지(#622 ~ #626 + 이 문서 PR). 순서는 계획대로 특성화 골든(P4-17) → extractors(P4-18) → legacyNormalize(P4-19) → derived(P4-20) → 클라이언트 상수 미러(P4-21). 기존 골든 · 스냅샷 갱신 0(P4-17이 새로 만든 골든 2개와 픽스처도 P4-18 뒤로 그대로), `catalog.digest.json` 불변, 엔트리 export 이름(ESM · CJS) 불변, 구조 래칫 불변. 팩토리 세 파일(`packages/analytics-core/modules/upperLimb/createExtractors.ts` · `legacyNormalize.ts` · `derived.ts`)은 tsup 엔트리가 아니며, 모듈 파일은 표 · 문구 · BK 분기 switch · 타입을 지금 값 그대로 갖고 팩토리를 부른다 — 모듈 세 파일 합계 팔꿈치 1,326 → 682줄 · 손목 1,325 → 703줄, 팩토리 1,181줄. 클라이언트 `src/modules/{elbow,wrist}/utils/dataConfig.ts`의 옵션 표 · 분기 필드 · BK 추론은 core 재수출(299 → 145줄, 순서가 core와 달라 미러로 남긴 표 없음). 웹 초기 JS 988,495 → 975,821 B. 화면 묶음에 닿는 PR(P4-18 ~ 21)은 머지 뒤 공개 웹에서 합성 값으로 팔꿈치 · 손목 결과를 확인했다. 계획과 다르게 한 점: P4-20을 한 PR로 냈다(서술과 전체 계산이 같은 요약 객체를 함께 만들어, 나누면 중간 상태가 생기고 모듈 파일을 두 번 고친다). 후속 후보(고치지 않고 골든에 얼림): 이상한 `selectedBkType` 값 — 배열 값은 라벨 찾기에서는 문자열로 바뀌지만 BK 분기에서는 맞지 않고, `'constructor'`는 라벨 찾기가 객체의 기본 함수를 집는다.
+
+**Phase 4 완료 기준 대조(2026-12-06)**:
+
+| 완료 기준 | 달성 PR | 확인 |
+|---|---|---|
+| `protocol.py` dict 0 | P4-08 | 의미 검증 함수와 method 묶음 튜플은 남는다 |
+| 버전 리터럴 1곳 | P4-06 · 08 · 09 | 제품 코드는 `shared/contracts/statsEngineConstants.ts` 한 곳(생성물 `version.json` 제외) |
+| 스키마 생성 diff 0 | P4-07 | `verify:engine-schema`(`check` 단계) |
+| pytest 일치 시험 | P4-03 · 07 · 08 | 말뭉치 — Python · 계약 · 생성 스키마가 같은 판정 |
+| catalog 가드 | P4-01 | 메타데이터 + 추출 결과 지문, `verify:catalog-version`(`check` 단계) |
+| distSmoke | P4-04 | 두 패키지의 엔트리 전부 |
+| 팔꿈치/손목 팩토리 | P4-18 ~ 20 (+ 골든 P4-17 · 클라이언트 미러 P4-21) | metadata · constants는 모듈마다 두 벌 유지(K3 행 그대로) |
+| 보안 묶음(pose 인자 · Python 쪽 상한 · 인자 검증) | P4-12 ~ 14 | `--det-interval-sec` 상한은 서버에만 |
+| K5 | P4-10 · 11 | pose 가벼운 시험 연결(시도) — 됨 |
 
 **하지 않는 것**: 통계 엔진 상주 워커 · zod 4 전체 이전 · 응답 스키마의 JSON 생성과 Python 쪽 응답 검증 · 히스토그램 Python 출력 제거(프로토콜 버전을 올려야 한다) · 서브패스 import 금지 lint · metadata-driven extractor 맵 · analytics-core metadata · constants 합치기 · 클라이언트 정규화와 core 정규화 합치기 · `analysis_profile` DB CHECK 마이그레이션 · pose 전이 의존성 해시 고정 · `server/Dockerfile` 빌드 도구 단계 제거 · 설치본 재배포.
 
@@ -1083,7 +1099,7 @@ shared/contracts/{aiAnalysis,aiPrompt,aiModels}.ts  # AI 입력 계약(.strict) 
 | 1 — ✅ 달성(2026-11-13: 라우트 최대 341줄, `res.status(500)` 0, `patient_records` 쓰기 = `db/patientRecordsRepo.ts`(+ 시험 시드 CLI), G5/G6 불변, 체크섬 enforce(7.3.0), SIGTERM 종료 코드 0, 보안 bundle 미완료 0, 실DB 통합 417건을 `wr_app`으로, Tier-3 로컬 GPU 확인(P1-22 #279)) | 서버 unit/integration 프로젝트, G5/G6 불변, `grep res.status(500)` 0, `patient_records` 쓰기 파일 1 | 실DB 동시성(PATCH/락/claim), Tier-3(docker postgres → dev-intranet-server.ps1 → `npm run dev`) | 라우트 ≤400줄·하네스 단일·`stats/` 트리·체크섬 활성·SIGTERM 정상 종료·보안 bundle 종결 |
 | 2 — ✅ 달성(2026-12-01: `src/app/App.tsx` 92줄, 구조 래칫의 core→modules import·`window.electron` 직접 참조·raw `fetch` 0, CSS는 stylelint 대신 래칫 4종 0, 매니페스트 검사 `validateManifest`, 서술 단일 소스 ADR 0001, `twinParity`, 새 계층 100% TS·TS 줄 비율 하한 45 잠금·`@ts-nocheck` ≤ 25, 종료 릴리스 7.3.3 운영 배포 — 수동 확인은 인트라넷 설치본(7.3.2 셸)·공개 웹·다크 모드·Win7 Chrome 109를 사용자가 했고, 독립형 설치본은 이번에 나가지 않아 Phase 3 릴리스에서 본다) | G1–G4·G8·G9 불변, lint: core→modules 0·`window.electron` 어댑터 외 0·stylelint 0, `typecheck:client` 전 파일 | 두 Electron 타깃 + Vercel preview 스모크, 다크모드 육안, Chrome 109 환경 1회 | `src/app/App.tsx` ≤200줄·매니페스트 검증·서술 단일 소스 ADR·twin parity·새 계층 100% TS·제품 코드 줄 기준 TS ≥45%·`@ts-nocheck` ≤25(사용자 결정 ⑥ — 80%는 Phase 5 D6, 대조는 Phase 2 절 "Phase 2 완료 기준 대조") |
 | 3 | Electron 테스트 82+·`ipcRegistration`·asar 검사·버전 일관성 | 설치본 2종 설치·업데이트 경로 | `main.js` ≤150줄·타깃별 IPC·`build-target.json` 없음·asar <40MB |
-| 4 | 스키마 생성 diff 0·pytest parity·catalog 가드·distSmoke | – | `protocol.py` dict 0·버전 리터럴 1곳·elbow/wrist 팩토리 |
+| 4 — ✅ 코드 달성(2026-12-06: `protocol.py` 스키마 dict 0, 프로토콜 버전 숫자는 제품 코드 1곳, `verify:engine-schema`·`verify:catalog-version`·두 패키지 dist 스모크가 `check`에, 말뭉치 일치 시험, 팔꿈치·손목 팩토리 `modules/upperLimb/` 3파일 — 종료 릴리스 7.3.6은 따로) | 스키마 생성 diff 0·pytest parity·catalog 가드·distSmoke | – | `protocol.py` dict 0·버전 리터럴 1곳·elbow/wrist 팩토리 |
 | 5 | `계획서(` grep 0, 링크 체크 | – | ADR 전부·stale 문서 0·CHANGELOG 단일 |
 
 **프로그램 DoD**: 위 전부 + 보안 32건 각 Phase에서 종결 + 운영 1릴리스(7.2.0) 무회귀 배포 + 고관절 모듈 추가 시 core 수정 0임을 더미 모듈로 증명.
