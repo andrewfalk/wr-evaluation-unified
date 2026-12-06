@@ -158,3 +158,34 @@ graph LR
 - 요청 구조 · 상한 · 버전은 계약 파일만 고친다. 생성된 JSON과 계약이 다르면 `check`의 `engine schema` 단계가 실패한다. 서버 운영 경로는 `statsEngineConstants.ts`만 읽는다(`zod/v4`는 시험 · 생성기 전용).
 - 입력 바이트 상한은 서버가 먼저 검사하고, 같은 값을 환경 변수로 넘겨 `analyze.py`도 그만큼만 읽는다.
 - pose 스크립트 인자는 `poseArgs.ts` 한 곳에서 만들고 시험이 각 스크립트의 argparse 정의와 대조한다. Python 쪽도 범위 밖 값을 argparse에서 거부한다(`arg_checks.py`).
+
+## 팔꿈치 · 손목 계산 코드 (Phase 4 구간 B)
+
+두 모듈의 계산 코드는 같은 순서의 같은 로직이라 `packages/analytics-core/modules/upperLimb/`의 팩토리 한 벌을 쓰고, 모듈마다 다른 값은 모듈 파일에 그대로 둔다.
+
+```mermaid
+graph LR
+    subgraph UL["analytics-core modules/upperLimb (엔트리 아님)"]
+        FX["createExtractors.ts<br/>통계 변수 추출"]
+        FN["legacyNormalize.ts<br/>옛 저장 형식 정규화"]
+        FD["derived.ts<br/>플래그 · 등급 · 서술 · 전체 계산"]
+    end
+
+    subgraph EL["modules/elbow · modules/wrist (엔트리)"]
+        CONST2["constants.ts · metadata.ts<br/>값 표 · 변수 정의 (모듈마다)"]
+        MOD["extractors · legacyNormalize · derived<br/>표 · 문구 · BK 분기 switch + 얇은 공개 함수"]
+    end
+
+    CLIENT["src/modules/{elbow,wrist}/utils/dataConfig.ts<br/>옵션 표 · 분기 필드 · BK 추론 재수출"]
+
+    MOD --> FX
+    MOD --> FN
+    MOD --> FD
+    CONST2 --> MOD
+    CONST2 --> CLIENT
+    MOD --> CLIENT
+```
+
+- 공개 이름 · 시그니처 · 엔트리 export는 팩토리 전과 같다. 팩토리 파일은 tsup 엔트리가 아니고(CJS는 엔트리마다 한 벌씩 들어간다) 모듈 수준의 변하는 상태를 두지 않는다.
+- 모듈 사이의 차이(필드 목록과 순서 · 라벨 · 임계값 · 패턴 플래그 · 서술 낱말 · BK 분기)는 "고치지" 않고 모듈 파일에 지금 값 그대로 적는다. 결과는 `packages/analytics-core/__tests__/__goldens__/upper-limb-{elbow,wrist}.json`이 고정한다.
+- 클라이언트 쪽 정규화(`src/modules/_shared/upperLimb/dataFactories.ts`)는 core 정규화와 합치지 않는다(경계 동작 차이가 골든에 얼어 있다).
