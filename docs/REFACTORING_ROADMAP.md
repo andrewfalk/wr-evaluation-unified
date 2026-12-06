@@ -898,7 +898,7 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | | P4-19 | legacyNormalize → `modules/upperLimb/legacyNormalize.ts` | ✅ #624 (2026-12-06) |
 | | P4-20 | derived → `modules/upperLimb/derived.ts` | ✅ #625 (2026-12-06) |
 | | P4-21 | 클라이언트 상수 미러(`src/modules/{elbow,wrist}/utils/dataConfig.ts`) | ✅ #626 (2026-12-06) |
-| | P4-22 | 구간 B 문서 · Phase 4 마감 | |
+| | P4-22 | 구간 B 문서 · Phase 4 마감 | ✅ #627 (2026-12-06) |
 | ◆ | — | 계획 세션 독립 확인 | |
 | 릴리스 | P4-23 · 24 | 종료 릴리스 R4(예정 7.3.6, 서버 전용) — 릴리스 계획 따로 | |
 
@@ -912,7 +912,7 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 
 **구간 A 진행 기록(2026-12-05 ~ 06)**: P4-00 ~ P4-16 17 PR 모두 머지(#605 ~ #621), 시도 PR 둘(P4-05 ESM splitting · P4-11 pose 가벼운 시험 연결) 모두 됨. 기존 골든 · 스냅샷 갱신 0, `catalog.digest.json`은 P4-01 뒤로 불변, `protocol.py`의 스키마 dict 0, 제품 코드의 프로토콜 버전 숫자는 `shared/contracts/statsEngineConstants.ts` 한 곳(생성물 제외), 프로토콜 버전 6과 `CATALOG_VERSION`은 그대로. 계획과 다르게 한 점(각 PR 본문에 적음): 순서 변경(위) · P4-01 범프 검사 비교 규칙을 내보내 단위 시험 추가 · P4-06 문자열 길이 표식 추가 · P4-09 "버전 − 1" 적용 범위 해석 · P4-10 `infer_clip.py`의 import 1곳 `# noqa: F401`(import 때 모델 라이브러리를 읽는 효과가 있어 남김) · P4-15 `DUMMY_HASH` 내보냄(시험용).
 
-**구간 B 진행 기록(2026-12-06)**: P4-17 ~ P4-22 6 PR 모두 머지(#622 ~ #626 + 이 문서 PR). 순서는 계획대로 특성화 골든(P4-17) → extractors(P4-18) → legacyNormalize(P4-19) → derived(P4-20) → 클라이언트 상수 미러(P4-21). 기존 골든 · 스냅샷 갱신 0(P4-17이 새로 만든 골든 2개와 픽스처도 P4-18 뒤로 그대로), `catalog.digest.json` 불변, 엔트리 export 이름(ESM · CJS) 불변, 구조 래칫 불변. 팩토리 세 파일(`packages/analytics-core/modules/upperLimb/createExtractors.ts` · `legacyNormalize.ts` · `derived.ts`)은 tsup 엔트리가 아니며, 모듈 파일은 표 · 문구 · BK 분기 switch · 타입을 지금 값 그대로 갖고 팩토리를 부른다 — 모듈 세 파일 합계 팔꿈치 1,326 → 682줄 · 손목 1,325 → 703줄, 팩토리 1,181줄. 클라이언트 `src/modules/{elbow,wrist}/utils/dataConfig.ts`의 옵션 표 · 분기 필드 · BK 추론은 core 재수출(299 → 145줄, 순서가 core와 달라 미러로 남긴 표 없음). 웹 초기 JS 988,495 → 975,821 B. 화면 묶음에 닿는 PR(P4-18 ~ 21)은 머지 뒤 공개 웹에서 합성 값으로 팔꿈치 · 손목 결과를 확인했다. 계획과 다르게 한 점: P4-20을 한 PR로 냈다(서술과 전체 계산이 같은 요약 객체를 함께 만들어, 나누면 중간 상태가 생기고 모듈 파일을 두 번 고친다). 후속 후보(고치지 않고 골든에 얼림): 이상한 `selectedBkType` 값 — 배열 값은 라벨 찾기에서는 문자열로 바뀌지만 BK 분기에서는 맞지 않고, `'constructor'`는 라벨 찾기가 객체의 기본 함수를 집는다.
+**구간 B 진행 기록(2026-12-06)**: P4-17 ~ P4-22 6 PR 모두 머지(#622 ~ #627). 순서는 계획대로 특성화 골든(P4-17) → extractors(P4-18) → legacyNormalize(P4-19) → derived(P4-20) → 클라이언트 상수 미러(P4-21). 기존 골든 · 스냅샷 갱신 0(P4-17이 새로 만든 골든 2개와 픽스처도 P4-18 뒤로 그대로), `catalog.digest.json` 불변, 엔트리 export 이름(ESM · CJS) 불변, 구조 래칫 불변. 팩토리 세 파일(`packages/analytics-core/modules/upperLimb/createExtractors.ts` · `legacyNormalize.ts` · `derived.ts`)은 tsup 엔트리가 아니며, 모듈 파일은 표 · 문구 · BK 분기 switch · 타입을 지금 값 그대로 갖고 팩토리를 부른다 — 모듈 세 파일 합계 팔꿈치 1,326 → 682줄 · 손목 1,325 → 703줄, 팩토리 1,181줄. 클라이언트 `src/modules/{elbow,wrist}/utils/dataConfig.ts`의 옵션 표 · 분기 필드 · BK 추론은 core 재수출(299 → 145줄, 순서가 core와 달라 미러로 남긴 표 없음). 웹 초기 JS 988,495 → 975,821 B. 화면 묶음에 닿는 PR(P4-18 ~ 21)은 머지 뒤 공개 웹에서 합성 값으로 팔꿈치 · 손목 결과를 확인했다. 계획과 다르게 한 점: P4-20을 한 PR로 냈다(서술과 전체 계산이 같은 요약 객체를 함께 만들어, 나누면 중간 상태가 생기고 모듈 파일을 두 번 고친다). 후속 후보(고치지 않고 골든에 얼림): 이상한 `selectedBkType` 값 — 배열 값은 라벨 찾기에서는 문자열로 바뀌지만 BK 분기에서는 맞지 않고, `'constructor'`는 라벨 찾기가 객체의 기본 함수를 집는다.
 
 **Phase 4 완료 기준 대조(2026-12-06)**:
 
