@@ -896,7 +896,7 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | B K3 | P4-17 | 팔꿈치 · 손목 특성화 골든(`packages/analytics-core/__tests__/upperLimb.characterization.test.ts` · 픽스처 `fixtures/upperLimbCases.json` · 골든 `__goldens__/upper-limb-{elbow,wrist}.json`) | ✅ #622 (2026-12-06) |
 | | P4-18 | extractors → `modules/upperLimb/createExtractors.ts` | ✅ #623 (2026-12-06) |
 | | P4-19 | legacyNormalize → `modules/upperLimb/legacyNormalize.ts` | ✅ #624 (2026-12-06) |
-| | P4-20 | derived → `modules/upperLimb/derived.ts` | |
+| | P4-20 | derived → `modules/upperLimb/derived.ts` | ✅ #625 (2026-12-06) |
 | | P4-21 | 클라이언트 상수 미러(`src/modules/{elbow,wrist}/utils/dataConfig.ts`) | |
 | | P4-22 | 구간 B 문서 · Phase 4 마감 | |
 | ◆ | — | 계획 세션 독립 확인 | |
