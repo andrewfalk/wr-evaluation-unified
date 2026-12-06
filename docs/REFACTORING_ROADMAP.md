@@ -897,7 +897,7 @@ Phase 2와 별개의 수정 트랙(C7-a보다 먼저). 설치본은 PC에서 만
 | | P4-18 | extractors → `modules/upperLimb/createExtractors.ts` | ✅ #623 (2026-12-06) |
 | | P4-19 | legacyNormalize → `modules/upperLimb/legacyNormalize.ts` | ✅ #624 (2026-12-06) |
 | | P4-20 | derived → `modules/upperLimb/derived.ts` | ✅ #625 (2026-12-06) |
-| | P4-21 | 클라이언트 상수 미러(`src/modules/{elbow,wrist}/utils/dataConfig.ts`) | |
+| | P4-21 | 클라이언트 상수 미러(`src/modules/{elbow,wrist}/utils/dataConfig.ts`) | ✅ #626 (2026-12-06) |
 | | P4-22 | 구간 B 문서 · Phase 4 마감 | |
 | ◆ | — | 계획 세션 독립 확인 | |
 | 릴리스 | P4-23 · 24 | 종료 릴리스 R4(예정 7.3.6, 서버 전용) — 릴리스 계획 따로 | |
